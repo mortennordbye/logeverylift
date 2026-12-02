@@ -35,9 +35,7 @@ async function openRun(c: Ctx) {
 
 async function mode({ page, settle }: Ctx, name: "Treadmill" | "Outdoor") {
   const screen = page.getByTestId("run-exercise").filter({ visible: true });
-  if ((await screen.getByTestId("run-mode").textContent()) === name) return;
-  await screen.getByRole("button", { name: "Change" }).click();
-  await page.getByTestId("run-mode-sheet").getByRole("button", { name }).click();
+  await screen.getByTestId("run-mode").getByRole("button", { name }).click();
   await settle(500);
 }
 
@@ -64,7 +62,7 @@ const set: JourneySet = {
   },
   journeys: [
     { id: 1, title: "Treadmill run", summary: "Start with the 5 s count, belt taps with undo, the cue before the strides, the strides block and its skip, pause, landscape, a reload, offline, and end early with a reason." },
-    { id: 2, title: "Outdoor run", summary: "The outdoor target and the 400 m estimate, the controls lock, Lap, and Run done." },
+    { id: 2, title: "Outdoor run", summary: "The outdoor target and the 400 m estimate, the controls lock, Lap, a switch to the treadmill while paused, and Run done." },
     { id: 3, title: "Brick after the ride", summary: "The ride ends early, its done screen offers Start run, the run screen shows T2, and the run starts with short quick steps." },
     { id: 4, title: "End ride and start run", summary: "The run screen while the ride still runs: End ride and start run in one tap." },
   ],
@@ -195,12 +193,26 @@ const set: JourneySet = {
           await settle(500);
           await shot(2, 4, "after-lap", "After Lap: the easy minute");
         });
+        await step("J2 switch", async () => {
+          await page.getByRole("button", { name: "Pause" }).click();
+          await page.getByTestId("ride-paused").waitFor();
+          await settle(400);
+          await shot(2, 5, "paused-switch", "Paused outdoors: the Treadmill / Outdoor switch above Resume");
+          await page.getByRole("group", { name: "Where you run" }).getByRole("button", { name: "Treadmill" }).click();
+          await page.getByTestId("run-resume-belt").waitFor();
+          await settle(400);
+          await shot(2, 6, "paused-treadmill", "After a tap on Treadmill: Set belt before Resume");
+          await page.getByRole("button", { name: "Resume" }).click();
+          await page.getByTestId("run-belt").waitFor();
+          await settle(500);
+          await shot(2, 7, "treadmill-after-switch", "Resumed on the treadmill: the belt and its − and +, no Lap");
+        });
         await step("J2 done", async () => {
           await page.getByRole("button", { name: "Pause" }).click();
           await page.getByRole("button", { name: "End run" }).click();
           await page.getByTestId("run-results").filter({ visible: true }).waitFor({ timeout: 20_000 });
           await settle(800);
-          await shot(2, 5, "done", "After the run: the results table, no Start run");
+          await shot(2, 8, "done", "After the run: the results table, no Start run");
         });
       },
     },

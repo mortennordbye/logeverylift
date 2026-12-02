@@ -68,7 +68,7 @@ exercise of the program. The app guides and logs, and Garmin records.
 |---|---|
 | R1 | Run only. Swim keeps today's steps and player and gets this in a later change. |
 | R2 | Everything here is for users with endurance features on (`enduranceEnabledFor`). Other users keep today's run screen, with only the 5 km guess removed. |
-| R3 | Two modes, Treadmill and Outdoor. Stored as the existing `indoor` and `outdoor` values (no data move); a run shows `indoor` as "Treadmill". The mode is fixed when the run starts. |
+| R3 | Two modes, Treadmill and Outdoor. Stored as the existing `indoor` and `outdoor` values (no data move); a run shows `indoor` as "Treadmill". A paused run can switch mode: the steps done keep how they ran, the current step and the rest take the new mode, and the run is saved as the last mode picked (`setRunMode`). |
 | R4 | Mode default: the mode of the last run of this program exercise, else the mode of most of the user's runs in the last 4 weeks (from `rides` of sport run, then Garmin run types for users with Garmin access), else Treadmill from November to March and Outdoor from April to October. After the run, Garmin corrects it only as section 4.8 says. |
 | R5 | On a treadmill the belt is the pace. Each step starts at its frozen belt speed; a tap on belt or incline stores an event with the new absolute value. Distance and pace come from the events. Garmin distance is a backup. |
 | R6 | Km only: km/h, min/km, km. mph and min/mi go to the backlog. (Owner, 2026-11-20.) |
@@ -376,10 +376,10 @@ the Next card's place, hold to skip (600 ms), the paused screen with End at the 
 grid, "Saved on this phone", `StepAlertsRow`. Touch targets for controls used while running are
 64 px or more.
 
-- **Run exercise, ready.** Title, line "75 min · load about 60 · threshold 5:39 /km", mode row
-  ("Treadmill" with Change; Outdoor adds the surface choice), planned profile chart (heart rate or
+- **Run exercise, ready.** Title, line "75 min · load about 60 · threshold 5:39 /km", Treadmill / Outdoor
+  switch (one tap; Outdoor adds the surface choice), planned profile chart (heart rate or
   pace zones as bands), step list (name, round, zone chip, target and time; on a treadmill the belt),
-  bottom bar "Start run" and "Log by hand". Change opens a two-option sheet before start only.
+  bottom bar "Start run" and "Log by hand". While a run runs, the switch is on its paused screen.
   Outdoor shows the alerts-off row (4.6).
 - **Run mode, treadmill.** Header "Treadmill · step 2 of 4" and elapsed of total; step name; clock;
   the belt card with a big − and + on each side of "8.0 km/h" (label "Belt"), and "Plan 8.0" muted
@@ -613,7 +613,7 @@ before building (rule 3 of section 0).
 - Step 1, log by hand: with no 5 km guess, a run logs on its time alone, as a ride does.
 - Step 2, mode default (R4): the last run of the exercise, else the mode of most runs in 28 days from `rides` of sport run, and only when there are none Garmin run types (for a user with Garmin access); a tie falls to the month. The shared helper is `defaultRunModeFor` in `src/lib/run-exercise-view.ts`.
 - Step 2, Start run before step 3: it starts the server run and opens `?ride=1`; until run mode exists that address shows the run screen with "Run running" and Resume. Step 3 puts run mode there.
-- Step 2, "a run already running": the screen shows Resume in place of Start run, hides Change, the surface choice and Log by hand; a ride or another run of the user shows "A ride is running" (or "Another run is running") with Resume to it. End, with its reason, is in run mode (step 3), and "End ride and start run" comes with the brick hand-off in step 3.
+- Step 2, "a run already running": the screen shows Resume in place of Start run, hides the mode switch, the surface choice and Log by hand; a ride or another run of the user shows "A ride is running" (or "Another run is running") with Resume to it. End, with its reason, is in run mode (step 3), and "End ride and start run" comes with the brick hand-off in step 3.
 - Step 2, Log by hand: `?hand=1` opens today's set list for the run (the sheet without the 5 km guess), not a results table; step 4 owns the run results table.
 - Step 2, step rows: a strides block (4.5) is one row "Strides 6 ×"; a work step in zone 1 or 2 is called "Steady"; time shows as m:ss as in the mockup. On a treadmill a heart rate step shows its cap or range with "start 8.2 km/h", or "set the belt by feel" with no belt; outdoors the target follows the 4.2 table for display (frozen into the plan in step 3). A cap is the top of the zone as `resolveTarget` gives it (Z1 under 151, Z2 under 160 at LTHR 180).
 - Step 2 review, caps outdoors: the first row of the 4.2 table wins over a written pace. With a run LTHR, a warm-up, a cool-down, a zone 1 or 2 step and a step of 20 min or more at zone 3 or less show a heart rate cap on Road and on Trail or snow, also when the step holds a pace. Without an LTHR, Road keeps the written pace and Trail or snow shows the effort of the zone. A written effort stays as written. The chart label shows the same text as the step row.

@@ -16,12 +16,10 @@ async function openRun({ page, go, settle }: Ctx) {
   await settle(1500);
 }
 
-/** The screen's mode: Change, then the mode's option in the sheet, unless it is already on. */
+/** The screen's mode: one tap on its half of the switch. */
 async function mode({ page, settle }: Ctx, name: "Treadmill" | "Outdoor") {
   const screen = page.getByTestId("run-exercise").filter({ visible: true });
-  if ((await screen.getByTestId("run-mode").textContent()) === name) return;
-  await screen.getByRole("button", { name: "Change" }).click();
-  await page.getByTestId("run-mode-sheet").getByRole("button", { name }).click();
+  await screen.getByTestId("run-mode").getByRole("button", { name }).click();
   await settle(500);
 }
 
@@ -61,13 +59,9 @@ const set: JourneySet = {
           await mode(c, "Treadmill");
           await shot(1, 2, "ready-treadmill", "The run exercise on a treadmill: chart, numbers, belts");
         });
-        await step("J1 sheet", async () => {
-          await page.getByTestId("run-exercise").filter({ visible: true }).getByRole("button", { name: "Change" }).click();
-          await page.getByTestId("run-mode-sheet").waitFor();
-          await settle(600);
-          await shot(1, 3, "mode-sheet", "Change opens the sheet with Treadmill and Outdoor");
-          await page.getByTestId("run-mode-sheet").getByRole("button", { name: "Outdoor" }).click();
-          await settle(600);
+        await step("J1 switch", async () => {
+          await mode(c, "Outdoor");
+          await shot(1, 3, "mode-switch", "One tap on Outdoor switches the run screen");
         });
         await step("J1 outdoor", async () => {
           await shot(1, 4, "ready-outdoor", "Outdoor: Road and Trail or snow, outdoor targets, Step alerts are off");

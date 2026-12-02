@@ -259,3 +259,20 @@ export function buildRunPlan(
     dropped: [],
   };
 }
+
+/**
+ * A run switched between Treadmill and Outdoor while paused: the steps before
+ * `from` keep how they ran (their end rules decide when they ended), and the
+ * current step and the rest take `fresh`, the same steps built for the new
+ * mode. The old plan's frozen thresholds and dropped steps stay. Null when
+ * `fresh` is not the same steps (the program changed since the start).
+ */
+export function switchRunPlan(old: RidePlan, fresh: RidePlan, from: number): RidePlan | null {
+  const same =
+    old.steps.length === fresh.steps.length && old.steps.every((s, i) => s.key === fresh.steps[i].key && s.programSetId === fresh.steps[i].programSetId);
+  if (!same) return null;
+  const next: RidePlan = { ...old, mode: fresh.mode, steps: [...old.steps.slice(0, from), ...fresh.steps.slice(from)] };
+  if (fresh.surface) next.surface = fresh.surface;
+  else delete next.surface;
+  return next;
+}

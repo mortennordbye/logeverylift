@@ -25,7 +25,8 @@ vi.mock("@/contexts/pending-queue-context", () => ({
 vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => ({ sessionId: 7, clearActiveWorkout: vi.fn(), addCompletedSet: vi.fn() }) }));
 const sendRideEvent = vi.fn();
 const getRide = vi.fn();
-vi.mock("@/lib/actions/rides", () => ({ sendRideEvent: (d: unknown) => sendRideEvent(d), getRide: (d: unknown) => getRide(d) }));
+const setRunMode = vi.fn();
+vi.mock("@/lib/actions/rides", () => ({ sendRideEvent: (d: unknown) => sendRideEvent(d), getRide: (d: unknown) => getRide(d), setRunMode: (d: unknown) => setRunMode(d) }));
 vi.mock("@/lib/actions/workout-sessions", () => ({ completeWorkoutSession: vi.fn() }));
 vi.mock("@/lib/push-client", () => ({ detectStepAlerts: vi.fn(), turnOnStepAlerts: vi.fn() }));
 
@@ -92,6 +93,7 @@ beforeEach(() => {
   localStorage.clear();
   sendRideEvent.mockReset();
   getRide.mockReset();
+  setRunMode.mockReset();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -239,5 +241,64 @@ describe("run mode outdoors", () => {
       await vi.advanceTimersByTimeAsync(700);
     });
     expect(screen.queryByTestId("run-lock")).toBeNull();
+  });
+});
+
+describe("switching Treadmill or Outdoor", () => {
+  async function pause() {
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByTestId("ride-paused")).toBeTruthy();
+  }
+
+  it("the switch shows on the paused screen only, and Treadmill brings the belt", async () => {
+    serve(buildRunPlan(outdoorRun, [11, 12], OWNER, "outdoor", { surface: "road" }));
+    await open();
+    expect(screen.queryByRole("group", { name: "Where you run" })).toBeNull();
+    await pause();
+    const sw = screen.getByRole("group", { name: "Where you run" });
+    expect(within(sw).getByRole("button", { name: "Outdoor" }).getAttribute("aria-pressed")).toBe("true");
+    setRunMode.mockImplementation(async (d: { mode: "indoor" | "outdoor" }) => {
+      plan = buildRunPlan(outdoorRun, [11, 12], OWNER, d.mode);
+      return { success: true, data: view() };
+    });
+    fireEvent.click(within(sw).getByRole("button", { name: "Treadmill" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(setRunMode).toHaveBeenCalledWith({ rideId: 5, mode: "indoor", expectedSeq: seq });
+    expect(within(screen.getByRole("group", { name: "Where you run" })).getByRole("button", { name: "Treadmill" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByRole("button", { name: "Belt up 0.5 km/h" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lap" })).toBeNull();
+  });
+
+  it("offline it says to go online and sends nothing; a refusal shows its reason", async () => {
+    serve(buildRunPlan(outdoorRun, [11, 12], OWNER, "outdoor", { surface: "road" }));
+    await open();
+    await pause();
+    setRunMode.mockResolvedValue({ success: false, error: "The run's steps changed since the start" });
+    fireEvent.click(screen.getByRole("button", { name: "Treadmill" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByRole("alert").textContent).toBe("The run's steps changed since the start");
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    window.dispatchEvent(new Event("offline"));
+    setRunMode.mockClear();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Treadmill" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByRole("alert").textContent).toBe("Go online to switch the mode.");
+    expect(setRunMode).not.toHaveBeenCalled();
   });
 });
