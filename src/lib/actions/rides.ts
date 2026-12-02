@@ -404,6 +404,11 @@ export async function setRunMode(data: unknown): Promise<ActionResult<RideView>>
       });
       const plan = switchRunPlan(view.plan, fresh, timeline.current.index);
       if (!plan) return { success: false, error: "The run's steps changed since the start" };
+      // The new rule measures the half-run step from its start: refuse when it would end that step before the pause, so no step ends after the fact.
+      const again = rideTimeline(plan, view.events, now, { heartbeatAt: view.ride.heartbeatAt });
+      if (again.status !== "paused" || again.current?.index !== timeline.current.index || again.steps.length !== timeline.steps.length) {
+        return { success: false, error: "Finish or skip this step first" };
+      }
       const [next] = await tx
         .update(rides)
         .set({ mode, surface: mode === "outdoor" ? "road" : null, plan })

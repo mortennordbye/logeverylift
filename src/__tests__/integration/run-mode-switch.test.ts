@@ -70,6 +70,30 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 describe("setRunMode", () => {
+  it("refuses a switch that would end the half-run step after the fact, and keeps the run as it was", async () => {
+    // 5 km on the treadmill at 7 km/h, paused at 2300 s: 527 m to go. The outdoor estimate (2187 s) would make the 5 km done before the pause.
+    const s = await setup(me, {
+      v: 2,
+      sport: "run",
+      name: "Long warm-up",
+      steps: [
+        { type: "warmup", end: { type: "distance", meters: 5000 }, target: { metric: "hr", anchor: "lthr", zone: 2 } },
+        { type: "cooldown", end: { type: "time", seconds: 600 } },
+      ],
+    });
+    const { ride } = ok(await startRide({ ...s, mode: "indoor", clientId: cid() }));
+    later(1000);
+    ok(await sendRideEvent({ rideId: ride.id, clientId: cid(), kind: "belt", value: 70, stepKey: "s1", expectedSeq: 1 }));
+    later(2300_000);
+    const paused = ok(await sendRideEvent({ rideId: ride.id, clientId: cid(), kind: "pause", expectedSeq: 2 }));
+    later(2400_000);
+    const r = await setRunMode({ rideId: ride.id, mode: "outdoor", expectedSeq: paused.ride.seq });
+    expect(r).toEqual({ success: false, error: "Finish or skip this step first" });
+    const [row] = await db.select().from(rides).where(eq(rides.id, ride.id));
+    expect(row.mode).toBe("indoor");
+    expect(row.plan).toEqual(paused.plan);
+  });
+
   it("switches a paused outdoor run to the treadmill and keeps the step done", async () => {
     const { ride } = await pausedOutdoor();
     later(9 * MIN);
