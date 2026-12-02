@@ -302,6 +302,22 @@ describe("Garmin fill", () => {
     expect((await rideGarminView(me, r.rideId)).garminActivityId).toBe(6);
   });
 
+  it("a pick over an outdoor fill keeps the ride outdoors, and Undo after it goes back to the ride's own mode", async () => {
+    const r = await finishedRide({ mode: "indoor" });
+    await storeActivity({ id: 40, truth: windows(), typeKey: "road_biking" });
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+    await storeActivity({ id: 41, truth: [{ from: 0, to: 1800 }], start: at(1200), typeKey: "road_biking" });
+    ok(await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 41 }));
+    const modes = async () => {
+      const [ride] = await db.select().from(rides).where(eq(rides.id, r.rideId));
+      const [session] = await db.select().from(workoutSessions).where(eq(workoutSessions.id, r.sessionId));
+      return [ride.mode, (ride.plan as RidePlan).mode, session.rideMode];
+    };
+    expect(await modes()).toEqual(["outdoor", "outdoor", "outdoor"]);
+    ok(await undoRideGarminFill({ rideId: r.rideId }));
+    expect(await modes()).toEqual(["indoor", "indoor", "indoor"]);
+  });
+
   it("matches with 5 min tolerance only", async () => {
     const r = await finishedRide();
     // Starts 6 min after the ride ended.

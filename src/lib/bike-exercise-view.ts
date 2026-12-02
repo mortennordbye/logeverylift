@@ -202,7 +202,7 @@ export async function rideStepLogs(
   const timeline = rideTimeline(view.plan, view.events, view.serverNow, { heartbeatAt: view.ride.heartbeatAt });
   // Only the steps this ride ran: after Ride again (or Run again) the session still holds the earlier ride's rows of steps this one did not reach.
   // A Garmin fill that took every step from the activity (the app run far shorter than the watch) makes all planned steps this ride's.
-  const ran = (await filledFromActivity(view.ride.id)) ? view.plan.steps.map((s) => s.programSetId) : timeline.steps.map((t) => t.programSetId);
+  const ran = [...new Set([...timeline.steps.map((t) => t.programSetId), ...(await filledFromActivity(userId, view.ride.id))])];
   const logs = await stepLogs(userId, view.ride.sessionId, ran);
   let unsaved = false;
   // A treadmill run's step not saved yet shows its belt numbers (docs/plans/run-logger.md, 4.7).

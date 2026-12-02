@@ -26,7 +26,7 @@
  */
 
 import { db } from "@/db";
-import { garminActivities, garminActivityStreams, rideEvents, rideGarminFills, rides, workoutSessions, workoutSets, type RideMode, type RideSport } from "@/db/schema";
+import { garminActivities, garminActivityStreams, garminConnections, rideEvents, rideGarminFills, rides, workoutSessions, workoutSets, type RideMode, type RideSport } from "@/db/schema";
 import type { ResultSource } from "@/db/schema/workout-sets";
 import { garminAllowedFor } from "@/lib/garmin/access";
 import { sampleDurations } from "@/lib/garmin/analytics/load";
@@ -80,6 +80,8 @@ export type RideFillPrevious = {
   steps: Record<string, Partial<Record<Field, { value: number | null; source: ResultSource | null }>>>;
   mode: { from: RideMode; to: RideMode; session: RideMode | null } | null;
   syncedAt?: number;
+  /** Step rows the fill added for planned steps the app never reached; Undo removes them. */
+  inserted?: number[];
   /** The app and the activity far apart in length when it was filled; the History list reads it without the streams. */
   mismatch?: GarminMismatch;
   /** An app ride or run far shorter than the activity: the step status and completion each step had before the fill made it done. */
@@ -262,13 +264,14 @@ const ended = (t: RideTimeline) => (t.status === "finished" || t.status === "end
  * The split of an activity into the ride's ridden steps; into all its planned
  * steps when the app ride or run was far shorter than the activity.
  */
-export function rideSplit(plan: RidePlan, timeline: RideTimeline, a: RideActivity): FillSplit {
+export function rideSplit(plan: RidePlan, timeline: RideTimeline, a: RideActivity, stored?: RideFillPrevious): FillSplit {
   const appSeconds = timeline.steps.reduce((sum, s) => sum + s.activeSeconds, 0);
   const planned = plan.steps.reduce((sum, s) => sum + (s.seconds ?? s.estSeconds), 0);
-  const mismatch = garminMismatch(appSeconds, (a.endMs - a.startMs) / 1000, planned);
+  // A fill that stands keeps the decision it was made with, so its view and a re-sync read the rows as that fill wrote them.
+  const mismatch = stored ? (stored.mismatch ?? null) : garminMismatch(appSeconds, (a.endMs - a.startMs) / 1000, planned);
   // Far shorter in the app than on the watch, or a picked activity at another time: the steps come from the activity, split as on the watch alone.
   const apart = timeline.startedAt !== null && timeline.endedAt !== null && !(a.startMs - MATCH_TOLERANCE_MS < timeline.endedAt && a.endMs + MATCH_TOLERANCE_MS > timeline.startedAt);
-  if (mismatch?.kind === "app_short" || apart) {
+  if (stored ? !!stored.status : mismatch?.kind === "app_short" || apart) {
     const steps = plan.steps.map((s) => ({ programSetId: s.programSetId, seconds: s.seconds ?? s.estSeconds }));
     return { ...splitWatchOnly(steps, a.laps, a.events, a.t0Ms), mismatch, fromActivity: true };
   }
@@ -379,7 +382,7 @@ export async function fillRide(userId: string, ride: Ride, a: RideActivity, time
     const previous: RideFillPrevious = { split: split.method, steps: {}, mode: null, ...(run && { syncedAt: a.parsedAt }), ...(appShort && { status: {} }), ...(split.mismatch && { mismatch: split.mismatch }) };
     const ids = split.windows.map((w) => w.programSetId);
     // Steps the app never ran get their row (not done) first, so the fill can make them done.
-    if (appShort) await logStepsNotDone(tx, ride, ids);
+    if (appShort) previous.inserted = await logStepsNotDone(tx, ride, ids);
     const rows = ids.length
       ? await tx
           .select()
@@ -432,12 +435,12 @@ export async function fillRide(userId: string, ride: Ride, a: RideActivity, time
  */
 export async function refreshRunFill(ride: Ride, fillId: number, a: RideActivity, t: RideTimeline): Promise<number> {
   const plan = ride.plan as RidePlan;
-  const split = rideSplit(plan, t, a);
   return db.transaction(async (tx) => {
     await tx.select({ id: rides.id }).from(rides).where(eq(rides.id, ride.id)).for("update");
     const [fill] = await tx.select().from(rideGarminFills).where(and(eq(rideGarminFills.id, fillId), eq(rideGarminFills.declined, false))).for("update");
     if (!fill) return 0;
     const previous = fill.previous as RideFillPrevious;
+    const split = rideSplit(plan, t, a, previous);
     const ids = split.windows.map((w) => w.programSetId);
     const rows = ids.length ? await tx.select().from(workoutSets).where(and(eq(workoutSets.sessionId, ride.sessionId), inArray(workoutSets.programSetId, ids))).for("update") : [];
     let written = 0;
@@ -527,7 +530,8 @@ async function resyncRun(userId: string, ride: Ride, fill: { id: number; garminA
   if (!p || p.parsedAt.getTime() <= syncedAt) return;
   const t = await timelineOf(ride);
   if (!ended(t)) return;
-  const c = (await rideMatches(userId, { startedAt: t.startedAt!, endedAt: t.endedAt! }, "run")).find((m) => m.garminActivityId === fill.garminActivityId && m.segment === fill.segment);
+  // A picked activity may lie outside the match window: look in the day around, as the summary does.
+  const c = (await rideMatches(userId, { startedAt: t.startedAt!, endedAt: t.endedAt! }, "run", PICK_TOLERANCE_MS)).find((m) => m.garminActivityId === fill.garminActivityId && m.segment === fill.segment);
   const a = c ? await loadActivity(userId, c) : null;
   if (a) await refreshRunFill(ride, fill.id, a, t);
 }
@@ -563,6 +567,12 @@ export async function undoRideFill(userId: string, rideId: number, ex: Pick<type
       const was = previous.status?.[String(row.programSetId)];
       const status = was && row.stepStatus === "done" ? { stepStatus: was.stepStatus as typeof row.stepStatus, isCompleted: was.isCompleted } : {};
       if (Object.keys(patch).length || was) await tx.update(workoutSets).set({ ...patch, sources, ...status }).where(eq(workoutSets.id, row.id));
+    }
+    // Rows the fill added go again, unless the user changed them since (no longer the fill's own state).
+    if (previous.inserted?.length) {
+      await tx
+        .delete(workoutSets)
+        .where(and(inArray(workoutSets.id, previous.inserted), eq(workoutSets.sessionId, ride.sessionId), eq(workoutSets.stepStatus, "not_done")));
     }
     const run = planSport(ride.plan as RidePlan) === "run";
     if (previous.mode && (ride.plan as RidePlan).mode === previous.mode.to) await setRideMode(tx, ride, previous.mode.from, run ? undefined : previous.mode.session);
@@ -607,7 +617,9 @@ export async function pickRideActivity(
     await tx
       .delete(rideGarminFills)
       .where(and(eq(rideGarminFills.rideId, rideId), eq(rideGarminFills.garminActivityId, garminActivityId), eq(rideGarminFills.segment, segment)));
-    const r = await fillRide(userId, ride, a, t, tx);
+    // The Undo can put the mode back: fill from the ride as it is now.
+    const [now] = await tx.select().from(rides).where(eq(rides.id, rideId));
+    const r = await fillRide(userId, now, a, t, tx);
     if (r.status !== "filled") throw new PickRace();
     return "filled";
   }).catch((e) => {
@@ -668,7 +680,7 @@ export async function garminFillState(userId: string, ride: Ride, t: RideTimelin
     // A picked activity may lie outside the match window: look for it in the day around too.
     const c = around.find((m) => m.garminActivityId === active.garminActivityId && m.segment === active.segment) ?? null;
     const a = c ? await loadActivity(userId, c) : null;
-    return { state: "filled" as const, garminActivityId: active.garminActivityId, declined, candidates: [], activity: a, options };
+    return { state: "filled" as const, garminActivityId: active.garminActivityId, declined, candidates: [], activity: a, options, stored: active.previous as RideFillPrevious };
   }
   if (matches.length >= 2) return { state: "pick" as const, garminActivityId: null, declined, candidates: listed(matches), activity: null, options };
   if (matches.length === 1 && fills.some((f) => f.declined && f.garminActivityId === matches[0].garminActivityId && f.segment === matches[0].segment)) {
@@ -695,7 +707,7 @@ export async function rideGarminView(userId: string, rideId: number): Promise<Ri
   const a = g.activity;
   if (g.state !== "filled" || !a) return { state: g.state, garminActivityId: g.garminActivityId, declined: g.declined, candidates: g.candidates, stream: null, mismatch: null, options: g.options };
   const plan = ride.plan as RidePlan;
-  const split = rideSplit(plan, t, a);
+  const split = rideSplit(plan, t, a, g.state === "filled" ? g.stored : undefined);
   const ftp = plan.thresholds.ftp ?? null;
   // The ride's own part of the activity: from its first step's start to its last step's end.
   const streams = split.windows.length ? clipStreams(a.streams, split.windows[0].from, split.windows.at(-1)!.to) : a.streams;
@@ -729,6 +741,9 @@ export type WorkoutGarminState = "waiting" | "matched" | "differ";
  */
 export async function workoutGarminStates(userId: string, sessionIds: number[], now = Date.now()): Promise<Record<number, WorkoutGarminState>> {
   if (!sessionIds.length || !(await garminAllowedFor(userId))) return {};
+  // A user who never connected Garmin, or disconnected, waits for nothing.
+  const [connected] = await db.select({ userId: garminConnections.userId }).from(garminConnections).where(eq(garminConnections.userId, userId));
+  if (!connected) return {};
   const rows = await db
     .select({ rideId: rides.id, sessionId: rides.sessionId, startedAt: rides.startedAt, declined: rideGarminFills.declined, previous: rideGarminFills.previous })
     .from(rides)
@@ -754,11 +769,17 @@ export async function workoutGarminStates(userId: string, sessionIds: number[], 
   return out;
 }
 
-/** The ride's standing Garmin fill took every step from the activity (the app ride far shorter than the watch, or a pick at another time). */
-export async function filledFromActivity(rideId: number): Promise<boolean> {
+/**
+ * The step sets the ride's standing Garmin fill wrote when it took every step
+ * from the activity (the app ride far shorter than the watch, or a pick at
+ * another time); empty otherwise. Only those rows are this ride's beyond the
+ * steps it ran: after Run again the rest may be the earlier ride's.
+ */
+export async function filledFromActivity(userId: string, rideId: number): Promise<number[]> {
   const [f] = await db
     .select({ previous: rideGarminFills.previous })
     .from(rideGarminFills)
-    .where(and(eq(rideGarminFills.rideId, rideId), eq(rideGarminFills.declined, false)));
-  return !!(f?.previous as RideFillPrevious | null)?.status;
+    .where(and(eq(rideGarminFills.userId, userId), eq(rideGarminFills.rideId, rideId), eq(rideGarminFills.declined, false)));
+  const p = f?.previous as RideFillPrevious | null;
+  return p?.status ? Object.keys(p.steps).map(Number) : [];
 }

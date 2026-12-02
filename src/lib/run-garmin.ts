@@ -12,7 +12,7 @@ import { db } from "@/db";
 import { rideEvents } from "@/db/schema";
 import { garminAllowedFor } from "@/lib/garmin/access";
 import { sportOf } from "@/lib/garmin/analytics/sport";
-import { endedRideOf, garminFillState, rideSplit, type FillSplit, type RideActivity, type RideGarminView } from "@/lib/ride-garmin";
+import { endedRideOf, garminFillState, rideSplit, type FillSplit, type RideActivity, type RideFillPrevious, type RideGarminView } from "@/lib/ride-garmin";
 import type { RideSplit } from "@/lib/utils/ride-stream";
 import type { RidePlan, RideTimeline } from "@/lib/utils/ride-timeline";
 import { runStepBounds, type RunStreamView } from "@/lib/utils/run-results";
@@ -41,8 +41,9 @@ export function runStreamView(
   t: RideTimeline,
   a: RideActivity,
   events: { kind: string; value: number | null; at: number; stepKey?: string | null }[],
+  stored?: RideFillPrevious,
 ): RunStreamView & { split: RideSplit["method"]; mismatch: FillSplit["mismatch"] } {
-  const split = rideSplit(plan, t, a);
+  const split = rideSplit(plan, t, a, stored);
   const input = {
     streams: a.streams,
     t0Ms: a.t0Ms,
@@ -65,6 +66,6 @@ export async function runGarminView(userId: string, rideId: number): Promise<Run
   const a = g.activity;
   if (g.state !== "filled" || !a) return base;
   const events = await db.select().from(rideEvents).where(eq(rideEvents.rideId, ride.id)).orderBy(asc(rideEvents.seq));
-  const { mismatch, ...stream } = runStreamView(ride.plan as RidePlan, t, a, events.map((e) => ({ kind: e.kind, value: e.value, at: e.at.getTime(), stepKey: e.stepKey })));
+  const { mismatch, ...stream } = runStreamView(ride.plan as RidePlan, t, a, events.map((e) => ({ kind: e.kind, value: e.value, at: e.at.getTime(), stepKey: e.stepKey })), g.stored);
   return { ...base, garminActivityId: a.garminActivityId, stream, t2Seconds: garminT2(a), mismatch };
 }

@@ -9,7 +9,7 @@
  * one multisport file with T2 from its transition.
  */
 import { db } from "@/db";
-import { athleteThresholds, garminActivities, garminActivityStreams, rides, workoutSets } from "@/db/schema";
+import { athleteThresholds, garminActivities, garminActivityStreams, garminConnections, rideGarminFills, rides, workoutSets } from "@/db/schema";
 import { pickRideGarminActivity, undoRideGarminFill } from "@/lib/actions/ride-garmin";
 import { getRide, sendRideEvent, startRide } from "@/lib/actions/rides";
 import { logWorkoutSet } from "@/lib/actions/workout-sets";
@@ -569,17 +569,34 @@ describe("the app run far shorter than the watch (Garmin mismatch)", () => {
     expect(report.steps.map((x) => x.done && x.done.status)).toEqual(["done", "done", "done"]);
 
     ok(await undoRideGarminFill({ rideId: r.rideId }));
+    // The rows the fill added for the steps the app never reached go again: the run is back to its one row.
     const back = await rowsOf(r.sessionId);
     expect(back.map((x) => [x.stepStatus, x.durationSeconds])).toEqual([
       ["partial", 9],
-      ["not_done", null],
-      ["not_done", null],
     ]);
+  });
+
+  it("a fill made before the mismatch rule keeps its own split: the summary shows no mismatch and only the steps it filled", async () => {
+    const r = await shortRun(treadmillRun, "indoor", at(TREADMILL_START, 20), 9);
+    await storeFit(605, "treadmill", "treadmill_running");
+    later(TREADMILL_START, 2000);
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+    // As an older fill stored it: no status, no mismatch, only the step the app ran.
+    const [fill] = await db.select().from(rideGarminFills).where(eq(rideGarminFills.rideId, r.rideId));
+    const p = fill.previous as { steps: Record<string, unknown>; status?: unknown; mismatch?: unknown };
+    const first = String(r.setIds[0]);
+    await db.update(rideGarminFills).set({ previous: { split: "time", mode: null, steps: { [first]: p.steps[first] } } }).where(eq(rideGarminFills.id, fill.id));
+    expect((await runGarminView(me, r.rideId)).mismatch).toBeNull();
+    const [ride] = await db.select().from(rides).where(eq(rides.id, r.rideId));
+    expect((await runReport(me, ride)).steps.map((x) => x.done !== null)).toEqual([true, false, false]);
   });
 
   it("History reads waiting before the sync, then differ after a mismatch fill and matched after a fill that fits", async () => {
     const short = await shortRun(steady, "outdoor", at(TREADMILL_START, 20), 9);
     later(TREADMILL_START, 2000);
+    // With no Garmin connection there is nothing to wait for.
+    expect(await workoutGarminStates(me, [short.sessionId])).toEqual({});
+    await db.insert(garminConnections).values({ userId: me, encryptedKey: "v1.x.y.z" });
     expect(await workoutGarminStates(me, [short.sessionId])).toEqual({ [short.sessionId]: "waiting" });
     await storeFit(604, "treadmill", "treadmill_running");
     expect(await fillRidesFromGarmin(me)).toBe(1);
@@ -598,6 +615,7 @@ describe("the app run far shorter than the watch (Garmin mismatch)", () => {
     later(TREADMILL_START, 2000);
     expect(await fillRidesFromGarmin(me)).toBe(1);
     expect((await runGarminView(me, r.rideId)).mismatch).toBeNull();
+    await db.insert(garminConnections).values({ userId: me, encryptedKey: "v1.x.y.z" });
     expect(await workoutGarminStates(me, [r.sessionId])).toEqual({ [r.sessionId]: "matched" });
   });
 });
