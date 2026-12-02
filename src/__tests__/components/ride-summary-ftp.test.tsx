@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /** "New FTP 186 W · Save" on the summary of an FTP test ride (docs/plans/bike-ride-logger.md, 4.9). */
 
 const refresh = vi.fn();
+vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/programs/1/workout/exercises/2" }));
 vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => <span>Workout</span> }));
 vi.mock("@/lib/actions/rides", () => ({ startRide: vi.fn() }));

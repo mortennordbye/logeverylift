@@ -44,13 +44,31 @@ export const RIDE_RECENT_MS = 12 * 60 * 60 * 1000;
 /** The user's latest ride (or run) of this program exercise started in the last 12 hours, with whether its workout is still open. */
 export async function recentRide(userId: string, programExerciseId: number, sport: RideSport = "bike") {
   const [row] = await db
-    .select({ id: rides.id, status: rides.status, sessionOpen: sql<boolean>`not ${workoutSessions.isCompleted}` })
+    .select({ id: rides.id, status: rides.status, sessionOpen: sql<boolean>`not ${workoutSessions.isCompleted}`, sessionStart: workoutSessions.startTime })
     .from(rides)
     .innerJoin(workoutSessions, eq(workoutSessions.id, rides.sessionId))
     .where(and(eq(rides.userId, userId), eq(rides.sport, sport), eq(rides.programExerciseId, programExerciseId), gt(rides.startedAt, new Date(Date.now() - RIDE_RECENT_MS))))
     .orderBy(desc(rides.startedAt))
     .limit(1);
   return row ?? null;
+}
+
+/**
+ * The newest ride or run of any exercise of this program started in the last
+ * 12 hours, and its workout is finished and dated the user's today (a run the
+ * evening before is another day's). The workout page then starts no new
+ * workout: it would stay open and empty, as the exercise page shows the
+ * summary with Ride again or Run again (run restart fixes).
+ */
+export async function finishedRideWorkout(userId: string, programId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ done: workoutSessions.isCompleted, date: workoutSessions.date })
+    .from(rides)
+    .innerJoin(workoutSessions, eq(workoutSessions.id, rides.sessionId))
+    .where(and(eq(rides.userId, userId), eq(workoutSessions.programId, programId), gt(rides.startedAt, new Date(Date.now() - RIDE_RECENT_MS))))
+    .orderBy(desc(rides.startedAt))
+    .limit(1);
+  return (row?.done ?? false) && row?.date === toDateStr(await userToday(userId));
 }
 
 /**
@@ -137,6 +155,8 @@ export async function bikeExerciseView(
 export type RideAfterData = {
   rideId: number;
   sessionId: number;
+  /** When the workout started: Ride again keeps it as the active workout's start. */
+  sessionStart: string;
   /** The workout is still open: a one-exercise program's "Save the ride" finishes it in ride mode. */
   sessionOpen: boolean;
   /** A step the timeline ended has no row on the server yet (the app was closed when the ride ended). */
@@ -268,6 +288,7 @@ export async function rideAfterView(userId: string, programExerciseId: number): 
   return {
     rideId: view.ride.id,
     sessionId: view.ride.sessionId,
+    sessionStart: recent.sessionStart.toISOString(),
     sessionOpen: recent.sessionOpen,
     unsaved,
     status,

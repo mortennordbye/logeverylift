@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /** The ride summary with a Garmin stream (docs/plans/bike-ride-logger.md, section 5 "Summary", 4.6 and 4.8, step 7). */
 
 const refresh = vi.fn();
+vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/programs/1/workout/exercises/2" }));
 vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => <span>Workout</span> }));
 const undoRideGarminFill = vi.fn();

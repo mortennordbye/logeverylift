@@ -18,14 +18,16 @@ import { formatPeriodizationSummary } from "@/lib/utils/periodization";
 import { programStepsView } from "@/lib/program-steps-view";
 import { requireSession } from "@/lib/utils/session";
 import { notFound, redirect } from "next/navigation";
+import { finishedRideWorkout } from "@/lib/bike-exercise-view";
 import { WorkoutSessionStart } from "./session-start";
 
 type Props = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ planned?: string; makeup?: string }>;
 };
 
-export default async function WorkoutSessionPage({ params }: Props) {
-  const { id } = await params;
+export default async function WorkoutSessionPage({ params, searchParams }: Props) {
+  const [{ id }, { planned, makeup }] = await Promise.all([params, searchParams]);
   const programId = Number(id);
   if (isNaN(programId)) notFound();
 
@@ -79,9 +81,15 @@ export default async function WorkoutSessionPage({ params }: Props) {
     opensExercise: endurance && (pe.exercise.discipline === "bike" || pe.exercise.discipline === "run") && pe.programSets.some((s) => s.stepKind != null),
   }));
 
+  // A program of only rides and runs whose newest one is in a finished workout of today starts no new, empty
+  // workout: each exercise shows its summary with Ride again or Run again. A planned session or a make-up
+  // (?planned, ?makeup) always starts its own workout.
+  const startNew =
+    planned !== undefined || makeup !== undefined || !(exercises.length > 0 && exercises.every((e) => e.opensExercise) && (await finishedRideWorkout(user.id, programId)));
+
   return (
     <>
-      <WorkoutSessionStart programId={programId} />
+      <WorkoutSessionStart programId={programId} startNew={startNew} />
       <WorkoutSessionClient
         programId={programId}
         programName={program.name}

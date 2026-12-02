@@ -157,6 +157,16 @@ async function holdToSkip(page: Page, step: number) {
   await page.mouse.up();
 }
 
+/** End ride, End run and Stop test need a hold on the paused screen. */
+async function holdEnd(page: Page, name: string) {
+  const button = page.getByRole("button", { name });
+  const box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.clock.runFor(700);
+  await page.mouse.up();
+}
+
 async function savedSteps(userId: string) {
   const db = testDb();
   // The first workout: the one the ride ran in.
@@ -291,7 +301,7 @@ test("skip, undo, +1 min, ±5 W, pause and End ride save the right status, time 
   await expect(page.getByText("Paused 2 min")).toBeVisible();
   await expect(page.getByTestId("ride-kept")).toHaveText("Steps 1 and 3 are saved. Ending now keeps them.");
   await page.clock.resume();
-  await page.getByRole("button", { name: "End ride" }).click();
+  await holdEnd(page, "Hold to end ride");
 
   await expect(page.getByTestId("ride-results")).toBeVisible();
   await expect(page.getByTestId("result-time-2")).toHaveText("Skipped");

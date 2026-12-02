@@ -43,11 +43,11 @@ async function matchOf(userId: string, workoutSessionId: number, units: Units) {
 
 type Props = {
   params: Promise<{ id: string; programExerciseId: string }>;
-  searchParams: Promise<{ hand?: string; ride?: string; results?: string; mode?: string }>;
+  searchParams: Promise<{ hand?: string; ride?: string; results?: string; mode?: string; again?: string }>;
 };
 
 export default async function WorkoutExerciseSetsPage({ params, searchParams }: Props) {
-  const [{ id, programExerciseId }, { hand, ride, results, mode }] = await Promise.all([params, searchParams]);
+  const [{ id, programExerciseId }, { hand, ride, results, mode, again }] = await Promise.all([params, searchParams]);
   const programId = Number(id);
   const peId = Number(programExerciseId);
   if (isNaN(programId) || isNaN(peId)) notFound();
@@ -124,7 +124,9 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
     if (after && brickRun && !brickRun.started) {
       return done(<BrickRideDone programId={programId} exerciseName={pe.exercise.name} doneLine={after.doneLine} endedEarly={after.status === "ended_early"} runHref={brickRun.href} />);
     }
-    if (after) {
+    // Ride again (?again=1) after a finished ride: the bike screen, which starts a new workout, so the done one keeps its steps.
+    const newRide = after !== null && again === "1" && after.status === "finished" && !offersSaveTheRide(after, onlyExercise);
+    if (after && !newRide) {
       // Later and Done leave for home or the workout; a workout the ride could not finish yet goes back to the summary's Save the ride.
       const saveTheRide = offersSaveTheRide(after, onlyExercise);
       const leave = saveTheRide ? `/programs/${programId}/workout/exercises/${peId}` : doneHref;
@@ -156,7 +158,8 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
           ftpTest={after.ftpTest}
           doneHref={doneHref}
           saveTheRide={saveTheRide}
-          rideAgain={after.status === "ended_early" && !saveTheRide ? { sessionId: after.sessionId, programExerciseId: peId, mode: after.plan.mode } : null}
+          rideAgain={after.status === "ended_early" && !saveTheRide ? { sessionId: after.sessionId, sessionStart: after.sessionStart, programExerciseId: peId, mode: after.plan.mode } : null}
+          rideAgainHref={after.status === "finished" && !saveTheRide ? `/programs/${programId}/workout/exercises/${peId}?again=1` : null}
           match={await matchOf(user.id, after.sessionId, units)}
         />
       );
@@ -189,7 +192,11 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
     const sets = pe.programSets as (StepRow & { id: number })[];
     const run = await runExerciseView(user.id, peId, pe.exercise.name, sets, pe.rideTest === "30min" ? "30min" : null);
     const after = run && !run.liveRun && hand !== "1" ? await runAfterView(user.id, peId) : null;
-    if (after) {
+    // Run again (?again=1): the run page, to pick Treadmill or Outdoor. After a run that ended early the new run
+    // goes in its workout, which opens again; after a finished run the page starts a new workout, so the done one keeps its steps.
+    const againRun = after !== null && again === "1" && !offersSaveTheRide(after, onlyExercise);
+    const runAgainOf = againRun && after.status === "ended_early" ? { id: after.sessionId, startTime: after.sessionStart } : null;
+    if (after && !againRun) {
       const doneHref = onlyExercise ? "/" : `/programs/${programId}/workout`;
       // Later and Done leave for home or the workout; a workout the run could not finish yet goes back to the summary's Save the run.
       const saveTheRun = offersSaveTheRide(after, onlyExercise);
@@ -226,14 +233,16 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
           brickLine={after.brick ? brickText(after.brick, summary.numbers.seconds) : null}
           doneHref={doneHref}
           saveTheRun={saveTheRun}
-          runAgain={after.status === "ended_early" && !saveTheRun ? { sessionId: after.sessionId, programExerciseId: peId, mode: after.plan.mode, surface: after.surface } : null}
+          runAgainHref={saveTheRun ? null : `/programs/${programId}/workout/exercises/${peId}?again=1`}
           match={await matchOf(user.id, after.sessionId, units)}
         />
       );
     }
     if (run && !(hand === "1" && !run.liveRun)) {
       const brick = run.liveRun ? null : await brickRideView(user.id, programId);
-      return live(<RunExercise programId={programId} programExerciseId={peId} exerciseName={pe.exercise.name} data={run} pushPublicKey={pushPublicKey()} brick={brick} />);
+      const screen = <RunExercise programId={programId} programExerciseId={peId} exerciseName={pe.exercise.name} data={run} pushPublicKey={pushPublicKey()} brick={brick} againSession={runAgainOf} />;
+      // Run again after an early end starts its run in that workout, so this page starts no new one.
+      return runAgainOf !== null ? done(screen) : live(screen);
     }
   }
 

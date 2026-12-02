@@ -149,6 +149,8 @@ export async function runExerciseView(
 export type RunAfterData = {
   rideId: number;
   sessionId: number;
+  /** When the workout started: Run again keeps it as the active workout's start. */
+  sessionStart: string;
   /** The workout is still open: a one-exercise program's "Save the run" finishes it in run mode. */
   sessionOpen: boolean;
   /** A step the timeline ended has no row yet (the app was closed when the run ended). */
@@ -201,6 +203,7 @@ export async function runAfterView(userId: string, programExerciseId: number): P
   return {
     rideId: v.ride.id,
     sessionId: v.ride.sessionId,
+    sessionStart: recent.sessionStart.toISOString(),
     sessionOpen: recent.sessionOpen,
     unsaved,
     status,

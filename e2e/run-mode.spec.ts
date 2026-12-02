@@ -325,7 +325,7 @@ test("1c: a run ended early shows its results, then the summary asks why, and Ru
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByTestId("ride-paused")).toBeVisible();
   await page.clock.resume();
-  await page.getByRole("button", { name: "End run" }).click();
+  await hold(page, "Hold to end run");
 
   await expect(visible(page, "run-results")).toBeVisible();
   await expect(page.getByTestId("result-time-1")).toHaveText(/^0:3\d$/);
@@ -336,13 +336,120 @@ test("1c: a run ended early shows its results, then the summary asks why, and Ru
   await page.getByRole("button", { name: "Time" }).click();
   await expect.poll(async () => (await testDb().select().from(rides).where(eq(rides.userId, s.userId)))[0]?.endReason).toBe("time");
 
+  // Run again opens the run page, where the mode can change, then Start run starts the new run.
   await page.getByTestId("summary-run-again").click();
+  await expect(visible(page, "run-exercise")).toBeVisible();
+  await page.getByRole("button", { name: "Start run" }).click();
   await expect(page.getByTestId("run-count")).toBeVisible();
   const all = await testDb().select().from(rides).where(eq(rides.userId, s.userId)).orderBy(asc(rides.id));
   expect(all.map((r) => [r.status, r.sessionId])).toEqual([
     ["ended_early", all[0].sessionId],
     ["running", all[0].sessionId],
   ]);
+});
+
+/** "1 General · Run" of 2 Dec, shortened: one steady step of 65 min. */
+const oneStepRun = {
+  v: 2,
+  sport: "run",
+  name: "One step e2e",
+  steps: [{ type: "work", end: { type: "time", seconds: 3900 }, target: { metric: "hr", anchor: "lthr", zone: 2 } }],
+};
+
+test("1d: a one-step run ended by mistake: a tap on End ends nothing, a hold ends it early, and Run again starts it on the treadmill", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const s = await program(await userOf(testInfo.parallelIndex), oneStepRun);
+  await startRun(page, s, "Outdoor");
+  await advance(page, s.userId, 9);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByTestId("ride-paused")).toBeVisible();
+  await page.clock.resume();
+  // The second tap of a double tap lands on End: the run stays paused.
+  await page.getByRole("button", { name: "Hold to end run" }).click();
+  await expect(page.getByTestId("ride-paused")).toBeVisible();
+  await page.clock.runFor(1500);
+  await expect(page.getByTestId("ride-paused")).toBeVisible();
+  await hold(page, "Hold to end run");
+
+  await expect(visible(page, "run-results")).toBeVisible();
+  await page.getByTestId("results-done").click();
+  await expect(visible(page, "run-summary-screen")).toContainText("Run ended early");
+  const [first] = await testDb().select().from(rides).where(eq(rides.userId, s.userId));
+  expect(first.status).toBe("ended_early");
+  await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.id, first.sessionId)))[0]?.isCompleted).toBe(true);
+
+  // The workout page of the finished workout starts no new one.
+  await page.goto(`/programs/${s.programId}/workout`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.clock.runFor(2000);
+  expect(await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).toHaveLength(1);
+
+  await page.goto(`/programs/${s.programId}/workout/exercises/${s.peId}`);
+  await page.getByTestId("summary-run-again").click();
+  await expect(visible(page, "run-exercise")).toBeVisible();
+  await visible(page, "run-mode").getByRole("button", { name: "Treadmill" }).click();
+  await page.getByRole("button", { name: "Start run" }).click();
+  await expect(page.getByTestId("run-count")).toBeVisible();
+  const all = await testDb().select().from(rides).where(eq(rides.userId, s.userId)).orderBy(asc(rides.id));
+  expect(all.map((r) => [r.status, r.mode, r.sessionId])).toEqual([
+    ["ended_early", "outdoor", first.sessionId],
+    ["running", "indoor", first.sessionId],
+  ]);
+  // One workout, open again; no empty one beside it.
+  const sessions = await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId));
+  expect(sessions.map((w) => [w.id, w.isCompleted])).toEqual([[first.sessionId, false]]);
+});
+
+test("1e: a finished run's workout page with ?planned= starts a new workout for that planned session", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const s = await program(await userOf(testInfo.parallelIndex), oneStepRun);
+  await startRun(page, s, "Outdoor");
+  await advance(page, s.userId, 9);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByTestId("ride-paused")).toBeVisible();
+  await page.clock.resume();
+  await hold(page, "Hold to end run");
+  await expect(visible(page, "run-results")).toBeVisible();
+  const [first] = await testDb().select().from(rides).where(eq(rides.userId, s.userId));
+  await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.id, first.sessionId)))[0]?.isCompleted).toBe(true);
+
+  // A second planned run of the same program today (a PM run).
+  const db = testDb();
+  const [cycle] = await db.insert(trainingCycles).values({ userId: s.userId, name: "Run block", durationWeeks: 4, status: "active", startDate: today(), sessionsGeneratedAt: new Date() }).returning();
+  const [planned] = await db.insert(plannedSessions).values({ userId: s.userId, cycleId: cycle.id, date: today(), programId: s.programId }).returning();
+  await page.goto(`/programs/${s.programId}/workout?planned=${planned.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect
+    .poll(async () => (await db.select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).map((w) => w.plannedSessionId))
+    .toEqual(expect.arrayContaining([planned.id]));
+});
+
+test("1f: Run again after a finished run starts a new workout; the finished one keeps its steps and stays done", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const s = await program(await userOf(testInfo.parallelIndex), shortRun);
+  await startRun(page, s, "Outdoor");
+  await advance(page, s.userId, 75);
+  await expect(visible(page, "run-results")).toBeVisible();
+  const [first] = await testDb().select().from(rides).where(eq(rides.userId, s.userId));
+  expect(first.status).toBe("finished");
+  await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.id, first.sessionId)))[0]?.isCompleted).toBe(true);
+  const rowsBefore = await testDb().select().from(workoutSets).where(eq(workoutSets.sessionId, first.sessionId)).orderBy(asc(workoutSets.id));
+  await page.clock.resume();
+  await page.getByTestId("results-done").click();
+  await expect(visible(page, "run-summary-screen")).toContainText("Run done");
+
+  await page.getByTestId("summary-run-again").click();
+  await expect(visible(page, "run-exercise")).toBeVisible();
+  await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).length).toBe(2);
+  await waitForLiveSession(page);
+  await page.getByRole("button", { name: "Start run" }).click();
+  await expect(page.getByTestId("ride-screen")).toBeVisible();
+  const all = await testDb().select().from(rides).where(eq(rides.userId, s.userId)).orderBy(asc(rides.id));
+  expect(all).toHaveLength(2);
+  expect(all[1].sessionId).not.toBe(first.sessionId);
+  const [w1] = await testDb().select().from(workoutSessions).where(eq(workoutSessions.id, first.sessionId));
+  expect(w1).toMatchObject({ isCompleted: true, endedEarly: false });
+  expect(await testDb().select().from(workoutSets).where(eq(workoutSets.sessionId, first.sessionId)).orderBy(asc(workoutSets.id))).toEqual(rowsBefore);
 });
 
 test("1b: a strides block cues the belt, counts its reps, and hold to skip skips the rest of it", async ({ page }, testInfo) => {
@@ -465,7 +572,7 @@ test("3b: a run started outdoors switches to the treadmill while paused, keeps t
 
   await page.getByRole("button", { name: "Pause" }).click();
   await page.clock.resume();
-  await page.getByRole("button", { name: "End run" }).click();
+  await hold(page, "Hold to end run");
   await expect(visible(page, "run-results")).toBeVisible();
   const [ride] = await testDb().select().from(rides).where(eq(rides.userId, s.userId));
   expect([ride.mode, (ride.plan as { mode: string }).mode]).toEqual(["indoor", "indoor"]);
@@ -494,7 +601,7 @@ test("4: the ride of a brick that ended early hands over to its run, which shows
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByTestId("ride-paused")).toBeVisible();
   await page.clock.resume();
-  await page.getByRole("button", { name: "End ride" }).click();
+  await hold(page, "Hold to end ride");
 
   // The ride's done screen hands over: Start run is the primary, the ride's numbers wait.
   await expect(visible(page, "brick-ride-done")).toBeVisible();

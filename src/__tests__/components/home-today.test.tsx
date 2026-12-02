@@ -39,6 +39,7 @@ const session = (id: number, programId: number | null, done: boolean, autoSessio
 const STATES: Record<string, TodayData> = {
   "one program, not done": { ...base, todayProgram: prog },
   "done manually": { ...base, todayProgram: prog, completedToday: true },
+  "run done": { ...base, todayProgram: prog, completedToday: true, againHref: "/programs/7/workout/exercises/3?again=1" },
   "done automatically": { ...base, todayProgram: prog, completedToday: true, todayAutoSession: { id: 99 } },
   "several sessions": {
     ...base,
@@ -108,6 +109,17 @@ describe("Today keeps every action at every size (C1)", () => {
     render(<>{todayWidget.View({ data: STATES["several sessions"], size: "s" })}</>);
     expect(screen.getByText("3 sessions today")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Start P8" }).getAttribute("href")).toBe("/programs/8/workout?planned=2");
+  });
+});
+
+describe("Do Again after today's run (run restart fixes)", () => {
+  it("opens the run page to run again, at every size", () => {
+    const data = STATES["run done"];
+    for (const size of ["l", "m", "s"] as const) {
+      const r = render(<>{todayWidget.View({ data, size })}</>);
+      expect(screen.getByRole("link", { name: "Do Again" }).getAttribute("href")).toBe("/programs/7/workout/exercises/3?again=1");
+      r.unmount();
+    }
   });
 });
 

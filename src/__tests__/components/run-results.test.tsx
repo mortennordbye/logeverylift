@@ -106,8 +106,7 @@ describe("RunResults", () => {
 });
 
 describe("RunSummary", () => {
-  it("an ended-early run says so, asks why, and Run again starts a new treadmill run with its count", async () => {
-    startRide.mockResolvedValue({ success: true, data: {} });
+  it("an ended-early run says so, asks why, and Run again opens the run page to pick the mode", () => {
     const p = plan("indoor");
     render(
       <RunSummary
@@ -119,19 +118,36 @@ describe("RunSummary", () => {
         early={{ kept: "Step 1 is saved", endReason: null }}
         doneHref="/"
         saveTheRun={false}
-        runAgain={{ sessionId: 9, programExerciseId: 2, mode: "indoor", surface: null }}
+        runAgainHref="/programs/1/workout/exercises/2?again=1"
       />,
     );
     expect(screen.getByText("Run ended early")).toBeTruthy();
     expect(screen.getByTestId("run-end-reason")).toBeTruthy();
     expect(screen.getByTestId("summary-distance-source").textContent).toBe("Distance from the plan · no belt changes");
     expect(screen.getByTestId("tile-Pace").textContent).toBe("Pace8:00/km");
-    fireEvent.click(screen.getByTestId("summary-run-again"));
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/programs/1/workout/exercises/2?ride=1"));
-    expect(startRide).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 9, programExerciseId: 2, mode: "indoor", countIn: true, again: true }));
+    expect(screen.getByTestId("summary-run-again").getAttribute("href")).toBe("/programs/1/workout/exercises/2?again=1");
   });
 
-  it("a finished run has no reason chips and no Run again; Save the run opens run mode while the workout waits", () => {
+  it("a finished run has no reason chips and Run again too", () => {
+    render(
+      <RunSummary
+        programId={1}
+        exerciseName="Run"
+        doneLine="Done 18:00 · Treadmill"
+        summary={runSummary(plan("indoor"), { 1: log(600, 7.5), 2: log(1200, 8.2) }, { beltEvents: true })}
+        rideId={5}
+        early={null}
+        doneHref="/"
+        saveTheRun={false}
+        runAgainHref="/programs/1/workout/exercises/2?again=1"
+      />,
+    );
+    expect(screen.getByText("Run done")).toBeTruthy();
+    expect(screen.queryByTestId("run-end-reason")).toBeNull();
+    expect(screen.getByTestId("summary-run-again").getAttribute("href")).toBe("/programs/1/workout/exercises/2?again=1");
+  });
+
+  it("Save the run opens run mode while the workout waits, with no Run again", () => {
     render(
       <RunSummary programId={1} exerciseName="Run" doneLine="Done 18:00 · Treadmill" summary={runSummary(plan("indoor"), { 1: log(600, 7.5), 2: log(1200, 8.2) }, { beltEvents: true })} rideId={5} early={null} doneHref="/" saveTheRun />,
     );

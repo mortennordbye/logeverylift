@@ -13,6 +13,16 @@ async function openBike({ page, go, settle }: Ctx) {
   await settle(3000);
 }
 
+/** End ride needs a hold on the paused screen. */
+async function holdEnd(page: Ctx["page"]) {
+  const button = page.getByRole("button", { name: "Hold to end ride" });
+  const box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
+}
+
 const set: JourneySet = {
   name: "ride",
   title: "Ride mode",
@@ -140,7 +150,7 @@ const set: JourneySet = {
         await step("J1 pause", async () => {
           await page.getByRole("button", { name: "Pause" }).click();
           await settle(500);
-          await shot(1, 6, "paused", "Paused: Resume, and End ride at the bottom");
+          await shot(1, 6, "paused", "Paused: Resume, and Hold to end ride at the bottom");
           await page.getByRole("button", { name: "Resume" }).click();
           await settle(500);
         });
@@ -162,7 +172,7 @@ const set: JourneySet = {
         await step("J1 end", async () => {
           await page.getByRole("button", { name: "Pause" }).click();
           await settle(300);
-          await page.getByRole("button", { name: "End ride" }).click();
+          await holdEnd(page);
           await page.getByTestId("ride-results").waitFor({ timeout: 15_000 });
           await settle(800);
           await shot(1, 9, "results", "The results table after the ride ended early: step 2 ridden, the rest skipped or not ridden");
@@ -189,7 +199,7 @@ const set: JourneySet = {
           await page.context().setOffline(true);
           await page.getByRole("button", { name: "Pause" }).click();
           await settle(300);
-          await page.getByRole("button", { name: "End ride" }).click();
+          await holdEnd(page);
           await page.getByTestId("ride-done").waitFor();
           await settle(500);
           await shot(1, 13, "done-offline", "Ended while offline: Saved on this phone, and Later");
@@ -224,7 +234,7 @@ const set: JourneySet = {
         await step("J2 end", async () => {
           await page.getByRole("button", { name: "Pause" }).click();
           await settle(300);
-          await page.getByRole("button", { name: "End ride" }).click();
+          await holdEnd(page);
           await page.getByTestId("ride-results").waitFor({ timeout: 15_000 });
           await page.getByTestId("more-numbers").click();
           await settle(800);

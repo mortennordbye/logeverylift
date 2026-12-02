@@ -121,7 +121,7 @@ beforeEach(() => {
   vi.setSystemTime(T0);
   localStorage.clear();
   detectStepAlerts.mockReset().mockResolvedValue("off");
-  for (const f of [unlogWithRetry, playCue, replace, refresh, logWithRetry, enqueue, clearActiveWorkout, sendRideEvent, getRide, completeWorkoutSession]) f.mockReset();
+  for (const f of [unlogWithRetry, playCue, replace, refresh, logWithRetry, enqueue, clearActiveWorkout, addCompletedSet, sendRideEvent, getRide, completeWorkoutSession]) f.mockReset();
   playCue.mockReturnValue(true);
   requestWakeLock.mockReset().mockResolvedValue({ release: async () => undefined });
   logWithRetry.mockResolvedValue({ success: true });
@@ -254,6 +254,20 @@ describe("RideMode", () => {
     expect(screen.getByTestId("ride-next").dataset.lastMinute).toBe("true");
   });
 
+  it("paused: a tap on End where Pause was ends nothing; only a hold ends the ride", async () => {
+    await open(700);
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await advance(0);
+    // The second tap of a double tap lands on End: nothing ends.
+    fireEvent.click(screen.getByRole("button", { name: "Hold to end ride" }));
+    await advance(1000);
+    expect(screen.getByTestId("ride-paused")).toBeTruthy();
+    expect(sent().map((d) => d.kind)).toEqual(["pause"]);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Hold to end ride" }));
+    await advance(700);
+    expect(sent().map((d) => d.kind)).toEqual(["pause", "end"]);
+  });
+
   it("paused: Resume, and End ride at the bottom says what it keeps; End ride ends early and finishes the workout", async () => {
     await open(700);
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
@@ -267,11 +281,11 @@ describe("RideMode", () => {
     expect(screen.queryByText(/alerts stopped/)).toBeNull();
     expect(text("ride-clock")).toBe("13:20");
 
-    fireEvent.click(screen.getByRole("button", { name: "End ride" }));
-    await advance(0);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Hold to end ride" }));
+    await advance(700);
     expect(screen.getByText("Ride ended early")).toBeTruthy();
     expect(logWithRetry).toHaveBeenCalledWith(expect.objectContaining({ programSetId: 12, stepStatus: "partial", durationSeconds: 100 }), { quietOffline: true });
-    expect(completeWorkoutSession).toHaveBeenCalledWith({ sessionId: 7, endTime: new Date(T0 + 820_000).toISOString() });
+    expect(completeWorkoutSession).toHaveBeenCalledWith({ sessionId: 7, endTime: new Date(T0 + 820_600).toISOString() });
     expect(clearActiveWorkout).toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith("/programs/1/workout/exercises/2?results=1");
     // The workout list reads the ridden steps as handled; step 3 was never reached.
@@ -331,8 +345,8 @@ describe("RideMode", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     await advance(0);
-    fireEvent.click(screen.getByRole("button", { name: "End ride" }));
-    await advance(0);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Hold to end ride" }));
+    await advance(700);
     expect(screen.getByTestId("ride-done")).toBeTruthy();
     const later = screen.getByRole("link", { name: "Later" });
     expect(later.getAttribute("href")).toBe("/programs/1/workout");
@@ -350,8 +364,8 @@ describe("RideMode", () => {
     await advance(0);
     let answer: (v: unknown) => void = () => {};
     sendRideEvent.mockImplementationOnce(() => new Promise((r) => (answer = r)));
-    fireEvent.click(screen.getByRole("button", { name: "End ride" }));
-    await advance(0);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Hold to end ride" }));
+    await advance(700);
     expect(screen.getByTestId("ride-done")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Later" })).toBeTruthy();
     events.push({ seq: ++seq, kind: "end", value: null, at: Date.now(), clientId: "end" });
@@ -378,7 +392,7 @@ describe("RideMode", () => {
     await open(700, { armed: false });
     fireEvent.click(screen.getByRole("button", { name: "End at the last step" }));
     await advance(0);
-    expect(sent()).toEqual([expect.objectContaining({ kind: "end", clientAt: T + 600_000 })]);
+    expect(sent()).toEqual([expect.objectContaining({ kind: "end", value: 1, clientAt: T + 600_000 })]);
     expect(screen.getByText("Ride ended early")).toBeTruthy();
     // The step that ran is left out: only the warm-up is saved.
     expect(logWithRetry.mock.calls.map(([d]) => [d.programSetId, d.stepStatus])).toEqual([[11, "done"]]);

@@ -15,19 +15,15 @@
 
 import { GarminFill } from "@/components/features/bike/GarminFill";
 import { RideDoneChart, RideZoneBar } from "@/components/features/bike/RideProfileChart";
-import { armRide, disarmRide } from "@/components/features/bike/useRide";
 import { RunEndReason } from "@/components/features/run/RunEndReason";
 import { RunTestLine } from "@/components/features/run/RunTestLine";
 import type { RunTestView } from "@/lib/utils/run-test";
 import { BackLink } from "@/components/ui/BackLink";
-import type { EndReason, RideMode, RunSurface } from "@/db/schema/rides";
+import type { EndReason } from "@/db/schema/rides";
 import type { RideGarminView } from "@/lib/ride-garmin";
-import { startRide } from "@/lib/actions/rides";
 import type { RunSummary as Summary } from "@/lib/utils/run-results";
-import { callAction } from "@/lib/utils/stale-bundle";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
 
 export function RunSummary({
   programId,
@@ -39,7 +35,7 @@ export function RunSummary({
   brickLine = null,
   doneHref,
   saveTheRun,
-  runAgain = null,
+  runAgainHref = null,
   garmin,
   timeZone = null,
   thresholdTest = null,
@@ -59,36 +55,14 @@ export function RunSummary({
   doneHref: string;
   /** The workout is still open after a run that ended with the app closed: run mode saves it. */
   saveTheRun: boolean;
-  /** A run that ended early: "Run again" starts a new run of this exercise on the same workout. */
-  runAgain?: { sessionId: number; programExerciseId: number; mode: RideMode; surface: RunSurface | null } | null;
+  /** "Run again" opens the run page, to pick Treadmill or Outdoor and start a new run of this exercise on the same workout. */
+  runAgainHref?: string | null;
   garmin?: Pick<RideGarminView, "state" | "candidates"> & Partial<Pick<RideGarminView, "mismatch" | "options">>;
   timeZone?: string | null;
   /** A run threshold test (4.10): "New threshold pace 5:30 /km · LTHR 176 · Save". */
   thresholdTest?: RunTestView | null;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const again = async () => {
-    if (!runAgain || busy) return;
-    setBusy(true);
-    setError(null);
-    // Inside the tap: sound and the screen wake lock need a user gesture (iOS).
-    armRide();
-    const { surface, ...rest } = runAgain;
-    const treadmill = runAgain.mode === "indoor";
-    const r = await callAction(
-      startRide({ ...rest, ...(!treadmill && surface && { surface }), ...(treadmill && { countIn: true }), clientId: crypto.randomUUID(), again: true }),
-    );
-    if (r.success) {
-      router.replace(`${pathname}?ride=1`);
-      return;
-    }
-    disarmRide();
-    setBusy(false);
-    setError(r.error);
-  };
   const addHref = `${pathname}?results=1`;
   const s = summary;
   const cols = Math.min(3, s.tiles.length);
@@ -234,24 +208,17 @@ export function RunSummary({
         {match}
         {garmin && <GarminFill rideId={rideId} garmin={garmin} timeZone={timeZone} noun="runs" />}
 
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
       </div>
 
       <div data-pinned-bar className="shrink-0 px-4 pt-2 pb-3 flex flex-col gap-2 border-t border-border bg-background">
-        {runAgain && (
-          <button
-            type="button"
-            onClick={again}
-            disabled={busy}
-            className="min-h-12 rounded-2xl bg-muted px-4 text-base font-semibold inline-flex items-center justify-center active:opacity-70 disabled:opacity-50"
+        {runAgainHref && (
+          <Link
+            href={runAgainHref}
+            className="min-h-12 rounded-2xl bg-muted px-4 text-base font-semibold inline-flex items-center justify-center active:opacity-70"
             data-testid="summary-run-again"
           >
             Run again
-          </button>
+          </Link>
         )}
         <Link
           href={saveTheRun ? `${pathname}?ride=1` : doneHref}

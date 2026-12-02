@@ -16,6 +16,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **Unblocked by:** The owner choosing to have mixed runs counted per step.
 - **Touchpoints:** `src/lib/utils/run-plan.ts` (`switchRunPlan`), `src/lib/run-history.ts` (`runPlanHistory`), `src/lib/training-load.ts`, `src/components/features/run/RunResults.tsx`.
 
+### A run from another program counts for today's planned run
+- **What:** A run or ride started from a program other than the one today's planned session runs (for example a different run program, picked from Programs because guided mode showed the old summary) links to no planned session. `startRide` links only a planned session of the same program, so the plan still shows today's run as not done. Decide which planned session such a run belongs to (same sport and day, the first open one, or ask the runner), then link it in `startRide` and in the Garmin match.
+- **Why deferred:** Fix 6 of the run restart fixes (2 Dec). The rule for which plan a run from another program belongs to is the owner's decision; the other fixes did not need it.
+- **Unblocked by:** The owner choosing the rule.
+- **Touchpoints:** `src/lib/planned-sessions.ts:1360` (`todaysPlannedIdOf`, same program only), `src/lib/actions/rides.ts:165` (where `startRide` links it).
+
 ### Step page for a bike or run logged by hand, with no ride
 - **What:** The session check's step page (docs/plans/session-check.md, decision 7) reads the rides and runs of a workout. A bike or run exercise logged with "Log by hand" (no ride mode) has step rows in `workout_sets` but no `rides` row, so its step page shows no steps and History shows no "See every step" link. Build its plan from the program's step rows as `handResultsView` does, read the rows of that session, and judge them with `checkSteps`.
 - **Why deferred:** Work item 1 covered the app's rides and runs and the watch-only split; the hand-logged path needs the plan rebuilt from the program, which can have changed since the workout.
@@ -332,6 +338,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 
 ## Codebase hygiene (deferred long-term)
+
+### e2e `trackActions` waits forever on an action a page load cut off
+- **What:** `trackActions` counts a Server Action as in flight until its response headers arrive. When `page.goto` loads a new document before an action of the old page has answered, Playwright 1.64 reports neither a response, finished nor failed for it, so `settle()` times out after 20 s. Seen in CI on PR #303 (run 46961681508, shard 2): `workout-journey.spec.ts:55` "sets logged offline are saved once the connection is back" failed at its `settle()`; the trace shows the `/new-workout` action of `openWorkout` with no end. Fix: on a main-frame navigation request (`request.isNavigationRequest()`), drop the requests tracked so far, as a new document ends them.
+- **Why deferred:** Found while building the run restart fixes; it is a test helper bug outside that change, and it fails only when the action is slower than the next `goto`.
+- **Unblocked by:** Nothing; a small change with a run of the spec with `--repeat-each`.
+- **Touchpoints:** `e2e/helpers.ts:190` (`trackActions`), `e2e/helpers.ts:269` (`openWorkout`), `e2e/workout-journey.spec.ts:83`.
 
 ### Deploy during the day without disturbing an active workout
 - **What:** Find a way to ship to prod during the day without any effect on users who are in the middle of a workout. Today the rule is "do not merge while someone trains": before each merge the operator checks prod for open workout sessions with a set in the last 30 minutes and waits. On 2026-11-13 a merge waited more than an hour for another user to finish. Every deploy changes all Server Action IDs (`CLAUDE.md`, "Server Action stability across deploys"), so an open app must reload once; the client keeps queued sets through that reload (`src/lib/utils/stale-bundle.ts`), but a reload mid-set, a lost rest timer, or a slow pod switch still disturbs the lifter.
