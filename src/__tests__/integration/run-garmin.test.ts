@@ -525,7 +525,8 @@ describe("the app run far shorter than the watch (Garmin mismatch)", () => {
 
   it("a one-step run ended after 9 s takes its step from the whole activity, and Undo puts back the 9 s", async () => {
     const r = await shortRun(steady, "outdoor", at(TREADMILL_START, 20), 9);
-    expect(r.status).toBe("finished");
+    // 9 s of 19 min on its last step is an early end (run restart fixes).
+    expect(r.status).toBe("ended_early");
     await storeFit(601, "treadmill", "treadmill_running");
     later(TREADMILL_START, 2000);
     expect(await fillRidesFromGarmin(me)).toBe(1);
