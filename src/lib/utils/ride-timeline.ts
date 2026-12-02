@@ -101,8 +101,10 @@ export type RunStepPlan = {
   carry?: true;
 };
 
-/** An End on the last step with less than this share of the planned time done is an early end. */
+/** An End on the last step with less than this share of the planned time of the work (not the cool-down) done is an early end. */
 export const END_EARLY_SHARE = 0.5;
+/** ...or, when the last step ends on a guess (a run distance), less than this share of its estimate. */
+export const END_EARLY_GUESS_SHARE = 0.1;
 
 export type RidePlan = {
   /** 1 is a ride; 2 a run, with `sport` and each step's `run` (docs/plans/run-logger.md, 4.3). */
@@ -412,18 +414,25 @@ export function rideTimeline(
     return s === null ? null : l.startAt + l.pausedMs + (s + l.extendS) * 1000;
   };
   /**
-   * An End on the last step with less than END_EARLY_SHARE of the planned
-   * time done in all (a one-step run ended after 9 s of 65 min). Ending in a
-   * cool-down stays a finished ride. A last step with no planned time (Lap,
-   * a treadmill distance) or a run step on its estimate (its time is only a
-   * guess) never ends early.
+   * An End on the last step that comes before enough of the work: less than
+   * END_EARLY_SHARE of the planned time of the steps that are not a
+   * cool-down (a one-step run ended after 9 s of 65 min). A cool-down never
+   * counts, so ending in one after the work stays a finished ride. A last
+   * step that ends on a guess (a run distance on its estimate or the belt)
+   * counts by its estimate, with END_EARLY_GUESS_SHARE so a wrong estimate
+   * does not end a run early. A last step on Lap never ends early.
+   * `leaveOut`: End at the last step, which leaves the running step out.
    */
-  const endsEarly = (l: Live, t: number) => {
+  const endsEarly = (l: Live, t: number, leaveOut: boolean) => {
     const p = steps[l.index];
-    if (p.seconds === null || (run && p.run?.rule !== "time")) return false;
-    const planned = steps.reduce((a, x) => a + (x.seconds ?? x.estSeconds ?? 0), 0);
-    const ran = done.reduce((a, x) => a + x.activeSeconds, 0) + activeMs(l, t) / 1000;
-    return ran < END_EARLY_SHARE * planned;
+    const rule = p.run?.rule;
+    if (run ? rule === "lap" : p.seconds === null) return false;
+    const guess = run && rule !== "time";
+    const work = (i: number) => steps[i].step?.type !== "cooldown";
+    const planned = steps.reduce((a, x, i) => a + (work(i) ? (x.seconds ?? x.estSeconds ?? 0) : 0), 0);
+    if (planned <= 0) return false;
+    const ran = done.reduce((a, x) => a + (work(x.index) ? x.activeSeconds : 0), 0) + (!leaveOut && work(l.index) ? activeMs(l, t) / 1000 : 0);
+    return ran < (guess ? END_EARLY_GUESS_SHARE : END_EARLY_SHARE) * planned;
   };
   const plannedEnd = () =>
     startedAt! + (steps.reduce((a, s) => a + (s.seconds ?? s.estSeconds ?? 0), 0) + extendedOver + (live?.extendS ?? 0)) * 1000 + pausedOverMs;
@@ -624,10 +633,10 @@ export function rideTimeline(
         break;
       case "end": {
         const last = l.index === steps.length - 1 || (rampStep(step) && rampDone());
-        // The last step ended well before its planned time (a one-step run ended after 9 s) is an early end too.
         // "End at the last step" (value 1) leaves the running step out, wherever the server put the end.
+        // An End on the last step before enough of the work is an early end too (a one-step run ended after 9 s).
         const leaveOut = e.value === 1;
-        const early = leaveOut || (last && !(rampStep(step) && rampDone()) && endsEarly(l, t));
+        const early = !last || (!(rampStep(step) && rampDone()) && endsEarly(l, t, leaveOut));
         close(t, !leaveOut && activeMs(l, t) >= 1000 ? "partial" : null);
         status = last && !early ? "finished" : "ended_early";
         endedAt = t;

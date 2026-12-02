@@ -78,3 +78,66 @@ describe("End at the last step (after a reload)", () => {
     expect(t.steps.map((s) => s.status)).toEqual(["done", "partial"]);
   });
 });
+
+describe("review: early is judged on the work, not the cool-down", () => {
+  /** Warm-up 10 min, main 20 min, cool-down 40 min. */
+  const longCool = buildRunPlan(
+    tree({
+      v: 2,
+      sport: "run",
+      name: "Long cool-down",
+      steps: [
+        { type: "warmup", end: { type: "time", seconds: 600 } },
+        { type: "work", end: { type: "time", seconds: 1200 } },
+        { type: "cooldown", end: { type: "time", seconds: 2400 } },
+      ],
+    }),
+    [1, 2, 3],
+    OWNER,
+    "outdoor",
+    { surface: "road" },
+  );
+
+  it("End at the start of a long cool-down, all work done, is a finished run", () => {
+    expect(rideTimeline(longCool, [ev("start", 0), ev("end", 1830)], at(1840)).status).toBe("finished");
+  });
+
+  it("End at the last step in the cool-down, after the work, leaves the cool-down out and is finished", () => {
+    const t = rideTimeline(longCool, [ev("start", 0), ev("end", 1830, 1)], at(1840));
+    expect(t.steps.map((s) => s.status)).toEqual(["done", "done"]);
+    expect(t.status).toBe("finished");
+  });
+
+  it("End at the last step in the main step is still an early end", () => {
+    expect(rideTimeline(longCool, [ev("start", 0), ev("end", 900, 1)], at(910)).status).toBe("ended_early");
+  });
+});
+
+describe("review: a one-step run on a distance ends early by its estimate", () => {
+  const tenK = (mode: "indoor" | "outdoor") =>
+    buildRunPlan(
+      tree({ v: 2, sport: "run", name: "10 km", steps: [{ type: "work", end: { type: "distance", meters: 10000 }, target: { metric: "hr", anchor: "lthr", zone: 2 }, ...(mode === "indoor" && { belt: 10 }) }] }),
+      [1],
+      OWNER,
+      mode,
+      mode === "outdoor" ? { surface: "road" } : {},
+    );
+
+  it("outdoors (estimate) 9 s of a 10 km run is an early end", () => {
+    const p = tenK("outdoor");
+    expect(p.steps[0].run?.rule).toBe("estimate");
+    expect(rideTimeline(p, [ev("start", 0), ev("pause", 9), ev("end", 11)], at(20)).status).toBe("ended_early");
+  });
+
+  it("on a treadmill (belt distance) 9 s of a 10 km run is an early end", () => {
+    const p = tenK("indoor");
+    expect(p.steps[0].run?.rule).toBe("belt_distance");
+    expect(rideTimeline(p, [ev("start", 0), ev("pause", 9), ev("end", 11)], at(20)).status).toBe("ended_early");
+  });
+
+  it("a wrong estimate does not end the run early: a fifth of it done is finished", () => {
+    const p = tenK("outdoor");
+    const fifth = Math.round(p.steps[0].estSeconds / 5);
+    expect(rideTimeline(p, [ev("start", 0), ev("end", fifth)], at(fifth + 5)).status).toBe("finished");
+  });
+});
