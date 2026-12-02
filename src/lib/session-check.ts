@@ -27,6 +27,7 @@ import { buildRidePlan, type RidePlan } from "@/lib/utils/ride-timeline";
 import { buildRunPlan } from "@/lib/utils/run-plan";
 import { runWindowValues } from "@/lib/utils/run-stream";
 import { shortDay } from "@/lib/utils/seasons";
+import type { GarminMismatch } from "@/lib/utils/garmin-mismatch";
 import { checkSteps, splitWatchOnly, type StepCheck } from "@/lib/utils/session-check";
 import { flattenWorkout } from "@/lib/utils/workout-player";
 import type { Workout } from "@/lib/utils/workout-steps";
@@ -34,7 +35,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 
 /** Where the step numbers come from: a Garmin activity (with how it was split into the steps), or the app alone. */
 export type CheckMatch =
-  | { kind: "garmin"; name: string; split: "laps" | "time" | null; watchOnly: boolean }
+  | { kind: "garmin"; name: string; split: "laps" | "time" | null; watchOnly: boolean; mismatch?: GarminMismatch | null }
   | { kind: "app" }
   /** Done on the watch, read without Garmin access: no name, no numbers. */
   | { kind: "watch" };
@@ -68,7 +69,7 @@ async function ridePart(userId: string, ride: typeof rides.$inferSelect): Promis
     plan,
     events: events.map((e) => ({ seq: e.seq, kind: e.kind, value: e.value, at: e.at.getTime(), stepKey: e.stepKey })),
     serverNow: Date.now(),
-    ride: { sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null },
+    ride: { id: ride.id, sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null },
   });
   if (!ENDED.has(timeline.status)) return null;
   const garmin = ride.sport === "run" ? await runGarminView(userId, ride.id) : await rideGarminView(userId, ride.id);
@@ -77,7 +78,7 @@ async function ridePart(userId: string, ride: typeof rides.$inferSelect): Promis
     key: `ride-${ride.id}`,
     sport: ride.sport,
     name: plan.name,
-    match: name !== null ? { kind: "garmin", name, split: garmin.stream?.split ?? null, watchOnly: false } : { kind: "app" },
+    match: name !== null ? { kind: "garmin", name, split: garmin.stream?.split ?? null, watchOnly: false, mismatch: garmin.mismatch } : { kind: "app" },
     steps: checkSteps(plan, logs),
   };
 }

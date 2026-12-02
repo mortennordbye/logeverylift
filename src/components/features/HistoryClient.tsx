@@ -1,6 +1,7 @@
 "use client";
 
 import { formatDuration } from "@/lib/utils/format";
+import type { WorkoutGarminState } from "@/lib/ride-garmin";
 import type { SessionWithStats } from "@/types/workout";
 import { Calendar, Search } from "lucide-react";
 import Link from "next/link";
@@ -12,7 +13,10 @@ function formatDate(d: Date): string {
   return dateLabel(d, "EEEE, MMMM d");
 }
 
-export function HistoryClient({ sessions }: { sessions: SessionWithStats[] }) {
+/** The Garmin line of a ride or run in the list: matched, still waiting, or far apart in length. */
+const GARMIN_TEXT: Record<WorkoutGarminState, string> = { matched: "Matched to Garmin", waiting: "Waiting for Garmin", differ: "App and Garmin differ" };
+
+export function HistoryClient({ sessions, garmin = {} }: { sessions: SessionWithStats[]; garmin?: Record<number, WorkoutGarminState> }) {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -112,6 +116,14 @@ export function HistoryClient({ sessions }: { sessions: SessionWithStats[] }) {
                           <span className="text-xs bg-muted rounded-full px-2.5 py-1">By your assistant</span>
                         )}
                       </>
+                    )}
+                    {garmin[session.id] && (
+                      <span
+                        className={`text-xs rounded-full px-2.5 py-1 ${garmin[session.id] === "differ" ? "font-semibold border border-foreground/60" : garmin[session.id] === "matched" ? "bg-muted" : "text-muted-foreground border border-dashed border-border"}`}
+                        data-testid="history-garmin"
+                      >
+                        {GARMIN_TEXT[garmin[session.id]]}
+                      </span>
                     )}
                   </div>
                 </div>

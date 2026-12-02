@@ -15,7 +15,7 @@ import { getRide, sendRideEvent, startRide } from "@/lib/actions/rides";
 import { logWorkoutSet } from "@/lib/actions/workout-sets";
 import { parseFit } from "@/lib/garmin/fit";
 import { RunLog, fetchActivities } from "@/lib/garmin/sync";
-import { fillRidesFromGarmin, rideGarminView } from "@/lib/ride-garmin";
+import { fillRidesFromGarmin, rideGarminView, workoutGarminStates } from "@/lib/ride-garmin";
 import { runGarminView } from "@/lib/run-garmin";
 import { runAfterView } from "@/lib/run-exercise-view";
 import { runReport } from "@/lib/run-report";
@@ -399,8 +399,33 @@ describe("two Garmin runs match (Pick)", () => {
     ok(await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 502 }));
     expect((await runGarminView(me, r.rideId)).garminActivityId).toBe(502);
     expect((await rowsOf(r.sessionId))[1].distanceMeters).toBe(1000);
-    const again = await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 501 });
-    expect(again).toEqual({ success: false, error: "The run is already filled from Garmin" });
+    // The same one again is refused; the other one replaces the fill.
+    expect(await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 502 })).toEqual({ success: false, error: "The run is already filled from Garmin" });
+    expect((await runGarminView(me, r.rideId)).options.map((c) => c.garminActivityId)).toEqual([501]);
+    ok(await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 501 }));
+    expect((await runGarminView(me, r.rideId)).garminActivityId).toBe(501);
+    expect(await fillRidesFromGarmin(me)).toBe(0);
+  });
+
+  it("Pick from Garmin lists the day's runs with no match, and a pick fills the steps from that activity", async () => {
+    // The app run 3 h before the watch run: no match, the worker fills nothing.
+    const r = await runThrough(kmRun, runEx, "outdoor", new Date(OUTDOOR_START.getTime() - 3 * 3_600_000));
+    await storeFit(511, "outdoor", "running");
+    later(OUTDOOR_START, 2000);
+    expect(await fillRidesFromGarmin(me)).toBe(0);
+    const view = await runGarminView(me, r.rideId);
+    expect([view.state, view.options.map((c) => c.garminActivityId)]).toEqual(["none", [511]]);
+
+    ok(await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 511 }));
+    const rows = await rowsOf(r.sessionId);
+    // Garmin's own laps, 300, 310 and 240 s, give each step its time and numbers.
+    expect(rows.map((x) => [x.stepStatus, x.durationSeconds, x.sources?.durationSeconds])).toEqual([
+      ["done", 300, "garmin"],
+      ["done", 310, "garmin"],
+      ["done", 240, "garmin"],
+    ]);
+    expect(rows[1].distanceMeters).toBe(1000);
+    expect((await runGarminView(me, r.rideId)).state).toBe("filled");
   });
 });
 
@@ -460,5 +485,119 @@ describe("step 7 review", () => {
     later(MULTISPORT_START, 3000);
     expect(await fillRidesFromGarmin(me)).toBe(1);
     expect((await runGarminView(me, run.rideId)).state).toBe("filled");
+  });
+});
+
+/** Start a run at `start`, end it `seconds` later, and save the steps it ran as run mode does. */
+async function shortRun(workout: unknown, mode: "indoor" | "outdoor", start: Date, seconds: number) {
+  const { program, slots } = await createStepProgram(me, runEx, workout);
+  const session = await createSession(me, program.id, { date: start.toISOString().slice(0, 10), startTime: start });
+  vi.setSystemTime(start);
+  const view = ok(await startRide({ sessionId: session.id, programExerciseId: slots[0].programExerciseId, mode, clientId: cid() }));
+  vi.setSystemTime(new Date(start.getTime() + seconds * 1000));
+  const ended = ok(await sendRideEvent({ rideId: view.ride.id, clientId: cid(), kind: "end", expectedSeq: view.ride.seq }));
+  const t = rideTimeline(ended.plan, ended.events, Date.now());
+  for (const [i, r] of t.steps.entries()) {
+    ok(
+      await logWorkoutSet({
+        sessionId: session.id,
+        exerciseId: runEx,
+        setNumber: i + 1,
+        programSetId: r.programSetId,
+        actualReps: 0,
+        weightKg: 0,
+        durationSeconds: r.activeSeconds,
+        restTimeSeconds: 0,
+        isCompleted: true,
+        stepStatus: r.status,
+        targetOffsetW: 0,
+        extendedSeconds: 0,
+        sources: { durationSeconds: "clock" },
+      }),
+    );
+  }
+  return { rideId: view.ride.id, sessionId: session.id, setIds: slots[0].setIds, status: t.status };
+}
+
+describe("the app run far shorter than the watch (Garmin mismatch)", () => {
+  /** "1 General · Run" of 2 Dec, shortened: one steady step. */
+  const steady = { v: 2, sport: "run", name: "Steady", steps: [{ type: "work", end: { type: "time", seconds: 1140 }, target: { metric: "hr", anchor: "lthr", zone: 2 } }] };
+
+  it("a one-step run ended after 9 s takes its step from the whole activity, and Undo puts back the 9 s", async () => {
+    const r = await shortRun(steady, "outdoor", at(TREADMILL_START, 20), 9);
+    expect(r.status).toBe("finished");
+    await storeFit(601, "treadmill", "treadmill_running");
+    later(TREADMILL_START, 2000);
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+
+    const [row] = await rowsOf(r.sessionId);
+    expect(row.stepStatus).toBe("done");
+    expect(row.durationSeconds).toBeGreaterThanOrEqual(1160);
+    expect(row.durationSeconds).toBeLessThanOrEqual(1170);
+    expect(row.avgHr).toBeGreaterThan(120);
+    expect(row.distanceMeters).toBeGreaterThan(2000);
+    expect(row.sources).toMatchObject({ durationSeconds: "garmin", avgHr: "garmin", distanceMeters: "garmin" });
+    // The treadmill type corrects the mode, as before.
+    const [ride] = await db.select().from(rides).where(eq(rides.id, r.rideId));
+    expect(ride.mode).toBe("indoor");
+
+    const report = await runReport(me, ride);
+    expect(report.garmin).toMatchObject({ state: "filled", mismatch: { kind: "app_short", appSeconds: 9, garminSeconds: 1170 } });
+    const view = await runGarminView(me, r.rideId);
+    expect(view.mismatch).toMatchObject({ kind: "app_short" });
+
+    ok(await undoRideGarminFill({ rideId: r.rideId }));
+    const [back] = await rowsOf(r.sessionId);
+    expect([back.stepStatus, back.durationSeconds, back.avgHr, back.sources]).toEqual(["partial", 9, null, { durationSeconds: "clock" }]);
+  });
+
+  it("a run ended in its first step gets the steps it never ran from the planned times", async () => {
+    const r = await shortRun(treadmillRun, "indoor", at(TREADMILL_START, 20), 9);
+    expect(r.status).toBe("ended_early");
+    await storeFit(602, "treadmill", "treadmill_running");
+    later(TREADMILL_START, 2000);
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+
+    const rows = await rowsOf(r.sessionId);
+    expect(rows.map((x) => x.programSetId)).toEqual(r.setIds);
+    expect(rows.map((x) => x.stepStatus)).toEqual(["done", "done", "done"]);
+    for (const [i, planned] of [300, 600, 240].entries()) expect(Math.abs(rows[i].durationSeconds! - planned)).toBeLessThanOrEqual(25);
+    expect(Math.abs(rows[1].avgHr! - 145)).toBeLessThanOrEqual(3);
+    // The summary and the step page read every step, not only the 9 s the app reached.
+    const [ride] = await db.select().from(rides).where(eq(rides.id, r.rideId));
+    const report = await runReport(me, ride);
+    expect(report.steps.map((x) => x.done && x.done.status)).toEqual(["done", "done", "done"]);
+
+    ok(await undoRideGarminFill({ rideId: r.rideId }));
+    const back = await rowsOf(r.sessionId);
+    expect(back.map((x) => [x.stepStatus, x.durationSeconds])).toEqual([
+      ["partial", 9],
+      ["not_done", null],
+      ["not_done", null],
+    ]);
+  });
+
+  it("History reads waiting before the sync, then differ after a mismatch fill and matched after a fill that fits", async () => {
+    const short = await shortRun(steady, "outdoor", at(TREADMILL_START, 20), 9);
+    later(TREADMILL_START, 2000);
+    expect(await workoutGarminStates(me, [short.sessionId])).toEqual({ [short.sessionId]: "waiting" });
+    await storeFit(604, "treadmill", "treadmill_running");
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+    expect(await workoutGarminStates(me, [short.sessionId])).toEqual({ [short.sessionId]: "differ" });
+    // After Undo the rider removed the match: no line, nothing waits.
+    ok(await undoRideGarminFill({ rideId: short.rideId }));
+    expect(await workoutGarminStates(me, [short.sessionId])).toEqual({});
+    // Eight days on, an unmatched run is no longer waited for.
+    const old = await shortRun(steady, "outdoor", at(TREADMILL_START, 4000), 9);
+    expect(await workoutGarminStates(me, [old.sessionId], TREADMILL_START.getTime() + 8 * 86_400_000)).toEqual({});
+  });
+
+  it("times that fit fill by the app's steps, with no mismatch", async () => {
+    const r = await runThrough(treadmillRun, runEx, "indoor", at(TREADMILL_START, 20));
+    await storeFit(603, "treadmill", "treadmill_running");
+    later(TREADMILL_START, 2000);
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+    expect((await runGarminView(me, r.rideId)).mismatch).toBeNull();
+    expect(await workoutGarminStates(me, [r.sessionId])).toEqual({ [r.sessionId]: "matched" });
   });
 });

@@ -53,7 +53,7 @@ export function RideSummary({
   /** A one-exercise workout still open after a ride that ended with the app closed: ride mode saves it. */
   saveTheRide: boolean;
   rideId?: number;
-  garmin?: Pick<RideGarminView, "state" | "candidates">;
+  garmin?: Pick<RideGarminView, "state" | "candidates"> & Partial<Pick<RideGarminView, "mismatch" | "options">>;
   timeZone?: string | null;
   ftpTest?: FtpTestView | null;
   /** A ride that ended early: "Ride again" starts a new ride of this exercise on the same workout. */

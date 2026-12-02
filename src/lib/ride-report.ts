@@ -68,7 +68,7 @@ export async function rideReport(userId: string, by: { rideId?: number; workoutS
     plan,
     events: events.map((e) => ({ seq: e.seq, kind: e.kind, value: e.value, at: e.at.getTime() })),
     serverNow: Date.now(),
-    ride: { sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null },
+    ride: { id: ride.id, sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null },
   });
   const summary = rideSummary(plan, logs, units, garmin.stream);
   const checks = checkSteps(plan, logs);
@@ -202,6 +202,8 @@ export async function rideReport(userId: string, by: { rideId?: number; workoutS
       garminActivityId: garmin.garminActivityId,
       declined: garmin.declined,
       split: stream?.split ?? null,
+      // The app and the filled activity far apart in length: app_short (the steps come from Garmin) or garmin_short (the watch stopped early; app times kept); null when they fit.
+      mismatch: garmin.mismatch,
       matches: garmin.candidates.map((c) => ({ garminActivityId: c.garminActivityId, startedAt: iso(c.startMs), seconds: c.seconds })),
     },
   };

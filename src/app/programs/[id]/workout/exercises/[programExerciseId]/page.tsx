@@ -151,7 +151,7 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
           doneLine={after.doneLine}
           summary={rideSummary(after.plan, after.logs, units, after.garmin.stream)}
           rideId={after.rideId}
-          garmin={{ state: after.garmin.state, candidates: after.garmin.candidates }}
+          garmin={{ state: after.garmin.state, candidates: after.garmin.candidates, mismatch: after.garmin.mismatch, options: after.garmin.options }}
           timeZone={timeZone}
           ftpTest={after.ftpTest}
           doneHref={doneHref}
@@ -219,7 +219,7 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
           doneLine={after.doneLine}
           summary={summary}
           rideId={after.rideId}
-          garmin={{ state: after.garmin.state, candidates: after.garmin.candidates }}
+          garmin={{ state: after.garmin.state, candidates: after.garmin.candidates, mismatch: after.garmin.mismatch, options: after.garmin.options }}
           timeZone={timeZone}
           thresholdTest={after.thresholdTest}
           early={after.status === "ended_early" ? { kept: after.kept, endReason: after.endReason } : null}

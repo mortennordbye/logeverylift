@@ -12,7 +12,7 @@ import { db } from "@/db";
 import { rideEvents } from "@/db/schema";
 import { garminAllowedFor } from "@/lib/garmin/access";
 import { sportOf } from "@/lib/garmin/analytics/sport";
-import { endedRideOf, garminFillState, rideSplit, type RideActivity, type RideGarminView } from "@/lib/ride-garmin";
+import { endedRideOf, garminFillState, rideSplit, type FillSplit, type RideActivity, type RideGarminView } from "@/lib/ride-garmin";
 import type { RideSplit } from "@/lib/utils/ride-stream";
 import type { RidePlan, RideTimeline } from "@/lib/utils/ride-timeline";
 import { runStepBounds, type RunStreamView } from "@/lib/utils/run-results";
@@ -25,7 +25,7 @@ export type RunGarminView = Omit<RideGarminView, "stream"> & {
   t2Seconds: number | null;
 };
 
-const NONE: RunGarminView = { state: "none", garminActivityId: null, declined: false, candidates: [], stream: null, t2Seconds: null };
+const NONE: RunGarminView = { state: "none", garminActivityId: null, declined: false, candidates: [], stream: null, t2Seconds: null, mismatch: null, options: [] };
 
 /** The transition before the run's part of a multisport file, when a ride comes before it: T2 (4.8). */
 export function garminT2(a: Pick<RideActivity, "segment" | "segments">): number | null {
@@ -36,8 +36,13 @@ export function garminT2(a: Pick<RideActivity, "segment" | "segments">): number 
 }
 
 /** The stream numbers and chart of a run from its filled activity. */
-export function runStreamView(plan: RidePlan, t: RideTimeline, a: RideActivity, events: { kind: string; value: number | null; at: number; stepKey?: string | null }[]): RunStreamView & { split: RideSplit["method"] } {
-  const split = rideSplit(t, a);
+export function runStreamView(
+  plan: RidePlan,
+  t: RideTimeline,
+  a: RideActivity,
+  events: { kind: string; value: number | null; at: number; stepKey?: string | null }[],
+): RunStreamView & { split: RideSplit["method"]; mismatch: FillSplit["mismatch"] } {
+  const split = rideSplit(plan, t, a);
   const input = {
     streams: a.streams,
     t0Ms: a.t0Ms,
@@ -46,7 +51,7 @@ export function runStreamView(plan: RidePlan, t: RideTimeline, a: RideActivity, 
     belts: plan.mode === "indoor" ? beltSpans(plan, t.steps, events.map((e, i) => ({ seq: i + 1, kind: e.kind as never, value: e.value, at: e.at, stepKey: e.stepKey ?? null }))) : null,
     bounds: runStepBounds(plan),
   };
-  return { split: split.method, numbers: runStreamNumbers(input), chart: runDoneChart(input) };
+  return { split: split.method, numbers: runStreamNumbers(input), chart: runDoneChart(input), mismatch: split.mismatch };
 }
 
 /** The run's Garmin state. Garmin access only; else nothing. */
@@ -56,14 +61,10 @@ export async function runGarminView(userId: string, rideId: number): Promise<Run
   if (!found) return NONE;
   const { ride, t } = found;
   const g = await garminFillState(userId, ride, t);
-  const base = { state: g.state, garminActivityId: g.garminActivityId, declined: g.declined, candidates: g.candidates, stream: null, t2Seconds: null };
+  const base = { state: g.state, garminActivityId: g.garminActivityId, declined: g.declined, candidates: g.candidates, stream: null, t2Seconds: null, mismatch: null, options: g.options };
   const a = g.activity;
   if (g.state !== "filled" || !a) return base;
   const events = await db.select().from(rideEvents).where(eq(rideEvents.rideId, ride.id)).orderBy(asc(rideEvents.seq));
-  return {
-    ...base,
-    garminActivityId: a.garminActivityId,
-    stream: runStreamView(ride.plan as RidePlan, t, a, events.map((e) => ({ kind: e.kind, value: e.value, at: e.at.getTime(), stepKey: e.stepKey }))),
-    t2Seconds: garminT2(a),
-  };
+  const { mismatch, ...stream } = runStreamView(ride.plan as RidePlan, t, a, events.map((e) => ({ kind: e.kind, value: e.value, at: e.at.getTime(), stepKey: e.stepKey })));
+  return { ...base, garminActivityId: a.garminActivityId, stream, t2Seconds: garminT2(a), mismatch };
 }

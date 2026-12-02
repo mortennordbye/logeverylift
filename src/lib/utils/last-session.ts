@@ -57,6 +57,13 @@ export function matchLine(m: Pick<SessionMatch, "garmin" | "logged" | "sport"> |
   return m?.logged === "watch" ? "Logged on the watch" : "Logged in the app";
 }
 
+/** The match line with the Garmin state of the workout: "App and Garmin differ" in front of a match, "Waiting for Garmin" for an app ride or run Garmin has not matched yet. */
+export function garminLine(line: string, state: "waiting" | "matched" | "differ" | undefined): string {
+  if (state === "differ") return line.replace(/^Matched to Garmin/, "App and Garmin differ");
+  if (state === "waiting" && line === "Logged in the app") return "Logged in the app · Waiting for Garmin";
+  return line;
+}
+
 const METRICS = { bike: ["power", "hr", "cadence"], run: ["hr", "cadence", "pace"] } as const;
 const LABEL: Record<CheckRow["metric"], string> = { power: "Power", hr: "Heart rate", cadence: "Cadence", pace: "Pace" };
 

@@ -11,7 +11,7 @@ import { db } from "@/db";
 import { rides, workoutSessions, workoutSets, type RideMode, type RideSport } from "@/db/schema";
 import { getRide, type RideView } from "@/lib/actions/rides";
 import { garminAllowedFor } from "@/lib/garmin/access";
-import { rideGarminView, type RideGarminView } from "@/lib/ride-garmin";
+import { filledFromActivity, rideGarminView, type RideGarminView } from "@/lib/ride-garmin";
 import { thresholdValues } from "@/lib/session-compliance";
 import { getUserSettings, userToday } from "@/lib/user-settings";
 import { bikeStepRows, defaultRideMode, plannedRideNumbers, rideChart, type BikeStepRow, type RideChart, type RideNumbers } from "@/lib/utils/bike-ride-view";
@@ -197,11 +197,12 @@ async function stepLogs(userId: string, sessionId: number, programSetIds: number
  */
 export async function rideStepLogs(
   userId: string,
-  view: Pick<RideView, "plan" | "serverNow"> & { events: RideEventInput[]; ride: Pick<RideView["ride"], "sessionId" | "heartbeatAt"> },
+  view: Pick<RideView, "plan" | "serverNow"> & { events: RideEventInput[]; ride: Pick<RideView["ride"], "id" | "sessionId" | "heartbeatAt"> },
 ): Promise<{ logs: Record<number, StepLog>; timeline: ReturnType<typeof rideTimeline>; unsaved: boolean }> {
   const timeline = rideTimeline(view.plan, view.events, view.serverNow, { heartbeatAt: view.ride.heartbeatAt });
   // Only the steps this ride ran: after Ride again (or Run again) the session still holds the earlier ride's rows of steps this one did not reach.
-  const ran = timeline.steps.map((t) => t.programSetId);
+  // A Garmin fill that took every step from the activity (the app run far shorter than the watch) makes all planned steps this ride's.
+  const ran = (await filledFromActivity(view.ride.id)) ? view.plan.steps.map((s) => s.programSetId) : timeline.steps.map((t) => t.programSetId);
   const logs = await stepLogs(userId, view.ride.sessionId, ran);
   let unsaved = false;
   // A treadmill run's step not saved yet shows its belt numbers (docs/plans/run-logger.md, 4.7).

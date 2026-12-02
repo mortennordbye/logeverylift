@@ -61,7 +61,7 @@ export function RunSummary({
   saveTheRun: boolean;
   /** A run that ended early: "Run again" starts a new run of this exercise on the same workout. */
   runAgain?: { sessionId: number; programExerciseId: number; mode: RideMode; surface: RunSurface | null } | null;
-  garmin?: Pick<RideGarminView, "state" | "candidates">;
+  garmin?: Pick<RideGarminView, "state" | "candidates"> & Partial<Pick<RideGarminView, "mismatch" | "options">>;
   timeZone?: string | null;
   /** A run threshold test (4.10): "New threshold pace 5:30 /km · LTHR 176 · Save". */
   thresholdTest?: RunTestView | null;

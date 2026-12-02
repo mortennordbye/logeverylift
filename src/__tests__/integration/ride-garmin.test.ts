@@ -296,7 +296,10 @@ describe("Garmin fill", () => {
     ok(await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 5 }));
     expect((await rideGarminView(me, r.rideId)).state).toBe("filled");
     expect((await rowsOf(r.sessionId)).filter((x) => r.ridden.includes(x.programSetId!)).every((x) => x.avgPower !== null)).toBe(true);
-    expect((await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 6 })).success).toBe(false);
+    // The same one again is refused; the other one replaces the fill.
+    expect((await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 5 })).success).toBe(false);
+    ok(await pickRideGarminActivity({ rideId: r.rideId, garminActivityId: 6 }));
+    expect((await rideGarminView(me, r.rideId)).garminActivityId).toBe(6);
   });
 
   it("matches with 5 min tolerance only", async () => {
@@ -462,7 +465,7 @@ describe("Garmin fill", () => {
     select.mockRestore();
   });
 
-  it("one standing fill per ride: the database refuses a second, and two picks at once fill once and keep the other's declined marker", async () => {
+  it("one standing fill per ride: the database refuses a second, and two picks at once run one after the other, the later one standing", async () => {
     const r = await finishedRide();
     await storeActivity({ id: 36, truth: windows() });
     await storeActivity({ id: 37, truth: [{ from: 0, to: 1800 }], start: at(1200) });
@@ -472,7 +475,7 @@ describe("Garmin fill", () => {
       ok(await undoRideGarminFill({ rideId: r.rideId }));
     }
     const results = await Promise.all([36, 37].map((id) => pickRideGarminActivity({ rideId: r.rideId, garminActivityId: id })));
-    expect(results.filter((x) => x.success)).toHaveLength(1);
+    expect(results.every((x) => x.success)).toBe(true);
     const fills = await db.select().from(rideGarminFills).where(eq(rideGarminFills.rideId, r.rideId));
     expect(fills.filter((f) => !f.declined)).toHaveLength(1);
     expect(fills.filter((f) => f.declined)).toHaveLength(1);
