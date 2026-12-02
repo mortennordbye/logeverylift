@@ -339,6 +339,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 ## Codebase hygiene (deferred long-term)
 
+### e2e `trackActions` waits forever on an action a page load cut off
+- **What:** `trackActions` counts a Server Action as in flight until its response headers arrive. When `page.goto` loads a new document before an action of the old page has answered, Playwright 1.64 reports neither a response, finished nor failed for it, so `settle()` times out after 20 s. Seen in CI on PR #303 (run 46961681508, shard 2): `workout-journey.spec.ts:55` "sets logged offline are saved once the connection is back" failed at its `settle()`; the trace shows the `/new-workout` action of `openWorkout` with no end. Fix: on a main-frame navigation request (`request.isNavigationRequest()`), drop the requests tracked so far, as a new document ends them.
+- **Why deferred:** Found while building the run restart fixes; it is a test helper bug outside that change, and it fails only when the action is slower than the next `goto`.
+- **Unblocked by:** Nothing; a small change with a run of the spec with `--repeat-each`.
+- **Touchpoints:** `e2e/helpers.ts:190` (`trackActions`), `e2e/helpers.ts:269` (`openWorkout`), `e2e/workout-journey.spec.ts:83`.
+
 ### Deploy during the day without disturbing an active workout
 - **What:** Find a way to ship to prod during the day without any effect on users who are in the middle of a workout. Today the rule is "do not merge while someone trains": before each merge the operator checks prod for open workout sessions with a set in the last 30 minutes and waits. On 2026-11-13 a merge waited more than an hour for another user to finish. Every deploy changes all Server Action IDs (`CLAUDE.md`, "Server Action stability across deploys"), so an open app must reload once; the client keeps queued sets through that reload (`src/lib/utils/stale-bundle.ts`), but a reload mid-set, a lost rest timer, or a slow pod switch still disturbs the lifter.
 - **Why deferred:** The owner asked to look at this later (2026-11-13). The current wait rule is safe, just slow.
