@@ -78,7 +78,7 @@ async function ridePart(userId: string, ride: typeof rides.$inferSelect): Promis
     key: `ride-${ride.id}`,
     sport: ride.sport,
     name: plan.name,
-    match: name !== null ? { kind: "garmin", name, split: garmin.stream?.split ?? null, watchOnly: false, mismatch: garmin.mismatch } : { kind: "app" },
+    match: name !== null ? { kind: "garmin", name, split: garmin.stream?.split ?? null, watchOnly: false, ...(garmin.mismatch && { mismatch: garmin.mismatch }) } : { kind: "app" },
     steps: checkSteps(plan, logs),
   };
 }
