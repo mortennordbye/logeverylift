@@ -523,8 +523,10 @@ export function useRide(opts: { initial: RideView; saveStep: (r: RideStepResult)
         tap("end", undefined, timelineRef.current.current?.startedAt);
       },
       soundOn: () => setSoundOff(!unlockAudio()),
+      /** A run switched Treadmill or Outdoor: the server's ride with its new plan. */
+      adopt: (v: RideView, sentAt?: number) => applyView(v, sentAt),
     }),
-    [tap],
+    [tap, applyView],
   );
 
   return { view, events, timeline, serverNow, ready, prompt, online, unsent, queued: queue.length, soundOff, actions };

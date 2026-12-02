@@ -21,11 +21,13 @@ import { BTN, DotParts, HoldToSkip, UNDO_MS, useLandscape } from "@/components/f
 import { useRide, type RideTap } from "@/components/features/bike/useRide";
 import { usePendingQueue, useWorkoutSetWriter } from "@/contexts/pending-queue-context";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
-import type { RideView } from "@/lib/actions/rides";
+import { ModeSwitch } from "@/components/features/run/ModeSwitch";
+import type { RideMode } from "@/db/schema/rides";
+import { setRunMode, type RideView } from "@/lib/actions/rides";
 import { completeWorkoutSession } from "@/lib/actions/workout-sessions";
 import { playCue } from "@/lib/audio-cues";
 import { pausedSince, pausedText, stepLogPayload } from "@/lib/utils/ride-screen";
-import { BELT_RANGE, EXTEND_STEP_S, INCLINE_RANGE, type RideStepResult } from "@/lib/utils/ride-timeline";
+import { BELT_RANGE, EXTEND_STEP_S, INCLINE_RANGE, RIDE_CONFLICT, type RideStepResult } from "@/lib/utils/ride-timeline";
 import { beltPace, beltResults, beltToastText, resumeBeltText, runKeptText, runScreen, stepOnText, type RunScreen } from "@/lib/utils/run-screen";
 import { RUN_MODE_NAME } from "@/lib/utils/run-view";
 import { callAction, failedInTransit } from "@/lib/utils/stale-bundle";
@@ -105,11 +107,12 @@ export function RunMode({
   const { logWithRetry, unlogWithRetry } = useWorkoutSetWriter();
   const { enqueue } = usePendingQueue();
   const landscape = useLandscape();
-  const treadmill = initial.plan.mode === "indoor";
+  // The mode can switch while paused: a step saves with the mode it ends in.
+  const treadmillRef = useRef(initial.plan.mode === "indoor");
 
   const saveStep = useCallback(
     (r: RideStepResult) => {
-      const belt = treadmill ? beltResults(r) : {};
+      const belt = treadmillRef.current ? beltResults(r) : {};
       const payload = {
         ...stepLogPayload(r, { sessionId: initial.ride.sessionId, exerciseId, setNumber: setNumbers[r.programSetId] ?? 1 }),
         ...belt,
@@ -122,7 +125,7 @@ export function RunMode({
       // Run mode says "Saved on this phone" itself: no offline toast on top of it.
       void logWithRetry(payload, { quietOffline: true });
     },
-    [logWithRetry, initial.ride.sessionId, exerciseId, setNumbers, treadmill],
+    [logWithRetry, initial.ride.sessionId, exerciseId, setNumbers],
   );
   const unsaveStep = useCallback(
     (programSetId: number) => {
@@ -132,6 +135,10 @@ export function RunMode({
   );
   const { view, events, timeline, serverNow, ready, prompt, online, unsent, queued, soundOff, actions } = useRide({ initial, saveStep, unsaveStep });
   const plan = view.plan;
+  const treadmill = plan.mode === "indoor";
+  useEffect(() => {
+    treadmillRef.current = treadmill;
+  });
   const s = runScreen(plan, timeline, { brick });
   const ended = timeline.status === "finished" || timeline.status === "ended_early";
   const offline = !online || unsent;
@@ -261,6 +268,8 @@ export function RunMode({
 
   // ── Controls lock outdoors (4.6) ──────────────────────────────────────────
   /** Counts the taps: each one starts the 10 s again. */
+  const [switching, setSwitching] = useState(false);
+  const [modeError, setModeError] = useState<string | null>(null);
   const [taps, setTaps] = useState(0);
   const [locked, setLocked] = useState(false);
   function touch() {
@@ -395,6 +404,19 @@ export function RunMode({
     );
   }
 
+  // Switch Treadmill or Outdoor on the paused screen: online only, as the server builds the plan again.
+  async function switchMode(m: RideMode) {
+    if (switching) return;
+    if (offline || queued > 0) return setModeError("Go online to switch the mode.");
+    setSwitching(true);
+    setModeError(null);
+    const sentAt = Date.now();
+    const r = await callAction(setRunMode({ rideId: view.ride.id, mode: m, expectedSeq: view.ride.seq }));
+    if (r.success) actions.adopt(r.data, sentAt);
+    else setModeError(r.error === RIDE_CONFLICT ? "Try again in a moment." : r.error);
+    setSwitching(false);
+  }
+
   if (timeline.status === "paused") {
     const beltLine = treadmill ? resumeBeltText(timeline) : null;
     return (
@@ -406,6 +428,13 @@ export function RunMode({
           <p className="text-base text-muted-foreground">{pausedText(pausedSince(events), serverNow)}</p>
         </div>
         <div className="flex flex-1 flex-col justify-center gap-2">
+          {/* Treadmill or Outdoor, while paused only, so a pocket tap never changes it. A test keeps its mode. */}
+          {!plan.test && <ModeSwitch mode={plan.mode} onChange={(m) => void switchMode(m)} disabled={switching} />}
+          {modeError && (
+            <p role="alert" className="text-center text-sm text-destructive">
+              {modeError}
+            </p>
+          )}
           {beltLine && (
             <p className="text-center text-lg font-semibold" data-testid="run-resume-belt">
               {beltLine}

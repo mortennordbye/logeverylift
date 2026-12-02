@@ -68,11 +68,9 @@ test("an endurance user's run exercise shows the run, changes mode and surface, 
   await expect(page.getByTestId("run-step")).toHaveCount(4);
 
   // The mode it opens in depends on the month when there are no runs (R4); start on the treadmill.
-  if ((await page.getByTestId("run-mode").filter({ visible: true }).textContent()) === "Outdoor") {
-    await page.getByRole("button", { name: "Change" }).click();
-    await page.getByTestId("run-mode-sheet").getByRole("button", { name: "Treadmill" }).click();
-  }
-  await expect(page.getByTestId("run-mode")).toHaveText("Treadmill");
+  const modes = page.getByTestId("run-mode").filter({ visible: true });
+  await modes.getByRole("button", { name: "Treadmill" }).click();
+  await expect(modes.getByRole("button", { name: "Treadmill" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("run-summary")).toHaveText("75 min · load about 70 · threshold 5:39 /km");
   await expect(page.getByTestId("ride-profile")).toBeVisible();
   await expect(page.getByTestId("run-stats")).toContainText("10.1");
@@ -80,10 +78,9 @@ test("an endurance user's run exercise shows the run, changes mode and surface, 
   await expect(page.getByTestId("step-alerts")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Log by hand" })).toHaveAttribute("href", `/programs/${programId}/workout/exercises/${peId}?hand=1`);
 
-  // Change opens a sheet with both modes; Outdoor adds the surface choice and the alerts-off row (4.6).
-  await page.getByRole("button", { name: "Change" }).click();
-  await page.getByTestId("run-mode-sheet").getByRole("button", { name: "Outdoor" }).click();
-  await expect(page.getByTestId("run-mode")).toHaveText("Outdoor");
+  // One tap on the switch; Outdoor adds the surface choice and the alerts-off row (4.6).
+  await modes.getByRole("button", { name: "Outdoor" }).click();
+  await expect(modes.getByRole("button", { name: "Outdoor" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("run-step-detail")).toHaveText(["HR under 153", "HR under 162", "30 s · Fast and relaxed · 1:30 easy between", "Effort 1-2"]);
   await expect(page.getByTestId("step-alerts")).toContainText("Keep the screen on for beeps, or follow your watch");
   await page.getByRole("button", { name: "Trail or snow" }).click();
@@ -94,12 +91,12 @@ test("an endurance user's run exercise shows the run, changes mode and surface, 
   const [started] = await db.select().from(rides).where(and(eq(rides.userId, userId), eq(rides.programExerciseId, peId)));
   expect(started).toMatchObject({ sport: "run", mode: "outdoor", surface: "trail", status: "running" });
 
-  // While the run runs the screen offers Resume, not Start run, Change or Log by hand (4.3).
+  // While the run runs the screen offers Resume, not Start run, the switch or Log by hand (4.3).
   await page.goto(`/programs/${programId}/workout/exercises/${peId}`);
   await expect(page.getByTestId("run-running").filter({ visible: true })).toHaveText("Run running");
   await expect(page.getByRole("link", { name: "Resume" })).toHaveAttribute("href", `/programs/${programId}/workout/exercises/${peId}?ride=1`);
   await expect(page.getByRole("button", { name: "Start run" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Change" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Where you run" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Log by hand" })).toHaveCount(0);
   // The last run's mode is the default next time (R4).
   await expect(page.getByTestId("run-mode").filter({ visible: true })).toHaveText("Outdoor");
@@ -115,10 +112,7 @@ test("with no threshold pace the treadmill run asks for it, and Log by hand open
   // A streamed copy of the page can sit hidden for a moment: look in the visible one.
   const screen = page.getByTestId("run-exercise").filter({ visible: true });
   await expect(screen).toBeVisible();
-  if ((await screen.getByTestId("run-mode").textContent()) === "Outdoor") {
-    await screen.getByRole("button", { name: "Change" }).click();
-    await page.getByTestId("run-mode-sheet").getByRole("button", { name: "Treadmill" }).click();
-  }
+  await screen.getByTestId("run-mode").getByRole("button", { name: "Treadmill" }).click();
   await expect(screen.getByTestId("no-threshold-pace")).toContainText("Set your threshold pace to see belt speeds");
   await expect(screen.getByRole("link", { name: "Set pace" })).toHaveAttribute("href", "/more/account/training-numbers");
   await expect(screen.getByTestId("run-step-detail").nth(1)).toHaveText("HR under 162 · set the belt by feel");

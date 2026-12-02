@@ -10,6 +10,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 ## New features — additive
 
+### A run switched between Treadmill and Outdoor counts as one mode
+- **What:** `setRunMode` switches a paused run, and the steps after the switch run in the new mode. But `rides.mode` and `plan.mode` hold only the last mode, and the readers treat every step as that mode. `runPlanHistory` drops treadmill steps of a run that ended outdoors from the belt history, and never counts outdoor steps of a run that ended on the treadmill as easy-pace history. The results table (`RunResults`, given `plan.mode`) and the run load in `src/lib/training-load.ts` (`run.mode`) count a mixed run as all one mode. Store the mode on each step (for example a `mode` on each plan step, set in `switchRunPlan`) and read it there.
+- **Why deferred:** Found in the review of the mode switch PR (#301). Switching mid-run is rare, and the fix touches every reader of the run mode, so it is not part of that PR.
+- **Unblocked by:** The owner choosing to have mixed runs counted per step.
+- **Touchpoints:** `src/lib/utils/run-plan.ts` (`switchRunPlan`), `src/lib/run-history.ts` (`runPlanHistory`), `src/lib/training-load.ts`, `src/components/features/run/RunResults.tsx`.
+
 ### Step page for a bike or run logged by hand, with no ride
 - **What:** The session check's step page (docs/plans/session-check.md, decision 7) reads the rides and runs of a workout. A bike or run exercise logged with "Log by hand" (no ride mode) has step rows in `workout_sets` but no `rides` row, so its step page shows no steps and History shows no "See every step" link. Build its plan from the program's step rows as `handResultsView` does, read the rows of that session, and judge them with `checkSteps`.
 - **Why deferred:** Work item 1 covered the app's rides and runs and the watch-only split; the hand-logged path needs the plan rebuilt from the program, which can have changed since the workout.

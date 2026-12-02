@@ -29,7 +29,7 @@ import {
   eventTime,
   rideTimeline,
 } from "@/lib/utils/ride-timeline";
-import { buildRunPlan } from "@/lib/utils/run-plan";
+import { buildRunPlan, switchRunPlan } from "@/lib/utils/run-plan";
 import { runPlanHistory } from "@/lib/run-history";
 import { listIllness } from "@/lib/illness";
 import { userToday } from "@/lib/user-settings";
@@ -53,6 +53,26 @@ async function startedWith(userId: string, clientId: string): Promise<RideView |
     .innerJoin(rideEvents, and(eq(rideEvents.rideId, rides.id), eq(rideEvents.clientId, clientId), eq(rideEvents.kind, "start")))
     .where(eq(rides.userId, userId));
   return row ? settle(db, row.ride, Date.now()) : null;
+}
+
+/** The user's live program exercise and its steps as a workout tree; null when it is not theirs. */
+async function stepsOf(userId: string, programExerciseId: number) {
+  const [slot] = await db
+    .select({ programId: programExercises.programId, discipline: exercises.discipline, name: programs.name, rideTest: programExercises.rideTest })
+    .from(programExercises)
+    .innerJoin(programs, eq(programs.id, programExercises.programId))
+    .innerJoin(exercises, eq(exercises.id, programExercises.exerciseId))
+    .where(and(eq(programExercises.id, programExerciseId), eq(programs.userId, userId), liveProgramExercises, livePrograms));
+  if (!slot) return null;
+  const rows = await db
+    .select()
+    .from(programSets)
+    .where(and(eq(programSets.programExerciseId, programExerciseId), isNotNull(programSets.stepKind), liveProgramSets))
+    .orderBy(asc(programSets.setNumber), asc(programSets.id));
+  const sport = slot.discipline === "run" ? "run" : "bike";
+  const built = rows.length && (slot.discipline === "bike" || slot.discipline === "run") ? buildWorkout(rows as StepRow[], { sport, name: slot.name, test: slot.rideTest }) : null;
+  const tree = built && "workout" in built ? parseWorkout(built.workout) : null;
+  return { slot, rows, tree };
 }
 
 const startRideSchema = z.object({
@@ -110,23 +130,11 @@ export async function startRide(data: unknown): Promise<ActionResult<RideView>> 
       reopen = true;
     }
 
-    const [slot] = await db
-      .select({ programId: programExercises.programId, discipline: exercises.discipline, name: programs.name, rideTest: programExercises.rideTest })
-      .from(programExercises)
-      .innerJoin(programs, eq(programs.id, programExercises.programId))
-      .innerJoin(exercises, eq(exercises.id, programExercises.exerciseId))
-      .where(and(eq(programExercises.id, programExerciseId), eq(programs.userId, userId), liveProgramExercises, livePrograms));
-    if (!slot || slot.programId !== session.programId) return { success: false, error: "Not found" };
+    const steps = await stepsOf(userId, programExerciseId);
+    if (!steps || steps.slot.programId !== session.programId) return { success: false, error: "Not found" };
+    const { slot, rows, tree } = steps;
     if (slot.discipline !== "bike" && slot.discipline !== "run") return { success: false, error: "Only a bike or run exercise has ride mode" };
     sport = slot.discipline;
-
-    const rows = await db
-      .select()
-      .from(programSets)
-      .where(and(eq(programSets.programExerciseId, programExerciseId), isNotNull(programSets.stepKind), liveProgramSets))
-      .orderBy(asc(programSets.setNumber), asc(programSets.id));
-    const built = rows.length ? buildWorkout(rows as StepRow[], { sport, name: slot.name, test: slot.rideTest }) : null;
-    const tree = built && "workout" in built ? parseWorkout(built.workout) : null;
     if (!tree?.ok) return { success: false, error: sport === "run" ? "This exercise has no steps to run" : "This exercise has no steps to ride" };
     // The run threshold test does not start within 7 days of being sick (docs/plans/run-logger.md, 4.10).
     if (sport === "run" && tree.workout.test === "30min" && sickBlocksTest(await listIllness(userId), toDateStr(await userToday(userId)))) {
@@ -348,6 +356,70 @@ export async function sendRideEvent(data: unknown): Promise<ActionResult<RideVie
     if (isUniqueViolation(e)) return { success: false, error: "A ride is already running" };
     console.error("[sendRideEvent] failed", { rideId, kind });
     return { success: false, error: "Failed to save the ride" };
+  }
+}
+
+const setRunModeSchema = z.object({
+  rideId: z.number().int().positive(),
+  mode: z.enum(RIDE_MODES),
+  expectedSeq: z.number().int().nonnegative(),
+});
+
+/**
+ * Switch a paused run between Treadmill and Outdoor (Outdoor runs on Road).
+ * The steps done keep how they ran; the current step and the rest are built
+ * again for the new mode from the program, with the plan's frozen
+ * thresholds. Refused while the run runs, on a run test, on a stale seq, and
+ * when the program's steps changed since the start.
+ */
+export async function setRunMode(data: unknown): Promise<ActionResult<RideView>> {
+  const auth = await requireSession();
+  const parsed = setRunModeSchema.safeParse(data);
+  if (!parsed.success) return { success: false, error: "Invalid input", fieldErrors: parsed.error.flatten().fieldErrors };
+  const userId = auth.user.id;
+  const { rideId, mode, expectedSeq } = parsed.data;
+
+  try {
+    return await db.transaction(async (tx): Promise<ActionResult<RideView>> => {
+      const [ride] = await tx
+        .select()
+        .from(rides)
+        .where(and(eq(rides.id, rideId), eq(rides.userId, userId)))
+        .for("update");
+      if (!ride || ride.sport !== "run" || ride.programExerciseId === null) return { success: false, error: "Not found" };
+      const now = Date.now();
+      const view = await settle(tx, ride, now);
+      if (expectedSeq !== ride.seq) return { success: false, error: RIDE_CONFLICT };
+      const timeline = rideTimeline(view.plan, view.events, now, { heartbeatAt: view.ride.heartbeatAt });
+      if (timeline.status !== "paused" || !timeline.current) return { success: false, error: "Pause the run to switch" };
+      if (view.plan.test) return { success: false, error: "A test run keeps its mode" };
+      if (view.plan.mode === mode) return { success: true, data: view };
+
+      const steps = await stepsOf(userId, ride.programExerciseId);
+      if (!steps?.tree?.ok) return { success: false, error: "The run's steps changed since the start" };
+      const thresholds = view.plan.thresholds;
+      const fresh = buildRunPlan(steps.tree.workout, steps.rows.map((r) => r.id), thresholds, mode, {
+        surface: "road",
+        ...(await runPlanHistory(userId, thresholds.lthr_run)),
+      });
+      const plan = switchRunPlan(view.plan, fresh, timeline.current.index);
+      if (!plan) return { success: false, error: "The run's steps changed since the start" };
+      // The new rule measures the half-run step from its start: refuse when it would end that step before the pause, so no step ends after the fact.
+      const again = rideTimeline(plan, view.events, now, { heartbeatAt: view.ride.heartbeatAt });
+      if (again.status !== "paused" || again.current?.index !== timeline.current.index || again.steps.length !== timeline.steps.length) {
+        return { success: false, error: "Finish or skip this step first" };
+      }
+      const [next] = await tx
+        .update(rides)
+        .set({ mode, surface: mode === "outdoor" ? "road" : null, plan })
+        .where(eq(rides.id, rideId))
+        .returning();
+      return { success: true, data: await settle(tx, next, now) };
+    });
+  } catch (e) {
+    if (e instanceof RangeError) return { success: false, error: "The run's steps changed since the start" };
+    console.error("[setRunMode] failed", { rideId });
+    return { success: false, error: "Failed to switch the mode" };
   }
 }
 

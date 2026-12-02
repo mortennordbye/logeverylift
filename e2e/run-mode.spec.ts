@@ -159,11 +159,8 @@ const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visibl
 async function startRun(page: Page, s: { userId: string; programId: number; peId: number }, mode: "Treadmill" | "Outdoor", opts: { open?: boolean; realTime?: boolean } = {}) {
   if (opts.open !== false) await page.goto(`/programs/${s.programId}/workout/exercises/${s.peId}`);
   await expect(visible(page, "run-exercise")).toBeVisible();
-  if ((await visible(page, "run-mode").textContent()) !== mode) {
-    await page.getByRole("button", { name: "Change" }).click();
-    await page.getByTestId("run-mode-sheet").getByRole("button", { name: mode }).click();
-  }
-  await expect(visible(page, "run-mode")).toHaveText(mode);
+  await visible(page, "run-mode").getByRole("button", { name: mode }).click();
+  await expect(visible(page, "run-mode").getByRole("button", { name: mode })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).length).toBeGreaterThan(0);
   await waitForLiveSession(page);
   await page.getByRole("button", { name: "Start run" }).click();
@@ -434,6 +431,46 @@ test("3: outdoors a 400 m rep shows its estimate and ends by Lap, behind the con
   expect(rep.distanceMeters).toBeNull();
 });
 
+test("3b: a run started outdoors switches to the treadmill while paused, keeps the step done and ends as a treadmill run", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const s = await program(await userOf(testInfo.parallelIndex), treadmillRun);
+  await startRun(page, s, "Outdoor");
+  await expect(page.getByTestId("ride-header")).toContainText("Outdoor · step 1 of 2");
+  // No switch while the run runs: a pocket tap never changes the mode.
+  await expect(page.getByRole("group", { name: "Where you run" })).toHaveCount(0);
+
+  // The warm-up ends outdoors; pause in the steady step, behind the controls lock.
+  await advance(page, s.userId, 65);
+  await expect.poll(async () => (await savedSteps(s.userId)).map((r) => [r.programSetId, r.stepStatus])).toEqual([[s.setIds[0], "done"]]);
+  await hold(page, "Hold to unlock the controls");
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByTestId("ride-paused")).toBeVisible();
+
+  const modes = page.getByRole("group", { name: "Where you run" });
+  await expect(modes.getByRole("button", { name: "Outdoor" })).toHaveAttribute("aria-pressed", "true");
+  await modes.getByRole("button", { name: "Treadmill" }).click();
+  await expect(modes.getByRole("button", { name: "Treadmill" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("run-resume-belt")).toBeVisible();
+  await expect.poll(async () => (await testDb().select().from(rides).where(eq(rides.userId, s.userId)))[0]).toMatchObject({ mode: "indoor", surface: null });
+
+  // Resume on the treadmill: the belt and its − and + show, Lap does not.
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByTestId("ride-header")).toContainText("Treadmill · step 2 of 2");
+  await expect(page.getByTestId("run-belt")).toHaveText("8.0");
+  await expect(page.getByRole("button", { name: "Lap" })).toHaveCount(0);
+
+  // The warm-up stays as it ran outdoors: done, with no belt meters.
+  const [warm] = await savedSteps(s.userId);
+  expect([warm.stepStatus, warm.durationSeconds, warm.distanceMeters]).toEqual(["done", 60, null]);
+
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.clock.resume();
+  await page.getByRole("button", { name: "End run" }).click();
+  await expect(visible(page, "run-results")).toBeVisible();
+  const [ride] = await testDb().select().from(rides).where(eq(rides.userId, s.userId));
+  expect([ride.mode, (ride.plan as { mode: string }).mode]).toEqual(["indoor", "indoor"]);
+});
+
 test("4: the ride of a brick that ended early hands over to its run, which shows T2 and links to the ride", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const userId = await userOf(testInfo.parallelIndex);
@@ -552,10 +589,7 @@ test("8: the treadmill run test carries the raised belt into the 20 min, Save st
   });
   await page.goto(`/programs/${other.programId}/workout/exercises/${other.peId}`);
   await expect(visible(page, "run-exercise")).toBeVisible();
-  if ((await visible(page, "run-mode").textContent()) !== "Treadmill") {
-    await page.getByRole("button", { name: "Change" }).click();
-    await page.getByTestId("run-mode-sheet").getByRole("button", { name: "Treadmill" }).click();
-  }
+  await visible(page, "run-mode").getByRole("button", { name: "Treadmill" }).click();
   await expect(visible(page, "run-summary")).toContainText(`threshold ${pace}`);
   await expect(visible(page, "run-step-detail").first()).toHaveText("Belt 15.0 km/h");
 });

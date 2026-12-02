@@ -56,11 +56,17 @@ beforeEach(() => {
   startRide.mockReset();
 });
 
+/** The mode on screen: the pressed half of the switch, or the plain row while a run runs. */
+const modeShown = () => {
+  const el = screen.getByTestId("run-mode");
+  return (el.querySelector("[aria-pressed=true]") ?? el).textContent;
+};
+
 describe("RunExercise", () => {
   it("on a treadmill: the line under the title, the chart, the numbers and the belt on every step", () => {
     screenOf(data(OWNER));
     expect(screen.getByTestId("run-summary").textContent).toBe("75 min · load about 70 · threshold 5:39 /km");
-    expect(screen.getByTestId("run-mode").textContent).toBe("Treadmill");
+    expect(modeShown()).toBe("Treadmill");
     expect(screen.getByTestId("ride-profile")).toBeTruthy();
     expect(screen.getByTestId("run-stats").textContent).toBe("10.1km est.70load50 minin Z2");
     expect(screen.getByTestId("run-zones")).toBeTruthy();
@@ -71,16 +77,14 @@ describe("RunExercise", () => {
   });
 
   describe("mode default (R4)", () => {
-    it("opens in the mode the server chose, and Change opens a sheet with both modes", () => {
+    it("opens in the mode the server chose, and one tap on the switch changes it", () => {
       screenOf(data(OWNER, { defaultMode: "outdoor" }));
-      expect(screen.getByTestId("run-mode").textContent).toBe("Outdoor");
+      expect(modeShown()).toBe("Outdoor");
       expect(screen.getByTestId("run-summary").textContent).toBe("75 min · load about 70 · LTHR 180");
       expect(details()).toEqual(["HR under 153", "HR under 162", "30 s · Fast and relaxed · 1:30 easy between", "Effort 1-2"]);
-      fireEvent.click(screen.getByRole("button", { name: "Change" }));
-      const sheet = screen.getByTestId("run-mode-sheet");
-      expect(sheet.querySelector("[aria-pressed=true]")!.textContent).toBe("Outdoor");
+      expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Treadmill" }));
-      expect(screen.getByTestId("run-mode").textContent).toBe("Treadmill");
+      expect(modeShown()).toBe("Treadmill");
       expect(details()[0]).toBe("Belt 7.5 km/h · HR under 153 · incline 1%");
     });
 
@@ -163,7 +167,7 @@ describe("RunExercise", () => {
     screenOf(data(OWNER, { otherLive: { sport: "bike", href: "/programs/9/workout/exercises/8?ride=1", rideId: 8 } }));
     expect(screen.getByTestId("run-running").textContent).toBe("A ride is running");
     expect(screen.getByRole("button", { name: "End ride and start run" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Treadmill" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("link", { name: "Back to the ride" }).getAttribute("href")).toBe("/programs/9/workout/exercises/8?ride=1");
     expect(screen.queryByRole("button", { name: "Start run" })).toBeNull();
   });

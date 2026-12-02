@@ -3,8 +3,8 @@
 /**
  * The run exercise of an endurance user in a workout
  * (docs/plans/run-logger.md, section 5 "Run exercise, ready", step 2): the
- * run as a plan, not a set list. Mode row with Change (a sheet, before the
- * start only), the surface choice outdoors (R14), the planned zone chart and
+ * run as a plan, not a set list. The Treadmill / Outdoor switch (before the
+ * start; a running run switches on its paused screen), the surface choice outdoors (R14), the planned zone chart and
  * numbers, one row per step with the belt on a treadmill, and "Start run"
  * pinned at the bottom.
  *
@@ -15,9 +15,9 @@
 
 import { RideProfileChart, RideZoneBar } from "@/components/features/bike/RideProfileChart";
 import { StepAlertsRow, useStepAlerts } from "@/components/features/bike/StepAlerts";
+import { ModeSwitch } from "@/components/features/run/ModeSwitch";
 import { armRide, disarmRide, sendQueuedEvents } from "@/components/features/bike/useRide";
 import { BackLink } from "@/components/ui/BackLink";
-import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
 import type { RideMode, RunSurface } from "@/db/schema/rides";
 import { startRide } from "@/lib/actions/rides";
@@ -29,7 +29,6 @@ import { loadText } from "@/lib/utils/format";
 import { RUN_MODE_NAME, runAnchorText } from "@/lib/utils/run-view";
 import { SICK_TEXT } from "@/lib/utils/run-test";
 import { callAction } from "@/lib/utils/stale-bundle";
-import { Check } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -55,7 +54,6 @@ export function RunExercise({
 }) {
   const [mode, setMode] = useState<RideMode>(data.defaultMode);
   const [surface, setSurface] = useState<RunSurface>("road");
-  const [sheet, setSheet] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alerts = useStepAlerts(pushPublicKey);
@@ -151,17 +149,16 @@ export function RunExercise({
           </p>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-muted pl-4 pr-2 min-h-12">
-          <span className="text-sm font-semibold" data-testid="run-mode">
-            {RUN_MODE_NAME[mode]}
-          </span>
-          {/* The mode is fixed when the run starts (R3). */}
-          {!running && (
-            <button type="button" onClick={() => setSheet(true)} className="min-h-11 px-3 text-sm text-primary active:opacity-70">
-              Change
-            </button>
-          )}
-        </div>
+        {/* Before the start only: a running run switches on its paused screen. */}
+        {running ? (
+          <div className="flex items-center rounded-xl bg-muted px-4 min-h-12">
+            <span className="text-sm font-semibold" data-testid="run-mode">
+              {RUN_MODE_NAME[mode]}
+            </span>
+          </div>
+        ) : (
+          <ModeSwitch mode={mode} onChange={setMode} />
+        )}
 
         {/* Before the start only: a running run keeps the surface it started with. */}
         {!treadmill && !running && (
@@ -306,32 +303,6 @@ export function RunExercise({
         )}
       </div>
 
-      <BottomSheet open={sheet} onClose={() => setSheet(false)}>
-        <div className="rounded-t-2xl bg-background px-4 pt-4 pb-8 flex flex-col gap-2" data-testid="run-mode-sheet">
-          <div className="flex items-center justify-between">
-            <p className="text-base font-semibold">Where do you run</p>
-            <button type="button" onClick={() => setSheet(false)} className="min-h-11 px-2 text-sm text-primary active:opacity-70">
-              Cancel
-            </button>
-          </div>
-          {(["indoor", "outdoor"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={mode === m}
-              onClick={() => {
-                setMode(m);
-                setSheet(false);
-              }}
-              className="flex items-center justify-between rounded-xl bg-muted px-4 min-h-12 text-sm font-semibold active:opacity-70"
-            >
-              {RUN_MODE_NAME[m]}
-              {mode === m && <Check className="h-4 w-4 text-primary" aria-hidden />}
-            </button>
-          ))}
-          <p className="text-xs text-muted-foreground">The mode is fixed when the run starts.</p>
-        </div>
-      </BottomSheet>
     </div>
   );
 }

@@ -200,10 +200,7 @@ const set: JourneySet = {
           await go(`${href}/workout`);
           await page.getByRole("link", { name: /^Open / }).first().click();
           await page.getByTestId("run-exercise").filter({ visible: true }).waitFor();
-          if ((await page.getByTestId("run-mode").filter({ visible: true }).textContent()) !== "Treadmill") {
-            await page.getByRole("button", { name: "Change" }).click();
-            await page.getByTestId("run-mode-sheet").getByRole("button", { name: "Treadmill" }).click();
-          }
+          await page.getByTestId("run-mode").filter({ visible: true }).getByRole("button", { name: "Treadmill" }).click();
           await settle(800);
           await shot(7, 3, "belts-after", "Run · Tempo on a treadmill after Save: threshold 5:30 /km and the belts from it");
         });
