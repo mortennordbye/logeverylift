@@ -23,7 +23,7 @@ import { callAction, failedInTransit } from "@/lib/utils/stale-bundle";
 import type { Units } from "@/lib/utils/units";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 /** How long a change can be undone (4.4). */
 export const UNDO_MS = 5_000;
@@ -56,6 +56,7 @@ export function HoldToSkip({
   sub = `step ${step}`,
   ariaLabel = `Hold to skip step ${step}`,
   testId = "ride-skip",
+  hint = null,
 }: {
   step: number;
   onSkip: () => void;
@@ -65,7 +66,10 @@ export function HoldToSkip({
   sub?: string | null;
   ariaLabel?: string;
   testId?: string;
+  /** Read to a screen reader after the name: how to use the hold ("Press and hold to end"). */
+  hint?: string | null;
 }) {
+  const hintId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [holding, setHolding] = useState(false);
   const stop = () => {
@@ -92,6 +96,7 @@ export function HoldToSkip({
     <button
       type="button"
       aria-label={ariaLabel}
+      aria-describedby={hint ? hintId : undefined}
       onPointerDown={begin}
       onPointerMove={off}
       onPointerUp={stop}
@@ -115,6 +120,11 @@ export function HoldToSkip({
       />
       <span className="relative block whitespace-nowrap leading-tight text-sm min-[360px]:text-base">{label}</span>
       {sub && <span className="relative block text-xs font-normal text-muted-foreground">{sub}</span>}
+      {hint && (
+        <span id={hintId} className="sr-only">
+          {hint}
+        </span>
+      )}
     </button>
   );
 }
@@ -439,7 +449,7 @@ export function RideMode({
         </div>
         <div className="flex flex-col gap-2">
           {/* A hold, as one more tap where Pause was must not end the ride. */}
-          <HoldToSkip step={0} onSkip={actions.end} label="Hold to end ride" sub={null} ariaLabel="Hold to end ride" testId="ride-end" />
+          <HoldToSkip step={0} onSkip={actions.end} label="Hold to end ride" sub={null} ariaLabel="Hold to end ride" testId="ride-end" hint="Press and hold to end" />
           <p className="text-center text-sm text-muted-foreground" data-testid="ride-kept">
             {keptStepsText(timeline)}
           </p>

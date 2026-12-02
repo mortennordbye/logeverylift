@@ -453,6 +453,7 @@ export function RunMode({
             sub={null}
             ariaLabel={plan.test === "30min" ? "Hold to stop test" : "Hold to end run"}
             testId="ride-end"
+            hint="Press and hold to end"
           />
           <p className="text-center text-sm text-muted-foreground" data-testid="ride-kept">
             {runKeptText(plan, timeline, true)}

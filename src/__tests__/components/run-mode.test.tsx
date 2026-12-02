@@ -295,6 +295,15 @@ describe("switching Treadmill or Outdoor", () => {
     expect(sendRideEvent.mock.calls.map(([d]) => d.kind).filter((k) => k !== "heartbeat")).toEqual(["pause", "end"]);
   });
 
+  it("End tells a screen reader to press and hold", async () => {
+    serve(buildRunPlan(outdoorRun, [11, 12], OWNER, "outdoor", { surface: "road" }));
+    await open();
+    await pause();
+    const end = screen.getByRole("button", { name: "Hold to end run" });
+    const hint = document.getElementById(end.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toBe("Press and hold to end");
+  });
+
   it("offline it says to go online and sends nothing; a refusal shows its reason", async () => {
     serve(buildRunPlan(outdoorRun, [11, 12], OWNER, "outdoor", { surface: "road" }));
     await open();
