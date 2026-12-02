@@ -191,6 +191,15 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
   const todayStepRow =
     todayProgram && (info?.todaySessions.length ?? 0) <= 1 ? (enduranceRead.home?.today.find((r) => r.programId === todayProgram.id) ?? null) : null;
   const todayGuided = todayStepRow && !todayStepRow.done ? { href: `/planned/${todayStepRow.id}/${todayStepRow.sport === "swim" ? "pool" : "play"}`, kind: todayStepRow.sport === "swim" ? ("pool" as const) : ("guided" as const) } : null;
+  // Today's run is done: "Do Again" opens the run page of a one-run program, to pick the mode and run again (run restart fixes).
+  const todayAgainHref =
+    todayProgram && todayStepRow?.done && todayStepRow.sport === "run"
+      ? await db
+          .select({ id: programExercises.id })
+          .from(programExercises)
+          .where(and(eq(programExercises.programId, todayProgram.id), liveProgramExercises))
+          .then((rows) => (rows.length === 1 ? `/programs/${todayProgram.id}/workout/exercises/${rows[0].id}?again=1` : null))
+      : null;
   const endurance = enduranceRead.home && todayStepRow ? { ...enduranceRead.home, today: enduranceRead.home.today.filter((r) => r.id !== todayStepRow.id) } : enduranceRead.home;
 
   const stats = statsResult.success
@@ -263,6 +272,7 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
     todayProgram,
     todayPlan,
     todayGuided,
+    todayAgainHref,
     stats,
     completedDates,
     todaySessions,

@@ -54,6 +54,23 @@ export async function recentRide(userId: string, programExerciseId: number, spor
 }
 
 /**
+ * The newest ride or run of any exercise of this program started in the last
+ * 12 hours, and its workout is finished. The workout page then starts no new
+ * workout: it would stay open and empty, as the exercise page shows the
+ * summary with Ride again or Run again (run restart fixes).
+ */
+export async function finishedRideWorkout(userId: string, programId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ done: workoutSessions.isCompleted })
+    .from(rides)
+    .innerJoin(workoutSessions, eq(workoutSessions.id, rides.sessionId))
+    .where(and(eq(rides.userId, userId), eq(workoutSessions.programId, programId), gt(rides.startedAt, new Date(Date.now() - RIDE_RECENT_MS))))
+    .orderBy(desc(rides.startedAt))
+    .limit(1);
+  return row?.done ?? false;
+}
+
+/**
  * The ride ride mode shows for this exercise: the user's live ride of it, or
  * one that has ended while its workout is still open (the app was closed when
  * it ended), so ride mode saves its last steps and finishes the workout.

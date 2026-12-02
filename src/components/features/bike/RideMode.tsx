@@ -438,9 +438,8 @@ export function RideMode({
           </button>
         </div>
         <div className="flex flex-col gap-2">
-          <button type="button" onClick={actions.end} className={`${BTN} bg-muted`}>
-            End ride
-          </button>
+          {/* A hold, as one more tap where Pause was must not end the ride. */}
+          <HoldToSkip step={0} onSkip={actions.end} label="Hold to end ride" sub={null} ariaLabel="Hold to end ride" testId="ride-end" />
           <p className="text-center text-sm text-muted-foreground" data-testid="ride-kept">
             {keptStepsText(timeline)}
           </p>

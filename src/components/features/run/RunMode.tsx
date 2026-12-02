@@ -445,10 +445,15 @@ export function RunMode({
           </button>
         </div>
         <div className="flex flex-col gap-2">
-          <button type="button" onClick={actions.end} className={`${BTN} bg-muted`}>
-            {/* A run test (4.10): stopping it saves nothing to the thresholds. */}
-            {plan.test === "30min" ? "Stop test" : "End run"}
-          </button>
+          {/* A hold, as one more tap where Pause was must not end the run. A run test (4.10): stopping it saves nothing to the thresholds. */}
+          <HoldToSkip
+            step={0}
+            onSkip={actions.end}
+            label={plan.test === "30min" ? "Hold to stop test" : "Hold to end run"}
+            sub={null}
+            ariaLabel={plan.test === "30min" ? "Hold to stop test" : "Hold to end run"}
+            testId="ride-end"
+          />
           <p className="text-center text-sm text-muted-foreground" data-testid="ride-kept">
             {runKeptText(plan, timeline, true)}
           </p>

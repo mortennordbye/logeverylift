@@ -43,11 +43,11 @@ async function matchOf(userId: string, workoutSessionId: number, units: Units) {
 
 type Props = {
   params: Promise<{ id: string; programExerciseId: string }>;
-  searchParams: Promise<{ hand?: string; ride?: string; results?: string; mode?: string }>;
+  searchParams: Promise<{ hand?: string; ride?: string; results?: string; mode?: string; again?: string }>;
 };
 
 export default async function WorkoutExerciseSetsPage({ params, searchParams }: Props) {
-  const [{ id, programExerciseId }, { hand, ride, results, mode }] = await Promise.all([params, searchParams]);
+  const [{ id, programExerciseId }, { hand, ride, results, mode, again }] = await Promise.all([params, searchParams]);
   const programId = Number(id);
   const peId = Number(programExerciseId);
   if (isNaN(programId) || isNaN(peId)) notFound();
@@ -156,7 +156,7 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
           ftpTest={after.ftpTest}
           doneHref={doneHref}
           saveTheRide={saveTheRide}
-          rideAgain={after.status === "ended_early" && !saveTheRide ? { sessionId: after.sessionId, programExerciseId: peId, mode: after.plan.mode } : null}
+          rideAgain={!saveTheRide ? { sessionId: after.sessionId, programExerciseId: peId, mode: after.plan.mode } : null}
           match={await matchOf(user.id, after.sessionId, units)}
         />
       );
@@ -189,7 +189,9 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
     const sets = pe.programSets as (StepRow & { id: number })[];
     const run = await runExerciseView(user.id, peId, pe.exercise.name, sets, pe.rideTest === "30min" ? "30min" : null);
     const after = run && !run.liveRun && hand !== "1" ? await runAfterView(user.id, peId) : null;
-    if (after) {
+    // Run again (?again=1): the run page, to pick Treadmill or Outdoor, then a new run in the last run's workout.
+    const runAgainOf = after && again === "1" && !offersSaveTheRide(after, onlyExercise) ? after.sessionId : null;
+    if (after && runAgainOf === null) {
       const doneHref = onlyExercise ? "/" : `/programs/${programId}/workout`;
       // Later and Done leave for home or the workout; a workout the run could not finish yet goes back to the summary's Save the run.
       const saveTheRun = offersSaveTheRide(after, onlyExercise);
@@ -226,14 +228,16 @@ export default async function WorkoutExerciseSetsPage({ params, searchParams }: 
           brickLine={after.brick ? brickText(after.brick, summary.numbers.seconds) : null}
           doneHref={doneHref}
           saveTheRun={saveTheRun}
-          runAgain={after.status === "ended_early" && !saveTheRun ? { sessionId: after.sessionId, programExerciseId: peId, mode: after.plan.mode, surface: after.surface } : null}
+          runAgainHref={saveTheRun ? null : `/programs/${programId}/workout/exercises/${peId}?again=1`}
           match={await matchOf(user.id, after.sessionId, units)}
         />
       );
     }
     if (run && !(hand === "1" && !run.liveRun)) {
       const brick = run.liveRun ? null : await brickRideView(user.id, programId);
-      return live(<RunExercise programId={programId} programExerciseId={peId} exerciseName={pe.exercise.name} data={run} pushPublicKey={pushPublicKey()} brick={brick} />);
+      const screen = <RunExercise programId={programId} programExerciseId={peId} exerciseName={pe.exercise.name} data={run} pushPublicKey={pushPublicKey()} brick={brick} againSessionId={runAgainOf} />;
+      // Run again starts its run in the finished workout, so this page starts no new one.
+      return runAgainOf !== null ? done(screen) : live(screen);
     }
   }
 

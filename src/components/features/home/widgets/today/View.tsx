@@ -35,6 +35,8 @@ export type TodayData = {
   plan: TodayPlan | null;
   /** Today's program has steps: Start asks guided (or pool view) or by hand. */
   guided?: HomeCore["todayGuided"];
+  /** Today's run is done: "Do Again" opens its run page to run again. */
+  againHref?: string | null;
   /** With no active cycle, the block scheduled to start next. */
   upcoming: { id: number; name: string; startsOn: string; seasonName: string | null } | null;
 };
@@ -61,6 +63,7 @@ export function selectToday(core: HomeCore): TodayData {
     insight: core.insight,
     plan: core.todayPlan,
     guided: core.todayGuided,
+    againHref: core.todayAgainHref,
     upcoming: core.upcoming,
   };
 }
@@ -107,7 +110,7 @@ function todayName(d: TodayData): string {
 
 /** L and M with a cycle. L has the cycle header with a segment per week; M starts at the name. */
 function TodayCard({ data, size }: { data: TodayData; size: WidgetSize }) {
-  const { cycle, todayProgram, todaySessions, severalToday, completedToday, todayAutoSession, rotationOverdueDays, insight, guided } = data;
+  const { cycle, todayProgram, todaySessions, severalToday, completedToday, todayAutoSession, rotationOverdueDays, insight, guided, againHref } = data;
   if (!cycle) return null;
   const startNow = !severalToday && todayProgram && !completedToday;
   const plan = severalToday ? null : data.plan;
@@ -170,7 +173,7 @@ function TodayCard({ data, size }: { data: TodayData; size: WidgetSize }) {
           ) : (
             <>
               {completedToday ? (
-                <Link href={`/programs/${todayProgram.id}/workout`} prefetch={true} className={START}>
+                <Link href={(!todayAutoSession && againHref) || `/programs/${todayProgram.id}/workout`} prefetch={true} className={START}>
                   {todayAutoSession ? "Log in app" : "Do Again"}
                 </Link>
               ) : (

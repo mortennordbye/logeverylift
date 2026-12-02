@@ -42,6 +42,7 @@ export function RunExercise({
   data,
   pushPublicKey,
   brick = null,
+  againSessionId = null,
 }: {
   programId: number;
   programExerciseId: number;
@@ -51,6 +52,8 @@ export function RunExercise({
   pushPublicKey: string | null;
   /** The ride this run follows in today's brick (section 5 "Brick"): T2 since its end, or "End ride and start run". */
   brick?: BrickRide | null;
+  /** Run again (?again=1): the workout of the last run, which may be finished; the start opens it again. */
+  againSessionId?: number | null;
 }) {
   const [mode, setMode] = useState<RideMode>(data.defaultMode);
   const [surface, setSurface] = useState<RunSurface>("road");
@@ -87,7 +90,8 @@ export function RunExercise({
     if (starting) return;
     // The workout page makes the session; read it at the tap, not in the
     // render, so the server HTML and the first client render agree.
-    if (session?.sessionId == null) {
+    const sessionId = againSessionId ?? session?.sessionId;
+    if (sessionId == null) {
       setError("The workout is still starting. Try again in a moment.");
       return;
     }
@@ -104,8 +108,9 @@ export function RunExercise({
     }
     const res = await callAction(
       startRide({
-        sessionId: session.sessionId,
+        sessionId,
         programExerciseId,
+        ...(againSessionId !== null && { again: true }),
         mode,
         ...(!treadmill && { surface }),
         // On a treadmill the clock runs after a 5 s "Step on" count (4.3).
@@ -114,7 +119,11 @@ export function RunExercise({
         clientId: crypto.randomUUID(),
       }),
     );
-    if (res.success) router.replace(`${pathname}?ride=1`);
+    if (res.success) {
+      // Run again opened the finished workout: it is the active one again, so run mode starts no new, empty workout.
+      if (againSessionId !== null) session?.setActiveWorkout(programId, new Date().toISOString(), againSessionId);
+      router.replace(`${pathname}?ride=1`);
+    }
     else {
       disarmRide();
       setError(res.error);

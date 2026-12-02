@@ -119,7 +119,7 @@ const set: JourneySet = {
           await page.getByRole("button", { name: "Pause" }).click();
           await page.getByTestId("ride-paused").waitFor();
           await settle(400);
-          await shot(1, 9, "paused", "Paused: Set belt before Resume, End run at the bottom with the saved steps");
+          await shot(1, 9, "paused", "Paused: Set belt before Resume, Hold to end run at the bottom with the saved steps");
           await page.getByRole("button", { name: "Resume" }).click();
           await settle(400);
         });
@@ -149,7 +149,7 @@ const set: JourneySet = {
         });
         await step("J1 end early", async () => {
           await page.getByRole("button", { name: "Pause" }).click();
-          await page.getByRole("button", { name: "End run" }).click();
+          await hold(c, /^Hold to end run/);
           await page.getByTestId("run-results").filter({ visible: true }).waitFor({ timeout: 20_000 });
           await page.getByTestId("results-done").click();
           await page.getByTestId("run-summary-screen").filter({ visible: true }).waitFor({ timeout: 20_000 });
@@ -161,6 +161,12 @@ const set: JourneySet = {
           await page.getByTestId("log-injury").waitFor();
           await settle(400);
           await shot(1, 14, "pain", "Pain chosen: Log an injury");
+        });
+        await step("J1 run again", async () => {
+          await page.getByTestId("summary-run-again").click();
+          await page.getByTestId("run-exercise").filter({ visible: true }).waitFor({ timeout: 20_000 });
+          await settle(600);
+          await shot(1, 15, "run-again", "Run again: the run page, to pick Treadmill or Outdoor before Start run");
         });
       },
     },
@@ -209,7 +215,7 @@ const set: JourneySet = {
         });
         await step("J2 done", async () => {
           await page.getByRole("button", { name: "Pause" }).click();
-          await page.getByRole("button", { name: "End run" }).click();
+          await hold(c, /^Hold to end run/);
           await page.getByTestId("run-results").filter({ visible: true }).waitFor({ timeout: 20_000 });
           await settle(800);
           await shot(2, 8, "done", "After the run: the results table, no Start run");
@@ -230,7 +236,7 @@ const set: JourneySet = {
           await page.getByTestId("ride-screen").waitFor();
           await settle(3000);
           await page.getByRole("button", { name: "Pause" }).click();
-          await page.getByRole("button", { name: "End ride" }).click();
+          await hold(c, /^Hold to end ride/);
           await page.getByTestId("brick-ride-done").filter({ visible: true }).waitFor({ timeout: 20_000 });
           await settle(800);
           await shot(3, 1, "ride-done", "The ride of a brick ended early: Start run, and Ride numbers later");

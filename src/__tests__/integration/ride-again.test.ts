@@ -1,12 +1,13 @@
 /**
- * "Ride again" after a ride that ended early (docs/plans/bike-ride-logger.md,
+ * "Ride again" after a ride that ended, early or finished (docs/plans/bike-ride-logger.md,
  * section 9): a new ride of the same exercise on the same workout, through
- * startRide with `again`. The earlier ride's saved steps stay. A finished
- * ride, or a ride of another exercise, gives no restart.
+ * startRide with `again`. The earlier ride's saved steps stay. A workout with
+ * no ride of the exercise, or a ride of another exercise, gives no restart.
  */
 import { db } from "@/db";
 import { athleteThresholds, rides, workoutSessions, workoutSets } from "@/db/schema";
 import { sendRideEvent, startRide } from "@/lib/actions/rides";
+import { finishedRideWorkout } from "@/lib/bike-exercise-view";
 import { completeWorkoutSession } from "@/lib/actions/workout-sessions";
 import { logWorkoutSet } from "@/lib/actions/workout-sets";
 import { eq } from "drizzle-orm";
@@ -98,15 +99,44 @@ describe("Ride again", () => {
     expect(old.status).toBe("ended_early");
   });
 
-  it("a finished ride gives no restart", async () => {
+  it("a finished ride gives a restart too: the workout opens again (the run of 2 Dec)", async () => {
     const { program, slots } = await createStepProgram(me, bike, ride);
     const session = await createSession(me, program.id);
-    ok(await startRide({ sessionId: session.id, programExerciseId: slots[0].programExerciseId, mode: "indoor", clientId: cid() }));
+    const first = ok(await startRide({ sessionId: session.id, programExerciseId: slots[0].programExerciseId, mode: "indoor", clientId: cid() }));
     vi.setSystemTime(at(1900));
+    ok(await completeWorkoutSession({ sessionId: session.id }));
+    const [old] = await db.select().from(rides).where(eq(rides.id, first.ride.id));
+    expect(old.status).toBe("finished");
+    const again = ok(await startRide({ sessionId: session.id, programExerciseId: slots[0].programExerciseId, mode: "outdoor", clientId: cid(), again: true }));
+    expect(again.ride).toMatchObject({ sessionId: session.id, status: "running", mode: "outdoor" });
+    const [w] = await db.select().from(workoutSessions).where(eq(workoutSessions.id, session.id));
+    expect(w).toMatchObject({ isCompleted: false, endTime: null });
+  });
+
+  it("a finished workout with no ride of the exercise gives no restart", async () => {
+    const { program, slots } = await createStepProgram(me, bike, ride);
+    const session = await createSession(me, program.id);
     ok(await completeWorkoutSession({ sessionId: session.id }));
     expect(await startRide({ sessionId: session.id, programExerciseId: slots[0].programExerciseId, mode: "indoor", clientId: cid(), again: true })).toEqual({
       success: false,
       error: "This workout is finished",
     });
+  });
+});
+
+describe("the workout page after a finished ride (starts no new workout)", () => {
+  it("is true while the newest ride of the program is in a finished workout of the last 12 h", async () => {
+    const { program, slots } = await createStepProgram(me, bike, ride);
+    const session = await createSession(me, program.id);
+    expect(await finishedRideWorkout(me, program.id)).toBe(false);
+    ok(await startRide({ sessionId: session.id, programExerciseId: slots[0].programExerciseId, mode: "indoor", clientId: cid() }));
+    // The ride runs and its workout is open.
+    expect(await finishedRideWorkout(me, program.id)).toBe(false);
+    vi.setSystemTime(at(1900));
+    ok(await completeWorkoutSession({ sessionId: session.id }));
+    expect(await finishedRideWorkout(me, program.id)).toBe(true);
+    // 12 h on, the page starts a workout again.
+    vi.setSystemTime(at(13 * 3600));
+    expect(await finishedRideWorkout(me, program.id)).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import { formatPeriodizationSummary } from "@/lib/utils/periodization";
 import { programStepsView } from "@/lib/program-steps-view";
 import { requireSession } from "@/lib/utils/session";
 import { notFound, redirect } from "next/navigation";
+import { finishedRideWorkout } from "@/lib/bike-exercise-view";
 import { WorkoutSessionStart } from "./session-start";
 
 type Props = {
@@ -79,9 +80,13 @@ export default async function WorkoutSessionPage({ params }: Props) {
     opensExercise: endurance && (pe.exercise.discipline === "bike" || pe.exercise.discipline === "run") && pe.programSets.some((s) => s.stepKind != null),
   }));
 
+  // A program of only rides and runs whose newest one is in a finished workout starts no new, empty workout:
+  // each exercise shows its summary with Ride again or Run again.
+  const startNew = !(exercises.length > 0 && exercises.every((e) => e.opensExercise) && (await finishedRideWorkout(user.id, programId)));
+
   return (
     <>
-      <WorkoutSessionStart programId={programId} />
+      <WorkoutSessionStart programId={programId} startNew={startNew} />
       <WorkoutSessionClient
         programId={programId}
         programName={program.name}

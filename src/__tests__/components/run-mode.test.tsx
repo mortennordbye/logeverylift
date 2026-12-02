@@ -278,6 +278,23 @@ describe("switching Treadmill or Outdoor", () => {
     expect(screen.queryByRole("button", { name: "Lap" })).toBeNull();
   });
 
+  it("a second tap where Pause was does not end the run; a hold on End does", async () => {
+    serve(buildRunPlan(outdoorRun, [11, 12], OWNER, "outdoor", { surface: "road" }));
+    await open();
+    await pause();
+    fireEvent.click(screen.getByRole("button", { name: "Hold to end run" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(screen.getByTestId("ride-paused")).toBeTruthy();
+    expect(sendRideEvent.mock.calls.map(([d]) => d.kind).filter((k) => k !== "heartbeat")).toEqual(["pause"]);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Hold to end run" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(700);
+    });
+    expect(sendRideEvent.mock.calls.map(([d]) => d.kind).filter((k) => k !== "heartbeat")).toEqual(["pause", "end"]);
+  });
+
   it("offline it says to go online and sends nothing; a refusal shows its reason", async () => {
     serve(buildRunPlan(outdoorRun, [11, 12], OWNER, "outdoor", { surface: "road" }));
     await open();

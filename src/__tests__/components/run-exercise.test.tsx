@@ -6,7 +6,7 @@ import { needsThresholdPace, plannedRunNumbers, runChart, runStepRows } from "@/
 import { flattenWorkout } from "@/lib/utils/workout-player";
 import { parseWorkout, type ThresholdValues, type Workout } from "@/lib/utils/workout-steps";
 import { BASE_RUN, OWNER } from "@/__tests__/fixtures/base-run";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The run exercise screen (docs/plans/run-logger.md, section 5, step 2). */
@@ -14,7 +14,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }), usePathname: () => "/programs/1/workout/exercises/2" }));
 vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => <span>Workout</span> }));
-vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => ({ sessionId: 7 }) }));
+const setActiveWorkout = vi.fn();
+vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => ({ sessionId: 7, setActiveWorkout }) }));
 const startRide = vi.fn();
 const getRide = vi.fn();
 const sendRideEvent = vi.fn();
@@ -103,6 +104,17 @@ describe("RunExercise", () => {
       fireEvent.click(screen.getByRole("button", { name: "Start run" }));
       await waitFor(() => expect(replace).toHaveBeenCalledWith("/programs/1/workout/exercises/2?ride=1"));
       expect(startRide).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 7, programExerciseId: 2, mode: "outdoor", surface: "trail" }));
+    });
+
+    it("Run again: Start run starts in the last run's finished workout, with again, in the mode picked here", async () => {
+      startRide.mockResolvedValue({ success: true, data: {} });
+      render(<RunExercise programId={1} programExerciseId={2} exerciseName="Run" data={data(OWNER, { defaultMode: "outdoor" })} pushPublicKey={null} againSessionId={9} />);
+      fireEvent.click(within(screen.getByRole("group", { name: "Where you run" })).getByRole("button", { name: "Treadmill" }));
+      fireEvent.click(screen.getByRole("button", { name: "Start run" }));
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/programs/1/workout/exercises/2?ride=1"));
+      expect(startRide).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 9, programExerciseId: 2, mode: "indoor", countIn: true, again: true }));
+      // The reopened workout is the active one, so run mode starts no empty workout.
+      expect(setActiveWorkout).toHaveBeenCalledWith(1, expect.any(String), 9);
     });
 
     it("on a treadmill Start run sends no surface, and Log by hand opens the set list", async () => {

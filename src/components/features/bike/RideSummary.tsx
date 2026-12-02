@@ -24,6 +24,7 @@ import type { RideMode } from "@/db/schema/rides";
 import type { FtpTestView } from "@/lib/utils/ftp-tests";
 import type { RideGarminView } from "@/lib/ride-garmin";
 import type { RideSummary as Summary } from "@/lib/utils/ride-results";
+import { useWorkoutSession } from "@/contexts/workout-session-context";
 import { callAction } from "@/lib/utils/stale-bundle";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -56,7 +57,7 @@ export function RideSummary({
   garmin?: Pick<RideGarminView, "state" | "candidates"> & Partial<Pick<RideGarminView, "mismatch" | "options">>;
   timeZone?: string | null;
   ftpTest?: FtpTestView | null;
-  /** A ride that ended early: "Ride again" starts a new ride of this exercise on the same workout. */
+  /** An ended ride, early or finished: "Ride again" starts a new ride of this exercise on the same workout. */
   rideAgain?: { sessionId: number; programExerciseId: number; mode: RideMode } | null;
 }) {
   const pathname = usePathname();
@@ -74,6 +75,7 @@ export function RideSummary({
     }
     router.refresh();
   };
+  const workoutSession = useWorkoutSession();
   const again = async () => {
     if (!rideAgain || busy) return;
     setBusy(true);
@@ -82,6 +84,8 @@ export function RideSummary({
     armRide();
     const r = await callAction(startRide({ ...rideAgain, clientId: crypto.randomUUID(), again: true }));
     if (r.success) {
+      // The finished workout opened again: it is the active one, so ride mode starts no new, empty workout.
+      workoutSession?.setActiveWorkout(programId, new Date().toISOString(), rideAgain.sessionId);
       router.replace(`${pathname}?ride=1`);
       return;
     }

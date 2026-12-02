@@ -101,6 +101,9 @@ export type RunStepPlan = {
   carry?: true;
 };
 
+/** An End on the last step with less than this share of the planned time done is an early end. */
+export const END_EARLY_SHARE = 0.5;
+
 export type RidePlan = {
   /** 1 is a ride; 2 a run, with `sport` and each step's `run` (docs/plans/run-logger.md, 4.3). */
   v: 1 | 2;
@@ -408,6 +411,20 @@ export function rideTimeline(
     const s = steps[l.index].seconds;
     return s === null ? null : l.startAt + l.pausedMs + (s + l.extendS) * 1000;
   };
+  /**
+   * An End on the last step with less than END_EARLY_SHARE of the planned
+   * time done in all (a one-step run ended after 9 s of 65 min). Ending in a
+   * cool-down stays a finished ride. A last step with no planned time (Lap,
+   * a treadmill distance) or a run step on its estimate (its time is only a
+   * guess) never ends early.
+   */
+  const endsEarly = (l: Live, t: number) => {
+    const p = steps[l.index];
+    if (p.seconds === null || (run && p.run?.rule !== "time")) return false;
+    const planned = steps.reduce((a, x) => a + (x.seconds ?? x.estSeconds ?? 0), 0);
+    const ran = done.reduce((a, x) => a + x.activeSeconds, 0) + activeMs(l, t) / 1000;
+    return ran < END_EARLY_SHARE * planned;
+  };
   const plannedEnd = () =>
     startedAt! + (steps.reduce((a, s) => a + (s.seconds ?? s.estSeconds ?? 0), 0) + extendedOver + (live?.extendS ?? 0)) * 1000 + pausedOverMs;
   const aliveUntil = () => Math.max(plannedEnd(), lastAt, opts.heartbeatAt ?? 0);
@@ -607,8 +624,12 @@ export function rideTimeline(
         break;
       case "end": {
         const last = l.index === steps.length - 1 || (rampStep(step) && rampDone());
-        close(t, activeMs(l, t) >= 1000 ? "partial" : null);
-        status = last ? "finished" : "ended_early";
+        // The last step ended well before its planned time (a one-step run ended after 9 s) is an early end too.
+        // "End at the last step" (value 1) leaves the running step out, wherever the server put the end.
+        const leaveOut = e.value === 1;
+        const early = leaveOut || (last && !(rampStep(step) && rampDone()) && endsEarly(l, t));
+        close(t, !leaveOut && activeMs(l, t) >= 1000 ? "partial" : null);
+        status = last && !early ? "finished" : "ended_early";
         endedAt = t;
         break;
       }

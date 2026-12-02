@@ -7,7 +7,7 @@ import { parseWorkout } from "@/lib/utils/workout-steps";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/** "Ride again" on the summary of a ride that ended early (docs/plans/bike-ride-logger.md, section 9). */
+/** "Ride again" on the summary of an ended ride (docs/plans/bike-ride-logger.md, section 9). */
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -17,6 +17,8 @@ vi.mock("@/lib/actions/ride-garmin", () => ({ undoRideGarminFill: vi.fn(), pickR
 vi.mock("@/lib/actions/ride-ftp", () => ({ saveRideFtp: vi.fn() }));
 const startRide = vi.fn();
 vi.mock("@/lib/actions/rides", () => ({ startRide: (d: unknown) => startRide(d) }));
+const setActiveWorkout = vi.fn();
+vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => ({ sessionId: null, setActiveWorkout }) }));
 const armRide = vi.fn();
 const disarmRide = vi.fn();
 vi.mock("@/components/features/bike/useRide", () => ({ armRide: () => armRide(), disarmRide: () => disarmRide() }));
@@ -59,6 +61,7 @@ describe("Ride again", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ride again" }));
     expect(armRide).toHaveBeenCalled();
     await waitFor(() => expect(startRide).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 9, programExerciseId: 2, mode: "indoor", again: true })));
+    await waitFor(() => expect(setActiveWorkout).toHaveBeenCalledWith(1, expect.any(String), 9));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/programs/1/workout/exercises/2?ride=1"));
   });
 
@@ -77,7 +80,7 @@ describe("Ride again", () => {
     expect(screen.getByTestId("summary-no-load").textContent).toBe("No load · the ride is too short to count");
   });
 
-  it("a finished ride has no Ride again", () => {
+  it("with no Ride again given (Save the ride waits) the button is not there", () => {
     show(null);
     expect(screen.queryByRole("button", { name: "Ride again" })).toBeNull();
   });

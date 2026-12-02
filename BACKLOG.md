@@ -16,6 +16,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **Unblocked by:** The owner choosing to have mixed runs counted per step.
 - **Touchpoints:** `src/lib/utils/run-plan.ts` (`switchRunPlan`), `src/lib/run-history.ts` (`runPlanHistory`), `src/lib/training-load.ts`, `src/components/features/run/RunResults.tsx`.
 
+### A run from another program counts for today's planned run
+- **What:** A run or ride started from a program other than the one today's planned session runs (for example a different run program, picked from Programs because guided mode showed the old summary) links to no planned session. `startRide` links only a planned session of the same program, so the plan still shows today's run as not done. Decide which planned session such a run belongs to (same sport and day, the first open one, or ask the runner), then link it in `startRide` and in the Garmin match.
+- **Why deferred:** Fix 6 of the run restart fixes (2 Dec). The rule for which plan a run from another program belongs to is the owner's decision; the other fixes did not need it.
+- **Unblocked by:** The owner choosing the rule.
+- **Touchpoints:** `src/lib/planned-sessions.ts:1360` (`todaysPlannedIdOf`, same program only), `src/lib/actions/rides.ts:165` (where `startRide` links it).
+
 ### Step page for a bike or run logged by hand, with no ride
 - **What:** The session check's step page (docs/plans/session-check.md, decision 7) reads the rides and runs of a workout. A bike or run exercise logged with "Log by hand" (no ride mode) has step rows in `workout_sets` but no `rides` row, so its step page shows no steps and History shows no "See every step" link. Build its plan from the program's step rows as `handResultsView` does, read the rows of that session, and judge them with `checkSteps`.
 - **Why deferred:** Work item 1 covered the app's rides and runs and the watch-only split; the hand-logged path needs the plan rebuilt from the program, which can have changed since the workout.

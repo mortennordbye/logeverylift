@@ -18,6 +18,8 @@ export type TodayActionInput = {
   todaySessions: TodaySession[];
   completedToday: boolean;
   todayAutoSession: { id: number } | null;
+  /** Today's run is done: "Do Again" opens its run page to run again. */
+  againHref?: string | null;
 };
 
 const DIFFERENT: TodayAction = { kind: "link", href: "/new-workout", label: "Different Program", primary: false };
@@ -48,7 +50,7 @@ export function todayActions(d: TodayActionInput): { primary: TodayAction | null
   if (d.todayProgram) {
     const href = `/programs/${d.todayProgram.id}/workout`;
     const primary: TodayAction = d.completedToday
-      ? { kind: "link", href, label: d.todayAutoSession ? "Log in app" : "Do Again", primary: false }
+      ? { kind: "link", href: (!d.todayAutoSession && d.againHref) || href, label: d.todayAutoSession ? "Log in app" : "Do Again", primary: false }
       : { kind: "link", href, label: "Start Today's Workout", short: "Start", primary: true };
     const more: TodayAction[] = [];
     if (d.todayAutoSession) more.push({ kind: "skip", sessionId: d.todayAutoSession.id });

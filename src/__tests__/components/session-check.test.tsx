@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 
 /** The step page cards and the marks on the ride and run summaries (docs/plans/session-check.md, decisions 2, 3 and 7). */
 
+vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/programs/1/workout/exercises/2" }));
 vi.mock("@/components/ui/BackLink", () => ({ BackLink: ({ fallback }: { fallback: { label: string } }) => <span>{fallback.label}</span> }));
 vi.mock("@/lib/actions/rides", () => ({ startRide: vi.fn(), setRideEndReason: vi.fn() }));

@@ -81,8 +81,8 @@ const startRideSchema = z.object({
   mode: z.enum(RIDE_MODES),
   // The start event's id: a retried start returns the same ride.
   clientId: clientIdSchema,
-  // "Ride again" on the summary of a ride that ended early: a new ride of the
-  // same exercise on the same workout, which opens again if it was finished.
+  // "Ride again" or "Run again" on the summary of an ended ride or run: a new
+  // one of the same exercise on the same workout, which opens again if it was finished.
   again: z.boolean().optional(),
   // An outdoor run's surface (docs/plans/run-logger.md, R14). Road when not given.
   surface: z.enum(RUN_SURFACES).optional(),
@@ -122,11 +122,11 @@ export async function startRide(data: unknown): Promise<ActionResult<RideView>> 
       .from(workoutSessions)
       .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)));
     if (!session) return { success: false, error: "Not found" };
-    // Only a ride again after this exercise's ride ended early opens a finished workout.
+    // Only a ride or run again after this exercise's ride or run ended (finished or early) opens a finished workout.
     let reopen = false;
     if (session.isCompleted) {
       const last = again ? await sessionRide(db, userId, sessionId, programExerciseId) : null;
-      if (last?.status !== "ended_early" || last.programExerciseId !== programExerciseId) return { success: false, error: "This workout is finished" };
+      if ((last?.status !== "ended_early" && last?.status !== "finished") || last.programExerciseId !== programExerciseId) return { success: false, error: "This workout is finished" };
       reopen = true;
     }
 
@@ -246,12 +246,12 @@ const sendRideEventSchema = z
       if (d.kind === "extend") return Math.abs(v ?? 0) === EXTEND_STEP_S;
       if (d.kind === "belt") return v !== undefined && v >= BELT_RANGE.min && v <= BELT_RANGE.max;
       if (d.kind === "incline") return v !== undefined && v >= INCLINE_RANGE.min && v <= INCLINE_RANGE.max;
-      // A block skip (4.5) takes 1.
-      if (d.kind === "skip") return v === undefined || v === 1;
+      // A block skip (4.5) takes 1; so does "End at the last step", which leaves the running step out.
+      if (d.kind === "skip" || d.kind === "end") return v === undefined || v === 1;
       return v === undefined;
     },
     {
-      message: `a nudge is ±${NUDGE_STEP_W} W, an extend ±${EXTEND_STEP_S} s, a belt ${BELT_RANGE.min} to ${BELT_RANGE.max} tenths of km/h, an incline ${INCLINE_RANGE.min} to ${INCLINE_RANGE.max} tenths of %, a block skip 1, other events take no value`,
+      message: `a nudge is ±${NUDGE_STEP_W} W, an extend ±${EXTEND_STEP_S} s, a belt ${BELT_RANGE.min} to ${BELT_RANGE.max} tenths of km/h, an incline ${INCLINE_RANGE.min} to ${INCLINE_RANGE.max} tenths of %, a block skip or End at the last step 1, other events take no value`,
       path: ["value"],
     },
   )

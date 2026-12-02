@@ -517,10 +517,10 @@ export function useRide(opts: { initial: RideView; saveStep: (r: RideStepResult)
         void keepAwake();
         setPrompt(false);
       },
-      /** End at the last step: the step that runs is left out, as far as the server allows. */
+      /** End at the last step: the step that runs is left out (value 1), even when the server moves the end to its last heartbeat. */
       endAtLastStep: () => {
         setPrompt(false);
-        tap("end", undefined, timelineRef.current.current?.startedAt);
+        tap("end", 1, timelineRef.current.current?.startedAt);
       },
       soundOn: () => setSoundOff(!unlockAudio()),
       /** A run switched Treadmill or Outdoor: the server's ride with its new plan. */
