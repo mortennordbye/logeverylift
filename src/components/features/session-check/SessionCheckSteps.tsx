@@ -60,7 +60,7 @@ export function SessionCheckSteps({ view, back }: { view: SessionCheckView; back
         {view.parts.map((p) => (
           <section key={p.key} className="flex flex-col gap-2" data-testid="check-part">
             {view.parts.length > 1 && <h2 className="text-lg font-semibold">{p.name}</h2>}
-            <CheckMatchLine match={p.match} />
+            <CheckMatchLine match={p.match} sport={p.sport} />
             <ol className="flex flex-col gap-2.5">
               {p.steps.map((s) => (
                 <StepCard key={s.key} step={s} />

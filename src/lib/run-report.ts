@@ -64,7 +64,7 @@ export async function runReport(userId: string, ride: typeof rides.$inferSelect)
     plan,
     events: eventInputs(events),
     serverNow: Date.now(),
-    ride: { sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null },
+    ride: { id: ride.id, sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null },
   });
   const runLogs = logs as Record<number, RunStepLog>;
   const beltEvents = events.some((e) => e.kind === "belt" || e.kind === "incline");
@@ -227,6 +227,8 @@ export async function runReport(userId: string, ride: typeof rides.$inferSelect)
       garminActivityId: garmin.garminActivityId,
       declined: garmin.declined,
       split: stream?.split ?? null,
+      // The app and the filled activity far apart in length: app_short (the steps come from Garmin) or garmin_short (the watch stopped early; app times kept); null when they fit.
+      mismatch: garmin.mismatch,
       matches: garmin.candidates.map((c) => ({ garminActivityId: c.garminActivityId, segment: c.segment ?? 0, startedAt: iso(c.startMs), seconds: c.seconds, meters: c.meters ?? null })),
     },
   };

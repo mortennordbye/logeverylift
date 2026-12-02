@@ -1,4 +1,5 @@
 import type { CheckMatch } from "@/lib/session-check";
+import { mismatchText, mismatchTimes } from "@/lib/utils/garmin-mismatch";
 
 /**
  * The line under the step page's title that says where the numbers come from
@@ -14,10 +15,19 @@ export function checkMatchText(m: CheckMatch): string {
   return ["Matched to Garmin", m.name, how].filter(Boolean).join(" · ");
 }
 
-export function CheckMatchLine({ match }: { match: CheckMatch }) {
+export function CheckMatchLine({ match, sport = "run" }: { match: CheckMatch; sport?: "bike" | "run" }) {
+  const mismatch = match.kind === "garmin" ? match.mismatch : null;
   return (
-    <p className="text-xs text-muted-foreground" data-testid="check-match">
-      {checkMatchText(match)}
-    </p>
+    <>
+      <p className="text-xs text-muted-foreground" data-testid="check-match">
+        {checkMatchText(match)}
+      </p>
+      {mismatch && (
+        <div className="mt-2 rounded-xl border-2 border-foreground/60 px-3 py-2 text-xs" data-testid="check-mismatch">
+          <p className="font-semibold tabular-nums">{mismatchTimes(mismatch)}</p>
+          <p className="text-muted-foreground">{mismatchText(mismatch, sport === "bike" ? "ride" : "run")}</p>
+        </div>
+      )}
+    </>
   );
 }

@@ -29,6 +29,7 @@ const set: JourneySet = {
     brick: { email: "steps-runbrick@demo.local", password: PASSWORD, about: "the same thresholds and FTP 200 W, the short brick ridden and its run on a treadmill after it" },
     garmin: { email: "steps-rungarmin@demo.local", password: PASSWORD, about: "admin, the 2 Base treadmill run filled from a synthetic Garmin treadmill run" },
     garminOut: { email: "steps-rungarmin-out@demo.local", password: PASSWORD, about: "admin, Run · Tempo run outdoors and filled from a synthetic Garmin run with GPS" },
+    short: { email: "steps-runshort@demo.local", password: PASSWORD, about: "admin, 2 Base · Run ended in the app after 9 s, a synthetic 65 min Garmin treadmill run over it" },
     pick: { email: "steps-runpick@demo.local", password: PASSWORD, about: "admin, Run · Tempo outdoors with two synthetic Garmin runs that match it" },
     testReady: { email: "steps-runtest-ready@demo.local", password: PASSWORD, about: "the treadmill run test today, not run" },
     testSick: { email: "steps-runtest-sick@demo.local", password: PASSWORD, about: "the same test, sick until 3 days ago" },
@@ -44,6 +45,7 @@ const set: JourneySet = {
     { id: 4, title: "Treadmill run filled from Garmin", summary: "Heart rate and cadence from Garmin, distance from the belt, drift, the chart, time on target and Undo." },
     { id: 5, title: "Outdoor run filled from Garmin", summary: "Distance, pace and GAP from Garmin's GPS run, load from the stream, the chart in pace and the arrows." },
     { id: 6, title: "Two Garmin runs match", summary: "Pick lists both with start, time and distance; picking one fills the run." },
+    { id: 9, title: "App and Garmin differ", summary: "A 9 s app run under a 65 min watch run: the summary takes the run from Garmin and shows both times, Wrong Garmin activity, and the History line." },
     { id: 8, title: "Run test states", summary: "The start checks, the sick state, and the Choose, Retest and Test may be invalid lines." },
     { id: 7, title: "Run threshold test", summary: "The result line New threshold pace and LTHR with Save, Saved, and a pace run's belts after Save." },
   ],
@@ -171,6 +173,29 @@ const set: JourneySet = {
           await page.getByTestId("summary-garmin-pick").getByRole("button", { name: "Pick" }).click();
           await settle(400);
           await shot(6, 1, "pick", "Two Garmin runs match: Pick lists each with start, time and distance");
+        });
+      },
+    },
+    {
+      name: "short",
+      account: "short",
+      journeys: [9],
+      async run(c: Ctx) {
+        const { page, go, step, shot, settle } = c;
+        await step("J9 summary", async () => {
+          await openRun(c, /2 Base/);
+          await shot(9, 1, "summary", "App 0:09 · Garmin 1:05:10: the steps take their time, heart rate and distance from the Garmin run");
+        });
+        await step("J9 choose", async () => {
+          await page.getByTestId("summary-garmin-mismatch").scrollIntoViewIfNeeded();
+          await settle(300);
+          await shot(9, 2, "mismatch", "The warning, the Garmin line with Undo, and Wrong Garmin activity");
+        });
+        await step("J9 history", async () => {
+          await go("/history");
+          await page.getByTestId("history-garmin").first().waitFor();
+          await settle(600);
+          await shot(9, 3, "history", "History: App and Garmin differ on the run");
         });
       },
     },

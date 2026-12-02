@@ -54,6 +54,9 @@
  *                                 data): heart rate, cadence, drift, the chart.
  *   steps-rungarmin-out@demo.local admin: "Run · Tempo" run outdoors, filled
  *                                 from a synthetic Garmin run with GPS.
+ *   steps-runshort@demo.local     admin: the base run ended in the app after
+ *                                 9 s, with a synthetic 65 min Garmin treadmill
+ *                                 run over it: "App and Garmin differ".
  *   steps-runpick@demo.local      admin: the same outdoor run with two
  *                                 synthetic Garmin runs that match it: Pick.
  *   steps-runtest@demo.local      pace 5:39 and LTHR 180: the treadmill run
@@ -99,6 +102,7 @@ const RUN_EARLY = "steps-runearly@demo.local";
 const RUN_BRICK = "steps-runbrick@demo.local";
 const RUN_GARMIN = "steps-rungarmin@demo.local";
 const RUN_GARMIN_OUT = "steps-rungarmin-out@demo.local";
+const RUN_SHORT = "steps-runshort@demo.local";
 const RUN_PICK = "steps-runpick@demo.local";
 const RUN_TEST = "steps-runtest@demo.local";
 const RUN_TEST_READY = "steps-runtest-ready@demo.local";
@@ -306,7 +310,7 @@ async function main() {
 
   type Ctx = { userId: string; writer: "user" };
 
-  const old = await db.select({ id: s.users.id }).from(s.users).where(inArray(s.users.email, [TRI, LIFT, RIDE, NOFTP, HAND, GARMIN, FTP_TEST, RUN, RUN_NOPACE, RUN_NOLTHR, RUN_PACE, RUN_MODE, RUN_OUT, BRICK, BRICK_LIVE, RUN_DONE, RUN_EARLY, RUN_BRICK, RUN_GARMIN, RUN_GARMIN_OUT, RUN_PICK, RUN_TEST, ...RUN_TESTS_MORE]));
+  const old = await db.select({ id: s.users.id }).from(s.users).where(inArray(s.users.email, [TRI, LIFT, RIDE, NOFTP, HAND, GARMIN, FTP_TEST, RUN, RUN_NOPACE, RUN_NOLTHR, RUN_PACE, RUN_MODE, RUN_OUT, BRICK, BRICK_LIVE, RUN_DONE, RUN_EARLY, RUN_BRICK, RUN_GARMIN, RUN_GARMIN_OUT, RUN_SHORT, RUN_PICK, RUN_TEST, ...RUN_TESTS_MORE]));
   if (old.length) {
     const ids = old.map((u) => u.id);
     await db.delete(s.planRevisions).where(inArray(s.planRevisions.userId, ids));
@@ -757,6 +761,17 @@ async function main() {
     await garminRun(id, 990000102, "running", run, { lead: 5, gps: true, hr, speed });
     const { fillRidesFromGarmin } = await import("../src/lib/ride-garmin");
     console.log(`steps-rungarmin-out: ${await fillRidesFromGarmin(id)} run filled from Garmin`);
+  }
+  {
+    // The app run ended after 9 s and the watch ran on for 65 min: the Garmin mismatch.
+    const { id, programId } = await runAccount(RUN_SHORT, "Run Short Demo", BASE_RUN);
+    await db.update(s.users).set({ role: "admin" }).where(eq(s.users.id, id));
+    const run = await ranRun(id, programId, BASE_RUN, "outdoor", { agoMin: 70, endAfter: 9 });
+    const from = run.ride.startedAt.getTime();
+    const watch = { ...run, steps: [{ ...run.steps[0], index: 1, startedAt: from, endedAt: from + 3900_000 }] };
+    await garminRun(id, 990000103, "treadmill_running", watch, { lead: 10, gps: false, hr: (_i, f) => 132 + 12 * f, speed: () => 2.3 });
+    const { fillRidesFromGarmin } = await import("../src/lib/ride-garmin");
+    console.log(`steps-runshort: ${await fillRidesFromGarmin(id)} run filled from Garmin`);
   }
   {
     // Two Garmin runs over the same outdoor run (the watch and a second recording): the runner picks one.

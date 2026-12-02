@@ -44,7 +44,7 @@ export async function saveRunThreshold(data: unknown): Promise<ActionResult<{ lt
       at: e.at.getTime(),
       stepKey: e.stepKey,
     }));
-    const { logs, timeline } = await rideStepLogs(userId, { plan, events, serverNow: Date.now(), ride: { sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null } });
+    const { logs, timeline } = await rideStepLogs(userId, { plan, events, serverNow: Date.now(), ride: { id: ride.id, sessionId: ride.sessionId, heartbeatAt: ride.heartbeatAt?.getTime() ?? null } });
     if (timeline.status !== "finished" && timeline.status !== "ended_early") return { success: false, error: "The run is still running" };
     const { timeZone } = await getUserSettings(userId);
     const test = await runThresholdTest(userId, { plan, startedAt: ride.startedAt, timeZone }, logs, timeline, events);

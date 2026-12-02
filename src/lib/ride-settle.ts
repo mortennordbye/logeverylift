@@ -179,17 +179,33 @@ async function logDroppedSteps(ex: Executor, ride: Ride, plan: RidePlan) {
   await logNotDone(ex, ride.userId, ride.sessionId, ride.programExerciseId, sets.filter((x) => !inPlan.has(x.id)));
 }
 
-/** Log these step sets as not done on the session; a row already there stays. */
+/**
+ * Log the ride's steps with no row yet as not done (a Garmin fill of a run the
+ * app ended early gives them their numbers next). A row already there stays.
+ */
+export async function logStepsNotDone(ex: Executor, ride: Ride, programSetIds: number[]): Promise<number[]> {
+  if (ride.programExerciseId === null || !programSetIds.length) return [];
+  const sets = await ex
+    .select({ id: programSets.id, setNumber: programSets.setNumber, exerciseId: programExercises.exerciseId })
+    // plan-read: includes deleted (the ride's frozen steps, which a later program edit may have removed)
+    .from(programSets)
+    .innerJoin(programExercises, eq(programExercises.id, programSets.programExerciseId))
+    .where(and(eq(programSets.programExerciseId, ride.programExerciseId), inArray(programSets.id, programSetIds)));
+  return logNotDone(ex, ride.userId, ride.sessionId, ride.programExerciseId, sets);
+}
+
+/** Log these step sets as not done on the session; a row already there stays. Returns the ids of the rows it added. */
 async function logNotDone(
   ex: Executor,
   userId: string,
   sessionId: number,
   programExerciseId: number,
   sets: { id: number; setNumber: number; exerciseId: number }[],
-) {
+): Promise<number[]> {
+  const added: number[] = [];
   for (const set of sets) {
     const plannedStep = (await rideStepSnapshot(ex, userId, sessionId, set.id)) ?? (await plannedStepSnapshot(ex, set.id, userId));
-    await ex
+    const row = await ex
       .insert(workoutSets)
       .values({
         sessionId,
@@ -204,8 +220,11 @@ async function logNotDone(
         stepStatus: "not_done",
         plannedStep,
       })
-      .onConflictDoNothing({ target: [workoutSets.sessionId, workoutSets.programSetId] });
+      .onConflictDoNothing({ target: [workoutSets.sessionId, workoutSets.programSetId] })
+      .returning({ id: workoutSets.id });
+    added.push(...row.map((r) => r.id));
   }
+  return added;
 }
 
 /**

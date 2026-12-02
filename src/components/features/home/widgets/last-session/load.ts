@@ -5,7 +5,8 @@ import { plannedSessionCheck } from "@/lib/session-check";
 import { sessionCompliance } from "@/lib/session-compliance";
 import { sessionMatch } from "@/lib/session-match";
 import { getUserSettings } from "@/lib/user-settings";
-import { lastDaySessions, matchLine, metricRows, timeRow, type LastSessionCard, type LastSessionData } from "@/lib/utils/last-session";
+import { workoutGarminStates } from "@/lib/ride-garmin";
+import { garminLine, lastDaySessions, matchLine, metricRows, timeRow, type LastSessionCard, type LastSessionData } from "@/lib/utils/last-session";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { shortDay } from "@/lib/utils/seasons";
 import { sessionCheckHref } from "@/lib/utils/session-match";
@@ -30,6 +31,8 @@ export async function loadLastSession(ctx: HomeContext): Promise<LastSessionData
   const day = lastDaySessions(all);
   if (!day.length) return null;
   const [{ units }, garminOn] = await Promise.all([getUserSettings(ctx.userId), garminAllowedFor(ctx.userId)]);
+  // Whether Garmin has matched each ride or run yet, or found it far apart in length.
+  const states = await workoutGarminStates(ctx.userId, day.flatMap((s) => (s.loggedSessionId !== null ? [s.loggedSessionId] : [])));
   const cards = await Promise.all(
     day.map(async (s): Promise<LastSessionCard> => {
       const [check, match] = await Promise.all([plannedSessionCheck(ctx.userId, s.id, s), sessionMatch(ctx.userId, s.id, { known: s, garminOn, today: ctx.today })]);
@@ -38,7 +41,7 @@ export async function loadLastSession(ctx: HomeContext): Promise<LastSessionData
       return {
         plannedSessionId: s.id,
         title: `${s.label ?? s.programName ?? (sport === "run" ? "Run" : "Ride")} · ${shortDay(s.date)}`,
-        match: matchLine(match, units),
+        match: garminLine(matchLine(match, units), s.loggedSessionId !== null ? states[s.loggedSessionId] : undefined),
         rows: metricRows(sport, steps),
         time: timeRow(steps, { done: s.done?.durationSeconds ?? null, planned: s.planned.durationSeconds }),
         href: steps.length ? sessionCheckHref(s.id) : null,

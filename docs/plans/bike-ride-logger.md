@@ -226,6 +226,16 @@ Without a bike LTHR, heart rate targets become effort targets (Z2 4, Z3 6, Z4 7)
   marks declined; a re-sync never fills a declined pair again. A late activity fills empty fields.
 - Mode correction: `indoor_cycling` or virtual ride is Indoor; road, gravel, mountain or cycling is
   Outdoor.
+- App and Garmin far apart (`garminMismatch`, `src/lib/utils/garmin-mismatch.ts`, added 2026-12-02):
+  when the ride ran under half of both its plan and the activity, and at least 10 min less, the
+  fill splits the activity into all planned steps as on the watch alone (`splitWatchOnly`), and
+  each step takes its time from it and becomes done; Undo puts back the status. A picked
+  activity outside the match window splits the same way. A watch stopped early (the activity under
+  half of the app ride) keeps the app times. The summary and the step page show both times;
+  History and the Last session card show "Waiting for Garmin", "Matched to Garmin" or "App and
+  Garmin differ" (`workoutGarminStates`).
+- Pick from Garmin: every summary lists the activities of the sport from a day before its start to
+  a day after its end; a pick fills from it, also over a fill that stands (undone first).
 
 ### 4.9 FTP test rides
 

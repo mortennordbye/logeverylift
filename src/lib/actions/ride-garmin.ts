@@ -24,6 +24,9 @@ export async function undoRideGarminFill(data: unknown): Promise<ActionResult<nu
     if (!(await garminAllowedFor(auth.user.id))) return { success: false, error: "Not found" };
     if (!(await undoRideFill(auth.user.id, parsed.data.rideId))) return { success: false, error: "Not found" };
     revalidatePath("/programs", "layout");
+    // The Garmin line in History and on the Last session card changes too.
+    revalidatePath("/history");
+    revalidatePath("/");
     return { success: true, data: null };
   } catch {
     console.error("[undoRideGarminFill] failed", { rideId: parsed.data.rideId });
@@ -44,6 +47,9 @@ export async function pickRideGarminActivity(data: unknown): Promise<ActionResul
     if (r === "not_found") return { success: false, error: "Not found" };
     if (r !== "filled") return { success: false, error: `The ${r === "already_filled_run" ? "run" : "ride"} is already filled from Garmin` };
     revalidatePath("/programs", "layout");
+    // The Garmin line in History and on the Last session card changes too.
+    revalidatePath("/history");
+    revalidatePath("/");
     return { success: true, data: null };
   } catch {
     console.error("[pickRideGarminActivity] failed", { rideId: parsed.data.rideId });
