@@ -400,6 +400,58 @@ test("1d: a one-step run ended by mistake: a tap on End ends nothing, a hold end
   expect(sessions.map((w) => [w.id, w.isCompleted])).toEqual([[first.sessionId, false]]);
 });
 
+test("1e: a finished run's workout page with ?planned= starts a new workout for that planned session", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const s = await program(await userOf(testInfo.parallelIndex), oneStepRun);
+  await startRun(page, s, "Outdoor");
+  await advance(page, s.userId, 9);
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByTestId("ride-paused")).toBeVisible();
+  await page.clock.resume();
+  await hold(page, "Hold to end run");
+  await expect(visible(page, "run-results")).toBeVisible();
+  const [first] = await testDb().select().from(rides).where(eq(rides.userId, s.userId));
+  await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.id, first.sessionId)))[0]?.isCompleted).toBe(true);
+
+  // A second planned run of the same program today (a PM run).
+  const db = testDb();
+  const [cycle] = await db.insert(trainingCycles).values({ userId: s.userId, name: "Run block", durationWeeks: 4, status: "active", startDate: today(), sessionsGeneratedAt: new Date() }).returning();
+  const [planned] = await db.insert(plannedSessions).values({ userId: s.userId, cycleId: cycle.id, date: today(), programId: s.programId }).returning();
+  await page.goto(`/programs/${s.programId}/workout?planned=${planned.id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect
+    .poll(async () => (await db.select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).map((w) => w.plannedSessionId))
+    .toEqual(expect.arrayContaining([planned.id]));
+});
+
+test("1f: Run again after a finished run starts a new workout; the finished one keeps its steps and stays done", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const s = await program(await userOf(testInfo.parallelIndex), shortRun);
+  await startRun(page, s, "Outdoor");
+  await advance(page, s.userId, 75);
+  await expect(visible(page, "run-results")).toBeVisible();
+  const [first] = await testDb().select().from(rides).where(eq(rides.userId, s.userId));
+  expect(first.status).toBe("finished");
+  await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.id, first.sessionId)))[0]?.isCompleted).toBe(true);
+  const rowsBefore = await testDb().select().from(workoutSets).where(eq(workoutSets.sessionId, first.sessionId)).orderBy(asc(workoutSets.id));
+  await page.clock.resume();
+  await page.getByTestId("results-done").click();
+  await expect(visible(page, "run-summary-screen")).toContainText("Run done");
+
+  await page.getByTestId("summary-run-again").click();
+  await expect(visible(page, "run-exercise")).toBeVisible();
+  await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).length).toBe(2);
+  await waitForLiveSession(page);
+  await page.getByRole("button", { name: "Start run" }).click();
+  await expect(page.getByTestId("ride-screen")).toBeVisible();
+  const all = await testDb().select().from(rides).where(eq(rides.userId, s.userId)).orderBy(asc(rides.id));
+  expect(all).toHaveLength(2);
+  expect(all[1].sessionId).not.toBe(first.sessionId);
+  const [w1] = await testDb().select().from(workoutSessions).where(eq(workoutSessions.id, first.sessionId));
+  expect(w1).toMatchObject({ isCompleted: true, endedEarly: false });
+  expect(await testDb().select().from(workoutSets).where(eq(workoutSets.sessionId, first.sessionId)).orderBy(asc(workoutSets.id))).toEqual(rowsBefore);
+});
+
 test("1b: a strides block cues the belt, counts its reps, and hold to skip skips the rest of it", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   const s = await program(await userOf(testInfo.parallelIndex), stridesRun);

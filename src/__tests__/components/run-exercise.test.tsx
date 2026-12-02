@@ -106,15 +106,15 @@ describe("RunExercise", () => {
       expect(startRide).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 7, programExerciseId: 2, mode: "outdoor", surface: "trail" }));
     });
 
-    it("Run again: Start run starts in the last run's finished workout, with again, in the mode picked here", async () => {
+    it("Run again after an early end: Start run starts in that finished workout, with again, in the mode picked here", async () => {
       startRide.mockResolvedValue({ success: true, data: {} });
-      render(<RunExercise programId={1} programExerciseId={2} exerciseName="Run" data={data(OWNER, { defaultMode: "outdoor" })} pushPublicKey={null} againSessionId={9} />);
+      render(<RunExercise programId={1} programExerciseId={2} exerciseName="Run" data={data(OWNER, { defaultMode: "outdoor" })} pushPublicKey={null} againSession={{ id: 9, startTime: "2026-12-02T06:04:00.000Z" }} />);
       fireEvent.click(within(screen.getByRole("group", { name: "Where you run" })).getByRole("button", { name: "Treadmill" }));
       fireEvent.click(screen.getByRole("button", { name: "Start run" }));
       await waitFor(() => expect(replace).toHaveBeenCalledWith("/programs/1/workout/exercises/2?ride=1"));
       expect(startRide).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 9, programExerciseId: 2, mode: "indoor", countIn: true, again: true }));
       // The reopened workout is the active one, so run mode starts no empty workout.
-      expect(setActiveWorkout).toHaveBeenCalledWith(1, expect.any(String), 9);
+      expect(setActiveWorkout).toHaveBeenCalledWith(1, "2026-12-02T06:04:00.000Z", 9);
     });
 
     it("on a treadmill Start run sends no surface, and Log by hand opens the set list", async () => {

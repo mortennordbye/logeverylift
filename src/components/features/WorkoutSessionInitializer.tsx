@@ -213,8 +213,9 @@ export function WorkoutSessionInitializer({
 
     // Different program (or none) — start a fresh session.
     if (startNew) void startFreshSession();
+    // startNew too: a summary (no start) links to its exercise's start screen (Run again), the same component.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [programId]);
+  }, [programId, startNew]);
 
   return null;
 }

@@ -42,6 +42,7 @@ export function RideSummary({
   timeZone = null,
   ftpTest = null,
   rideAgain = null,
+  rideAgainHref = null,
   match = null,
 }: {
   /** The planned session's match block (docs/plans/session-check.md, decision 4). */
@@ -57,8 +58,10 @@ export function RideSummary({
   garmin?: Pick<RideGarminView, "state" | "candidates"> & Partial<Pick<RideGarminView, "mismatch" | "options">>;
   timeZone?: string | null;
   ftpTest?: FtpTestView | null;
-  /** An ended ride, early or finished: "Ride again" starts a new ride of this exercise on the same workout. */
-  rideAgain?: { sessionId: number; programExerciseId: number; mode: RideMode } | null;
+  /** A ride that ended early: "Ride again" starts a new ride of this exercise on the same workout, which opens again. */
+  rideAgain?: { sessionId: number; sessionStart: string; programExerciseId: number; mode: RideMode } | null;
+  /** A finished ride: "Ride again" opens the bike screen, which starts a new workout. */
+  rideAgainHref?: string | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -82,10 +85,11 @@ export function RideSummary({
     setError(null);
     // Inside the tap: sound and the screen wake lock need a user gesture (iOS).
     armRide();
-    const r = await callAction(startRide({ ...rideAgain, clientId: crypto.randomUUID(), again: true }));
+    const { sessionStart, ...start } = rideAgain;
+    const r = await callAction(startRide({ ...start, clientId: crypto.randomUUID(), again: true }));
     if (r.success) {
       // The finished workout opened again: it is the active one, so ride mode starts no new, empty workout.
-      workoutSession?.setActiveWorkout(programId, new Date().toISOString(), rideAgain.sessionId);
+      workoutSession?.setActiveWorkout(programId, sessionStart, rideAgain.sessionId);
       router.replace(`${pathname}?ride=1`);
       return;
     }
@@ -231,6 +235,15 @@ export function RideSummary({
           >
             Ride again
           </button>
+        )}
+        {!rideAgain && rideAgainHref && (
+          <Link
+            href={rideAgainHref}
+            className="min-h-12 rounded-2xl bg-muted px-4 text-base font-semibold inline-flex items-center justify-center active:opacity-70"
+            data-testid="summary-ride-again"
+          >
+            Ride again
+          </Link>
         )}
         <Link
           href={saveTheRide ? `${pathname}?ride=1` : doneHref}

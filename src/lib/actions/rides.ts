@@ -81,7 +81,7 @@ const startRideSchema = z.object({
   mode: z.enum(RIDE_MODES),
   // The start event's id: a retried start returns the same ride.
   clientId: clientIdSchema,
-  // "Ride again" or "Run again" on the summary of an ended ride or run: a new
+  // "Ride again" or "Run again" after a ride or run that ended early: a new
   // one of the same exercise on the same workout, which opens again if it was finished.
   again: z.boolean().optional(),
   // An outdoor run's surface (docs/plans/run-logger.md, R14). Road when not given.
@@ -122,11 +122,12 @@ export async function startRide(data: unknown): Promise<ActionResult<RideView>> 
       .from(workoutSessions)
       .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)));
     if (!session) return { success: false, error: "Not found" };
-    // Only a ride or run again after this exercise's ride or run ended (finished or early) opens a finished workout.
+    // Only a ride or run again after this exercise's ride or run ended early opens a finished workout.
+    // After a finished one the next starts a new workout, so the done one keeps its steps and stays done.
     let reopen = false;
     if (session.isCompleted) {
       const last = again ? await sessionRide(db, userId, sessionId, programExerciseId) : null;
-      if ((last?.status !== "ended_early" && last?.status !== "finished") || last.programExerciseId !== programExerciseId) return { success: false, error: "This workout is finished" };
+      if (last?.status !== "ended_early" || last.programExerciseId !== programExerciseId) return { success: false, error: "This workout is finished" };
       reopen = true;
     }
 
