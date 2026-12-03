@@ -12,7 +12,7 @@ import { athleteThresholds, garminActivities, garminActivityStreams, rideEvents,
 import { pickRideGarminActivity, undoRideGarminFill } from "@/lib/actions/ride-garmin";
 import { getRide, sendRideEvent, startRide } from "@/lib/actions/rides";
 import { logWorkoutSet } from "@/lib/actions/workout-sets";
-import { fillRidesFromGarmin, rideGarminView } from "@/lib/ride-garmin";
+import { fillRidesFromGarmin, rideGarminView, workoutGarminActivities } from "@/lib/ride-garmin";
 import { rideReport } from "@/lib/ride-report";
 import type { RidePlan } from "@/lib/utils/ride-timeline";
 import { eq } from "drizzle-orm";
@@ -496,5 +496,32 @@ describe("Garmin fill", () => {
     expect(fills.filter((f) => !f.declined)).toHaveLength(1);
     expect(fills.filter((f) => f.declined)).toHaveLength(1);
     await expect(db.insert(rideGarminFills).values({ userId: me, rideId: r.rideId, garminActivityId: 99, previous: {} })).rejects.toThrow();
+  });
+
+  it("the History workout page shows the matched activity with its key numbers, and loses it on Undo", async () => {
+    const r = await finishedRide();
+    expect(await workoutGarminActivities(me, r.sessionId)).toEqual([]);
+    await storeActivity({ id: 51, truth: windows() });
+    await db
+      .update(garminActivities)
+      .set({ data: { activityId: 51, startTimeGMT: gmt(T0), activityType: { typeKey: "indoor_cycling" }, activityName: "Indoor Cycling", duration: 3725, averageHR: 142, maxHR: 171, avgPower: 168, activityTrainingLoad: 74, calories: 600 } })
+      .where(eq(garminActivities.garminActivityId, 51));
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+
+    const [g] = await workoutGarminActivities(me, r.sessionId);
+    expect(g).toMatchObject({ activityId: 51, name: "Indoor Cycling", sport: "bike", clock: "17:00" });
+    // Only the key numbers: no calories, no speed without a speed.
+    expect(g.stats).toEqual([
+      { label: "Duration", value: "1:02:05" },
+      { label: "Heart rate", value: "142 avg · 171 max" },
+      { label: "Power", value: "168 W avg" },
+      { label: "Garmin load", value: "74" },
+    ]);
+    // Another user's workout id shows nothing.
+    const other = (await createUser({ enduranceEnabled: true, role: "admin" })).id;
+    expect(await workoutGarminActivities(other, r.sessionId)).toEqual([]);
+
+    ok(await undoRideGarminFill({ rideId: r.rideId }));
+    expect(await workoutGarminActivities(me, r.sessionId)).toEqual([]);
   });
 });

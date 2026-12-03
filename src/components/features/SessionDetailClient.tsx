@@ -14,6 +14,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BackLink, useReturnTo } from "@/components/ui/BackLink";
 import { dateLabel } from "@/lib/utils/date-label";
+import { SportBadge } from "@/components/features/garmin/GarminUi";
+import type { WorkoutGarminActivity } from "@/lib/ride-garmin";
 
 const FEELING_COLORS: Record<string, string> = {
   Tired: "bg-red-500/20 text-red-500",
@@ -37,8 +39,11 @@ function formatDuration(ms: number): string {
 const INPUT_CLASS =
   "w-full rounded-xl bg-muted px-3 py-3 text-base outline-none focus:ring-2 focus:ring-primary";
 
-/** `checkHref`: the step page of the workout's rides and runs (docs/plans/session-check.md, decision 7), when it has one. */
-export function SessionDetailClient({ detail, checkHref }: { detail: SessionDetail; checkHref?: string | null }) {
+/**
+ * `checkHref`: the step page of the workout's rides and runs (docs/plans/session-check.md, decision 7), when it has one.
+ * `garmin`: the Garmin activities its rides and runs are matched to, each a card that opens the activity page.
+ */
+export function SessionDetailClient({ detail, checkHref, garmin = [] }: { detail: SessionDetail; checkHref?: string | null; garmin?: WorkoutGarminActivity[] }) {
   const units = useUnits();
   const router = useRouter();
   const returnTo = useReturnTo();
@@ -208,6 +213,34 @@ export function SessionDetailClient({ detail, checkHref }: { detail: SessionDeta
             {detail.reactions.map((r) => `${r.emoji} ${r.fromName}`).join(" · ")}
           </p>
         )}
+
+        {!editing &&
+          garmin.map((g) => (
+            <Link
+              key={g.activityId}
+              href={`/more/garmin/activity/${g.activityId}`}
+              className="mt-4 block rounded-2xl bg-card px-4 py-3 active:opacity-70"
+              data-testid="session-garmin"
+            >
+              <span className="flex items-center gap-2 text-sm font-semibold">
+                <SportBadge sport={g.sport} />
+                <span className="min-w-0 flex-1 truncate">
+                  Garmin · {g.name} <small className="font-normal text-muted-foreground tabular-nums">· {g.clock}</small>
+                </span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+              </span>
+              {g.stats.length > 0 && (
+                <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
+                  {g.stats.map((t) => (
+                    <span key={t.label} className="min-w-0">
+                      <span className="block text-[11px] text-muted-foreground">{t.label}</span>
+                      <span className="block truncate text-sm tabular-nums">{t.value}</span>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </Link>
+          ))}
 
         {checkHref && !editing && (
           <Link

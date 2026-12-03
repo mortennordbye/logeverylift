@@ -72,7 +72,7 @@ export function fastestSplits(summary: Json): { label: string; seconds: number; 
   });
 }
 
-export function statTiles(d: ActivityDetail): StatTile[] {
+export function statTiles(d: Pick<ActivityDetail, "sport" | "typeKey" | "summary" | "dto" | "metrics" | "stamina">): StatTile[] {
   const s = d.summary;
   const dto = d.dto ?? {};
   const pick = (key: string) => num(dto[key]) ?? num(s[key]);

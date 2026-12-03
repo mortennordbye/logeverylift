@@ -29,8 +29,9 @@ import { db } from "@/db";
 import { garminActivities, garminActivityStreams, garminConnections, rideEvents, rideGarminFills, rides, workoutSessions, workoutSets, type RideMode, type RideSport } from "@/db/schema";
 import type { ResultSource } from "@/db/schema/workout-sets";
 import { garminAllowedFor } from "@/lib/garmin/access";
+import { statTiles, type StatTile } from "@/lib/garmin/charts/activity";
 import { sampleDurations } from "@/lib/garmin/analytics/load";
-import { isIndoor, sportOf } from "@/lib/garmin/analytics/sport";
+import { isIndoor, sportOf, type Sport } from "@/lib/garmin/analytics/sport";
 import { logStepsNotDone } from "@/lib/ride-settle";
 import { garminMismatch, type GarminMismatch } from "@/lib/utils/garmin-mismatch";
 import { planSport, rideTimeline, type RidePlan, type RideTimeline } from "@/lib/utils/ride-timeline";
@@ -767,6 +768,43 @@ export async function workoutGarminStates(userId: string, sessionIds: number[], 
     if (state && (out[r.sessionId] === undefined || rank[state] > rank[out[r.sessionId]])) out[r.sessionId] = state;
   }
   return out;
+}
+
+/** The Garmin activity a ride or run of a workout is matched to, as the History workout page shows it. */
+export type WorkoutGarminActivity = { activityId: number; name: string; sport: Sport; clock: string; stats: StatTile[] };
+
+/** Only these numbers go on the workout page; the activity page has the rest. */
+const WORKOUT_STATS = new Set(["Duration", "Distance", "Pace", "Heart rate", "Power", "Garmin load"]);
+
+/**
+ * The activities the standing (not undone) Garmin fills of the workout's rides
+ * and runs point to, in ride order: one per ride, so a brick shows both.
+ */
+export async function workoutGarminActivities(userId: string, sessionId: number): Promise<WorkoutGarminActivity[]> {
+  if (!(await garminAllowedFor(userId))) return [];
+  const rows = await db
+    .select({ activityId: garminActivities.garminActivityId, typeKey: garminActivities.activityType, start: garminActivities.startTimeLocal, data: garminActivities.data })
+    .from(rides)
+    .innerJoin(rideGarminFills, and(eq(rideGarminFills.rideId, rides.id), eq(rideGarminFills.declined, false)))
+    .innerJoin(garminActivities, and(eq(garminActivities.userId, userId), eq(garminActivities.garminActivityId, rideGarminFills.garminActivityId)))
+    .where(and(eq(rides.userId, userId), eq(rides.sessionId, sessionId)))
+    .orderBy(asc(rides.startedAt), asc(rides.id));
+  const seen = new Set<number>();
+  return rows.flatMap((r) => {
+    if (seen.has(r.activityId)) return [];
+    seen.add(r.activityId);
+    const summary = (r.data ?? {}) as Record<string, unknown>;
+    const sport = sportOf(r.typeKey);
+    return [
+      {
+        activityId: r.activityId,
+        name: typeof summary.activityName === "string" ? summary.activityName : r.typeKey.replaceAll("_", " "),
+        sport,
+        clock: r.start.toISOString().slice(11, 16),
+        stats: statTiles({ sport, typeKey: r.typeKey, summary, dto: null, stamina: null, metrics: null }).filter((t) => WORKOUT_STATS.has(t.label)),
+      },
+    ];
+  });
 }
 
 /**
