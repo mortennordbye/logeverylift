@@ -174,7 +174,7 @@ export function proposalJsonSchema() {
             label: nullable("string"),
             notes: nullable("string"),
             pct: nullable("integer"),
-            memoryKind: { type: ["string", "null"], enum: [...COACH_MEMORY_KINDS_OUT, null] },
+            memoryKind: { anyOf: [{ type: "string", enum: [...COACH_MEMORY_KINDS_OUT] }, { type: "null" }] },
             text: nullable("string"),
             reason: { type: "string", description: `Why, for the athlete, at most ${REASON_MAX} characters. Name the data and the rule.` },
           },

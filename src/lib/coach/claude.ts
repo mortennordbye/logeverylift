@@ -46,17 +46,19 @@ At most ${MAX_CHANGES} changes. Each reason names the data and, where one applie
 Write the summary and reasons in plain, short English: short sentences, active voice, no jargon, no colons, no em dashes.`;
 
 /**
- * The system prompt: the rules, then the training reference and the app rules
- * the MCP coach reads. The same bytes for every check, so a batch with
- * several checks reads them from the cache.
+ * The system prompt: the rules, then the training reference the MCP coach
+ * reads. No cache marker: checks are hours apart, so a cache entry (5 minutes,
+ * or 1 hour at twice the write price) is almost never read, and writing it
+ * costs 25% more than plain input (measured 2026-12-05, section 7, rule 5).
+ * The app rules doc is left out: it is about the MCP tools, which a batch
+ * check does not have.
  */
 export async function coachSystem(): Promise<Anthropic.TextBlockParam[]> {
   const docs = await loadResourceDocs();
-  const pick = (name: string) => docs.find((d) => d.name === name)?.loaded?.text ?? "";
-  const reference = `<training_reference>\n${pick("endurance-training-reference")}\n</training_reference>\n\n<app_rules>\n${pick("app-rules")}\n</app_rules>`;
+  const reference = docs.find((d) => d.name === "endurance-training-reference")?.loaded?.text ?? "";
   return [
     { type: "text", text: RULES },
-    { type: "text", text: reference, cache_control: { type: "ephemeral" } },
+    { type: "text", text: `<training_reference>\n${reference}\n</training_reference>` },
   ];
 }
 

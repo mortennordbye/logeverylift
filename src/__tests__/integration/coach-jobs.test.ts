@@ -186,7 +186,8 @@ describe("submit and collect", () => {
     expect(body.requests).toHaveLength(1);
     expect(body.requests[0].custom_id).toBe(String(sent.id));
     expect(body.requests[0].params.output_config).toMatchObject({ effort: "medium", format: { type: "json_schema" } });
-    expect(body.requests[0].params.system[1].cache_control).toEqual({ type: "ephemeral" });
+    // No cache marker: checks are hours apart (section 7, rule 5).
+    expect(body.requests[0].params.system.some((b) => b.cache_control)).toBe(false);
 
     // Still running: nothing changes.
     await collectResults(client, now);
