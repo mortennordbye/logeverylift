@@ -1,0 +1,133 @@
+/**
+ * The adaptive coach's pure rules (docs/plans/adaptive-coach.md): what one
+ * check sends to the model, whether a check needs a call at all, and which
+ * model it uses. No database here; src/lib/coach/facts.ts collects the facts.
+ */
+
+import type { SessionCompliance } from "@/lib/session-compliance";
+import type { ReadinessFlag } from "@/lib/utils/training-limits";
+import { addDaysStr } from "@/lib/utils/planned-sessions";
+import { mondayOf } from "@/lib/utils/session-compliance";
+
+export const COACH_MODEL_DEFAULT = "claude-sonnet-5-5";
+export const COACH_MODEL_HARD = "claude-opus-5-5";
+export type CoachModel = typeof COACH_MODEL_DEFAULT | typeof COACH_MODEL_HARD;
+
+/** Days of planned vs done the coach reads, back from today. */
+export const COACH_HISTORY_DAYS = 14;
+/** Days ahead the coach reads, so it can move a session into them. */
+export const COACH_AHEAD_DAYS = 7;
+/** A race this close makes every check a hard one (D5). */
+export const COACH_RACE_SOON_DAYS = 28;
+
+export type CoachTrigger =
+  | { kind: "workout"; workoutSessionId: number }
+  | { kind: "missed"; plannedSessionIds: number[] };
+
+export type CoachFacts = {
+  today: string;
+  trigger: CoachTrigger;
+  athlete: {
+    enduranceLevel: string | null;
+    strengthGoal: string | null;
+    hoursPerWeek: number | null;
+    availableDays: number[] | null;
+    longDay: number | null;
+  } | null;
+  injuries: { area: string; side: string | null; description: string; avoid: string | null; status: string }[];
+  memory: { id: number; kind: string; date: string; text: string }[];
+  cycle: {
+    id: number;
+    name: string;
+    week: number;
+    durationWeeks: number;
+    phaseType: string | null;
+    goal: string | null;
+    adaptationPct: number;
+    version: number;
+  } | null;
+  race: { name: string; date: string; distance: string | null; priority: string } | null;
+  /** Planned sessions from COACH_HISTORY_DAYS back to COACH_AHEAD_DAYS ahead. */
+  sessions: SessionCompliance[];
+  readiness: ReadinessFlag | null;
+};
+
+/** The sessions the trigger is about: the one the workout counted for, or the missed ones. */
+export function triggerSessions(f: CoachFacts): SessionCompliance[] {
+  const t = f.trigger;
+  if (t.kind === "workout") return f.sessions.filter((s) => s.loggedSessionId === t.workoutSessionId);
+  return f.sessions.filter((s) => t.plannedSessionIds.includes(s.id));
+}
+
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * Whether a check is worth a call (section 7, rule 2). A miss check with no
+ * miss, or a workout that ran as planned on a day with no readiness flag, has
+ * nothing to decide. A workout that counted for no planned session is extra
+ * load, so it is checked.
+ */
+export function needsCall(f: CoachFacts): boolean {
+  const mine = triggerSessions(f);
+  if (f.trigger.kind === "missed") return mine.some((s) => s.state === "missed" || s.state === "planned" || s.state === "unconfirmed");
+  if (f.readiness) return true;
+  if (mine.length === 0) return true;
+  return mine.some((s) => s.band !== "green" && s.band !== "done");
+}
+
+/** Sonnet by default; Opus for the hard cases of D5. */
+export function pickModel(f: CoachFacts): CoachModel {
+  const mine = triggerSessions(f);
+  if (f.trigger.kind === "missed" && mine.some((s) => s.priority === "key")) return COACH_MODEL_HARD;
+  const monday = mondayOf(f.today);
+  const missedThisWeek = f.sessions.filter(
+    (s) => s.date >= monday && s.date <= f.today && (s.state === "missed" || (f.trigger.kind === "missed" && mine.includes(s))),
+  ).length;
+  if (missedThisWeek >= 2) return COACH_MODEL_HARD;
+  if (f.readiness) return COACH_MODEL_HARD;
+  if (f.race && f.race.date >= f.today && daysBetween(f.today, f.race.date) <= COACH_RACE_SOON_DAYS) return COACH_MODEL_HARD;
+  return COACH_MODEL_DEFAULT;
+}
+
+/** One session, short: only what the coach decides on, with the version a change must quote. */
+export function compactSession(s: SessionCompliance) {
+  return {
+    id: s.id,
+    version: s.version,
+    date: s.date,
+    pos: s.position,
+    name: s.label ?? s.programName,
+    programId: s.programId,
+    sport: s.sport,
+    priority: s.priority,
+    hard: s.hard,
+    state: s.state,
+    band: s.band,
+    planned: s.planned,
+    done: s.done,
+    ratio: s.ratio,
+    missedReason: s.missedReason,
+    skipReason: s.skipReason,
+    touched: s.touched,
+  };
+}
+
+/** The user message of one check: compact JSON, nulls left out (section 7, rule 4). */
+export function coachUserMessage(f: CoachFacts): string {
+  const from = addDaysStr(f.today, -COACH_HISTORY_DAYS);
+  const to = addDaysStr(f.today, COACH_AHEAD_DAYS);
+  const body = {
+    today: f.today,
+    trigger: { ...f.trigger, sessions: triggerSessions(f).map((s) => s.id) },
+    athlete: f.athlete,
+    injuries: f.injuries,
+    memory: f.memory,
+    cycle: f.cycle,
+    race: f.race,
+    readiness: f.readiness,
+    sessions: f.sessions.filter((s) => s.date >= from && s.date <= to).map(compactSession),
+  };
+  return JSON.stringify(body, (_k, v) => (v === null ? undefined : v));
+}
