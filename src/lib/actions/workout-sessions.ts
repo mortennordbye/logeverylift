@@ -14,6 +14,7 @@ import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { livePrograms } from "@/lib/plan-live";
 import { startablePlannedId } from "@/lib/planned-sessions";
 import { endRidesOfFinishedSession } from "@/lib/ride-settle";
+import { queueWorkoutCheck } from "@/lib/coach/jobs";
 import { revalidatePath } from "next/cache";
 
 /**
@@ -239,6 +240,10 @@ export async function completeWorkoutSession(
     } catch {
       console.error("[completeWorkoutSession] ride_end_failed", { sessionId });
     }
+
+    // The adaptive coach checks the workout 30 minutes from now (admins with
+    // the API key only; docs/plans/adaptive-coach.md). Never throws.
+    if (!existing.isCompleted) await queueWorkoutCheck(auth.user.id, sessionId);
 
     // Session detail lives at /history/[sessionId]; `/workout` does not exist.
     revalidatePath(`/history/${sessionId}`);

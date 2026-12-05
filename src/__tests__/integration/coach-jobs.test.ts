@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { coachProposals } from "@/db/schema";
 import type { CoachBatchClient } from "@/lib/coach/claude";
-import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, queueMissChecks, queueWorkoutCheck, submitDueChecks } from "@/lib/coach/jobs";
+import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, queueWorkoutCheck, submitDueChecks } from "@/lib/coach/jobs";
 import type { SessionCompliance } from "@/lib/session-compliance";
 import type { CoachFacts } from "@/lib/utils/coach";
 import { eq } from "drizzle-orm";
@@ -268,5 +268,29 @@ describe("submit and collect", () => {
   it("coachTick does nothing without an API key", async () => {
     KEY.value = undefined;
     await expect(coachTick(null)).resolves.toBeUndefined();
+  });
+});
+
+describe("expireProposals", () => {
+  it("expires an open proposal when its week is over, and keeps one from this week", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    const base = { userId: u.id, trigger: "workout" as const, triggerRefs: [1], status: "open" as const, dueAt: new Date() };
+    await db.insert(coachProposals).values([{ ...base, day: "2026-11-29" }, { ...base, trigger: "workout", day: "2026-11-30" }]);
+    await expireProposals(new Date("2026-12-02T12:00:00Z"));
+    expect((await rows(u.id)).map((r) => [r.day, r.status, r.note])).toEqual([
+      ["2026-11-29", "expired", "week_over"],
+      ["2026-11-30", "open", null],
+    ]);
+  });
+
+  it("expires a miss proposal when the session is done after all", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-02", status: "open", dueAt: new Date() });
+    stub.sessions = [session({ id: 1 })];
+    await expireProposals(new Date("2026-12-02T23:30:00Z"));
+    expect((await rows(u.id))[0].status).toBe("open");
+    stub.sessions = [session({ id: 1, state: "done", band: "green", matchedBy: "garmin" })];
+    await expireProposals(new Date("2026-12-03T06:00:00Z"));
+    expect((await rows(u.id))[0]).toMatchObject({ status: "expired", note: "done_after_all" });
   });
 });

@@ -21,6 +21,8 @@ import { env } from "@/lib/env";
 import { sessionCompliance } from "@/lib/session-compliance";
 import { getUserSettings } from "@/lib/user-settings";
 import { batchCostUsd, needsCall, parseProposal, type CoachTrigger } from "@/lib/utils/coach";
+import { addDaysStr } from "@/lib/utils/planned-sessions";
+import { mondayOf } from "@/lib/utils/session-compliance";
 import { instantInZone, localDateStr } from "@/lib/utils/user-date";
 import { and, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 
@@ -229,6 +231,30 @@ export async function collectResults(client: CoachBatchClient, now: Date = new D
   }
 }
 
+/**
+ * Expire open proposals that no longer fit (section 3, step 8): the week of
+ * the check has ended, or the sessions a miss check was about are done after
+ * all (a Garmin activity that came in late). A change whose session moved
+ * since is caught at Accept by its version.
+ */
+export async function expireProposals(now: Date = new Date()): Promise<void> {
+  const open = await db.select().from(coachProposals).where(eq(coachProposals.status, "open"));
+  for (const p of open) {
+    const { day: today } = await localDay(p.userId, now);
+    let note: string | null = null;
+    if (addDaysStr(mondayOf(p.day), 6) < today) note = "week_over";
+    else if (p.trigger === "missed" && p.triggerRefs.length) {
+      const still = await openSessionsOn(p.userId, p.day);
+      if (!p.triggerRefs.some((id) => still.includes(id))) note = "done_after_all";
+    }
+    if (!note) continue;
+    await db
+      .update(coachProposals)
+      .set({ status: "expired", note, decidedAt: now })
+      .where(and(eq(coachProposals.id, p.id), eq(coachProposals.status, "open")));
+  }
+}
+
 /** One run of the loop. Never throws. */
 export async function coachTick(client: CoachBatchClient | null = coachClient(), now: Date = new Date()): Promise<void> {
   if (!client) return;
@@ -236,6 +262,7 @@ export async function coachTick(client: CoachBatchClient | null = coachClient(),
     await queueMissChecks(now);
     await submitDueChecks(client, now);
     await collectResults(client, now);
+    await expireProposals(now);
   } catch (e) {
     console.error("[coachTick] failed", e instanceof Error ? e.message : "unknown");
   }
