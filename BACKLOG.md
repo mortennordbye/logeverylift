@@ -28,11 +28,11 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **Unblocked by:** The owner saying the hand-logged path should show steps, and which plan it judges against (today's program, or nothing when it changed).
 - **Touchpoints:** `src/lib/session-check.ts` (`workoutSessionCheck`, `hasSessionCheck`), `src/lib/bike-exercise-view.ts` (`handResultsView`).
 
-### Turn on ride step alerts in prod (VAPID keys)
-- **What:** Ride and run step alerts (web push, docs/plans/bike-ride-logger.md 4.7, docs/plans/run-logger.md step 6) are built but off in prod, because no VAPID keys are set. Make a key pair (`npx web-push generate-vapid-keys`), store `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in Bitwarden Secrets Manager (the `secrets` skill), add the three to the logeverylift ExternalSecret in the homelab repo (`k8s/talos/apps/logeverylift`), and check that the pod env has them and the log says `[ridePush] alerts send every 5s`. Then do the owner check of the brief's section 8: a ride with the phone locked, a push at each step and one minute before. And the run check: an outdoor run with the phone locked, an alert at each step and one at the start and end of a strides block.
-- **Why deferred:** The owner chose not to wire the keys in this build (bike D7, run R7).
-- **Unblocked by:** The owner's go.
-- **Touchpoints:** `src/lib/env.ts` (the three vars, all or none), `src/lib/push.ts` (`pushKeys`, `startRidePushLoop`), `src/instrumentation.ts`, `public/push-sw.js`, the ExternalSecret in the homelab repo.
+### Owner check of ride and run step alerts on a phone
+- **What:** Web push is on in prod since 2026-12-05 (VAPID keys set, homelab PR #2477; the pod log shows `[ridePush] alerts send every 5s`). Still to do is the owner check of docs/plans/bike-ride-logger.md section 8: a ride with the phone locked, a push at each step and one minute before. And the run check: an outdoor run with the phone locked, an alert at each step and one at the start and end of a strides block.
+- **Why deferred:** It needs the owner on a real ride and run.
+- **Unblocked by:** The owner's next ride and outdoor run.
+- **Touchpoints:** `src/lib/push.ts` (`pushKeys`, `startRidePushLoop`), `public/push-sw.js`.
 
 ### Swim on the ride logger's parts (D1)
 - **What:** Give swim exercises what the bike got in docs/plans/bike-ride-logger.md: the exercise screen with the planned profile and step list, a server-kept session with a frozen plan and events driven by one timeline, each step saved when it ends, a results table and summary, step alerts and the Garmin fill. Swim keeps today's steps and the old guided player (`/planned/[id]/play`). Run has its own brief, docs/plans/run-logger.md.

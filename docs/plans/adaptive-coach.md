@@ -1,0 +1,108 @@
+# Adaptive coach: a proposal after each workout and each missed session
+
+Status: approved by the owner 2026-12-05. Not started. Branch `feat/adaptive-coach`.
+
+The plan page the owner approved, with the before and after picture:
+https://claude.ai/artifact/9VyEyxrkuVFi4hFhKVnEvi
+
+Names marked *new* do not exist yet. Everything else was checked against `main` at `95dbc76a`.
+
+## 0. Goal
+
+After a finished workout, and at 23:00 on a day with a missed session, the app sends the owner's
+recent training to Claude through the Anthropic API. Claude returns one proposal: a short summary
+and a list of changes, each with a reason. The proposal shows as a card on Home and as a web push.
+Nothing changes until the owner taps Accept. Accepted changes are stored as revisions, so the
+Changes page can undo them.
+
+Owner only. Other users and demo accounts see nothing, and no call goes out for them.
+
+## 1. Decisions (settled, do not re-ask)
+
+| # | Question | Answer |
+|---|---|---|
+| D1 | Where it runs | In the app, Anthropic API, paid from the owner's $100 monthly API credit |
+| D2 | Apply mode | Propose only. The owner ticks changes and taps Accept |
+| D3 | Missed | 23:00 in the user's time zone, the same day. A Garmin match that arrives later expires the proposal |
+| D4 | Notify | Home card and web push. VAPID keys are live in prod since 2026-12-05 |
+| D5 | Model | `claude-opus-5-5`, effort `medium`, server-side refusal fallback `"default"` |
+| D6 | Wait after a workout | 30 minutes, so Garmin data is in |
+| D7 | Monthly limit | `COACH_MONTHLY_USD`, default 50. At the limit, no call goes out and the card says the coach is paused until the 1st |
+| D8 | Who owns strength targets | The progression engine. The coach never proposes a weight or rep change |
+
+## 2. What the coach may propose
+
+A closed list. The structured output schema allows only these kinds:
+
+| Kind | Applied with | Limits |
+|---|---|---|
+| `move_session` (id, date, position) | `applySessionOp` op `move` | checked |
+| `skip_session` (id, reason) | `applySessionOp` op `skip` | none |
+| `change_session` (id, programId, label, notes) | `applySessionOp` op `change` | checked |
+| `set_volume` (cycleId, pct) | the `set_volume` write of `manage_training_cycle`, moved out of `src/lib/mcp/tools/cycles.ts` into a shared function *new* | checked |
+| `add_memory` (text) | `addCoachMemory` | none |
+
+Each kind carries `reason` (shown to the owner) and the `expectedVersion` the model read. A change
+whose version moved before Accept is not applied, and the sheet says so.
+
+## 3. How it works
+
+1. **Trigger.** `completeWorkoutSession` (`src/lib/actions/workout-sessions.ts:177`) queues a
+   job *new* due 30 minutes later, only for an owner with the feature on. A loop *new* started in
+   `src/instrumentation.ts` (the same pattern as the Garmin worker) runs due jobs every minute,
+   and at 23:00 in the user's time zone queues a miss check for today.
+2. **Miss check.** `sessionCompliance` (`src/lib/session-compliance.ts:242`) for today. A session
+   that is still planned, has no logged workout and no Garmin candidate counts as missed. No miss,
+   no call.
+3. **Collect.** A pure function *new* `coachInput` builds the user message from: profile, coach
+   memory (`listCoachMemory`), the active cycle and week, the last 14 days of planned vs done,
+   Garmin readiness (`readinessToday`), and the trigger (the session, or the missed session).
+4. **Ask.** One `messages.create` with `output_config.format` (JSON schema of section 2). The
+   system prompt is the coach rules from `serverInstructions()` (`src/lib/mcp/instructions.ts`)
+   plus the training reference, with `cache_control` so it is cached. No tool loop.
+5. **Check.** Each change runs inside `planWrite` with `withLimits` in a transaction that is
+   rolled back (a dry run). A change that breaks a limit is dropped and kept in the proposal as
+   "dropped" with the rule.
+6. **Save and notify.** Row in `coach_proposals` *new*, then a push through `src/lib/push.ts`.
+7. **Accept.** A Server Action *new* applies the ticked changes in one `planWrite` with
+   `assistantContext(userId, "adaptive-coach", reason)` (`src/lib/mcp/revisions.ts`) and the
+   limits on. Writer stays `assistant`, so no enum change and the Changes page shows them.
+8. **Expire.** A proposal expires at the end of its week, when a target's version moves, or (miss
+   proposals) when a Garmin match arrives.
+
+## 4. Data
+
+`coach_proposals` *new*: id, user_id, trigger (`workout` | `missed`), trigger_ref (session id or
+planned session id), status (`queued` | `open` | `accepted` | `dismissed` | `expired` | `failed`),
+due_at, summary, changes (jsonb), dropped (jsonb), model, input_tokens, output_tokens,
+cache_read_tokens, cost_usd, created_at, decided_at. Index on (user_id, status).
+
+Health data goes to a new receiver (Anthropic). Use the `privacy-compliance` skill: a row in
+`docs/privacy/data-inventory.md`, the privacy policy, and export and delete of the new table.
+
+New env vars in `src/lib/env.ts` and `.env.example`: `ANTHROPIC_API_KEY` (optional; unset = off),
+`COACH_MONTHLY_USD` (optional, default 50). The key goes in Bitwarden Secrets Manager and the
+logeverylift ExternalSecret in the homelab repo.
+
+## 5. Steps, in order
+
+1. Key and switch: SDK `@anthropic-ai/sdk`, env vars, admin and key gate. Check: boots with and
+   without the key.
+2. `coachInput`. Check: unit tests on a fixed week with one miss and one done session.
+3. Table, migration, the call, the dry-run check, cost and the monthly limit. Check: integration
+   tests with the client faked: saved, dropped by a limit, limit reached, refusal.
+4. Triggers and the loop. Check: integration tests with a fixed clock: 30-minute wait, 23:00 miss,
+   Garmin match expires a miss.
+5. Home card (a widget in `src/lib/home/widgets/`) and the review sheet; Accept and Dismiss.
+   Check: component test, e2e spec, journey review at 390 and 320 px.
+6. Push on a new proposal; tap opens the sheet. An "Allow notifications" control in the coach
+   settings. Check: a test proposal reaches the owner's phone.
+7. Privacy docs. Then `pnpm verify`, `make e2e`, smoke pass, PR. Deploy when the owner does not
+   train.
+
+## 6. Out of scope
+
+- Applying a change without a tap.
+- Strength weights and reps.
+- A chat in the app. The MCP coach stays for conversations.
+- Other users.
