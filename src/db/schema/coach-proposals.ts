@@ -44,6 +44,9 @@ export const coachProposals = pgTable(
     // When a queued check may be sent (a workout check waits 30 minutes for Garmin).
     dueAt: timestamp("due_at").notNull(),
     batchId: text("batch_id"),
+    // sha256 of the model, the system prompt and the user message: a later
+    // check with the same input reuses this answer with no call (section 7).
+    inputHash: text("input_hash"),
     model: text("model"),
     summary: text("summary"),
     // The changes the model proposed that passed the limit check (CoachChange[]).
@@ -65,5 +68,6 @@ export const coachProposals = pgTable(
     uniqueIndex("uniq_coach_proposals_user_trigger_day").on(t.userId, t.trigger, t.day),
     index("idx_coach_proposals_user_status").on(t.userId, t.status),
     index("idx_coach_proposals_status_due").on(t.status, t.dueAt),
+    index("idx_coach_proposals_input_hash").on(t.userId, t.inputHash),
   ],
 );

@@ -764,6 +764,13 @@
       "when": 1796501738988,
       "tag": "0108_coach_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796502553726,
+      "tag": "0109_coach_input_hash",
+      "breakpoints": true
     }
   ]
 }

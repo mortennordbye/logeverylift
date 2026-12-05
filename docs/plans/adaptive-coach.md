@@ -60,7 +60,7 @@ whose version moved before Accept is not applied, and the sheet says so.
    Garmin readiness (`readinessToday`), and the trigger (the session, or the missed session).
 4. **Ask.** One `messages.create` with `output_config.format` (JSON schema of section 2). The
    system prompt is the coach rules from `serverInstructions()` (`src/lib/mcp/instructions.ts`)
-   plus the training reference (no cache marker, section 7). No tool loop.
+   plus the training reference (cache marker only in a batch of two or more, section 7). No tool loop.
 5. **Check.** The JSON is checked against the kinds of section 2; a change that does not parse is
    kept as "dropped". The training limits run at Accept, not before (step 7): the session writes
    check them inside their own transaction, so a test run before the proposal would need a
@@ -78,7 +78,7 @@ whose version moved before Accept is not applied, and the sheet says so.
 `coach_proposals` *new*: id, user_id, trigger (`workout` | `missed`), trigger_ref (session id or
 planned session id), status (`queued` | `open` | `accepted` | `dismissed` | `expired` | `failed`),
 due_at, summary, changes (jsonb), dropped (jsonb), model, input_tokens, output_tokens,
-cache_read_tokens, cost_usd, created_at, decided_at. Index on (user_id, status).
+cache_read_tokens, cost_usd, input_hash, created_at, decided_at. Index on (user_id, status).
 
 Health data goes to a new receiver (Anthropic). Use the `privacy-compliance` skill: a row in
 `docs/privacy/data-inventory.md`, the privacy policy, and export and delete of the new table.
@@ -119,11 +119,15 @@ The owner asked to keep the cost low (D9). In order of what saves most:
 4. **Short input.** Only the facts in section 3 step 3, as compact JSON: no full program dumps,
    no set-by-set history older than 14 days. `count_tokens` in a unit test keeps the input under
    a fixed budget (start at 20,000 tokens).
-5. **No cache.** A cache entry lives 5 minutes (1 hour at twice the write price) and checks are
-   hours apart, so it is almost never read, and a cache write costs 25% more than plain input. The
-   live test on 2026-12-05 measured a 36,000-token system prompt: with the cache marker a check
-   cost $0.047; without the marker and the app rules, $0.032 (27,000 input tokens). So the marker is off. The MCP app rules doc is left out of the prompt too: it is
-   about the MCP tools, which a batch check does not have.
+5. **Cache only where it pays.** A cache write costs 25% more than plain input and lives 5
+   minutes, and checks are hours apart, so a lone check gets no cache marker. The live test on
+   2026-12-05 measured $0.047 a check with the marker and $0.032 without (and without the MCP app
+   rules doc, which is about tools a batch check does not have). Two caches that do pay:
+   - **In a batch:** when one batch holds two or more checks, the training reference gets the
+     cache marker, so the first check writes it and the rest read it at a tenth of the price.
+   - **Answer cache:** each check stores `input_hash` (sha256 of model, prompt and facts). A later
+     check with the same input within 7 days reuses that answer with no call and no cost
+     (note `answer_cache`), like `ai_plan_cache` in AI Setup.
 6. **Model per job** (D5): Sonnet 5.5 at half the Opus price for routine checks, Opus 5.5 only
    for the hard cases. Effort `medium`, `max_tokens` 8,000. The model is stored on each proposal,
    so a later review can see whether Sonnet's proposals were accepted as often.

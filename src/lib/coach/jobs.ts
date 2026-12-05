@@ -15,7 +15,7 @@
 import { db } from "@/db";
 import { coachProposals, users } from "@/db/schema";
 import { coachAllowedFor } from "@/lib/coach/access";
-import { coachClient, coachRequest, coachSystem, type CoachBatchClient } from "@/lib/coach/claude";
+import { coachClient, coachRequest, coachSystem, requestHash, type CoachBatchClient } from "@/lib/coach/claude";
 import { coachFacts } from "@/lib/coach/facts";
 import { env } from "@/lib/env";
 import { sessionCompliance } from "@/lib/session-compliance";
@@ -24,7 +24,7 @@ import { batchCostUsd, needsCall, parseProposal, type CoachTrigger } from "@/lib
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { mondayOf } from "@/lib/utils/session-compliance";
 import { instantInZone, localDateStr } from "@/lib/utils/user-date";
-import { and, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 
 /** A workout check waits this long, so the Garmin activity is in (D6). */
 export const COACH_WORKOUT_DELAY_MS = 30 * 60 * 1000;
@@ -117,6 +117,35 @@ async function closeAs(id: number, from: "queued" | "submitted", status: "skippe
     .where(and(eq(coachProposals.id, id), eq(coachProposals.status, from)));
 }
 
+/**
+ * Copy an earlier answer to the same input onto this check, at no cost.
+ * Only an answer that came back (open, accepted, dismissed or expired), from
+ * the last 7 days. Returns whether it did.
+ */
+async function reuseAnswer(id: number, userId: string, hash: string, now: Date): Promise<boolean> {
+  const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const [hit] = await db
+    .select()
+    .from(coachProposals)
+    .where(
+      and(
+        eq(coachProposals.userId, userId),
+        eq(coachProposals.inputHash, hash),
+        inArray(coachProposals.status, ["open", "accepted", "dismissed", "expired"]),
+        gte(coachProposals.createdAt, since),
+      ),
+    )
+    .orderBy(desc(coachProposals.id))
+    .limit(1);
+  if (!hit) return false;
+  const [done] = await db
+    .update(coachProposals)
+    .set({ status: "open", note: "answer_cache", inputHash: hash, model: hit.model, summary: hit.summary, changes: hit.changes, dropped: hit.dropped, costUsd: "0" })
+    .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "queued")))
+    .returning({ id: coachProposals.id });
+  return Boolean(done);
+}
+
 /** Send every due check as one batch (section 7, rules 1, 2 and 7). Returns the batch id, if one went out. */
 export async function submitDueChecks(client: CoachBatchClient, now: Date = new Date()): Promise<string | null> {
   const due = await db
@@ -130,8 +159,8 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
     return null;
   }
 
-  const system = await coachSystem();
-  const requests: { id: number; model: string; request: ReturnType<typeof coachRequest> }[] = [];
+  const plain = await coachSystem();
+  const pending: { row: typeof due[number]; facts: Awaited<ReturnType<typeof coachFacts>> }[] = [];
   for (const row of due) {
     // A user whose coach was turned off since the check was queued.
     if (!(await coachAllowedFor(row.userId))) {
@@ -143,9 +172,17 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
       await closeAs(row.id, "queued", "skipped", "nothing_to_decide");
       continue;
     }
-    const request = coachRequest(row.id, facts, system);
-    requests.push({ id: row.id, model: request.params.model, request });
+    // The answer cache (section 7, rule 5): the same input as an earlier check gets its answer, no call.
+    const hash = requestHash(coachRequest(row.id, facts, plain).params);
+    if (await reuseAnswer(row.id, row.userId, hash, now)) continue;
+    pending.push({ row, facts });
   }
+  // Two or more checks in one batch share the training reference through the prompt cache.
+  const system = pending.length >= 2 ? await coachSystem(true) : plain;
+  const requests = pending.map(({ row, facts }) => {
+    const request = coachRequest(row.id, facts, system);
+    return { id: row.id, model: request.params.model, hash: requestHash(coachRequest(row.id, facts, plain).params), request };
+  });
   if (!requests.length) return null;
 
   // Claim the rows before the call; a pod that lost the race sends nothing.
@@ -160,7 +197,7 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
   try {
     const batch = await client.messages.batches.create({ requests: mine.map((r) => r.request) });
     for (const r of mine) {
-      await db.update(coachProposals).set({ batchId: batch.id, model: r.model }).where(eq(coachProposals.id, r.id));
+      await db.update(coachProposals).set({ batchId: batch.id, model: r.model, inputHash: r.hash }).where(eq(coachProposals.id, r.id));
     }
     return batch.id;
   } catch (e) {

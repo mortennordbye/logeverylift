@@ -295,3 +295,46 @@ describe("expireProposals", () => {
     expect((await rows(u.id))[0]).toMatchObject({ status: "expired", note: "done_after_all" });
   });
 });
+
+describe("caching (section 7, rule 5)", () => {
+  it("one check alone has no cache marker; two in one batch share the reference through the cache", async () => {
+    const a = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    const one = fakeClient();
+    await submitDueChecks(one, new Date("2026-12-02T23:01:00Z"));
+    type Body = { requests: { params: { system: { cache_control?: unknown }[] } }[] };
+    expect((one.created[0] as Body).requests[0].params.system.some((b) => b.cache_control)).toBe(false);
+
+    await db.delete(coachProposals).where(eq(coachProposals.userId, a.id));
+    const b = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 }), session({ id: 2 })];
+    await queueMissChecks(new Date("2026-12-03T23:00:00Z"));
+    const two = fakeClient();
+    await submitDueChecks(two, new Date("2026-12-03T23:01:00Z"));
+    const sent = (two.created[0] as Body).requests;
+    expect(sent).toHaveLength(2);
+    for (const r of sent) expect(r.params.system[1].cache_control).toEqual({ type: "ephemeral" });
+    expect((await rows(b.id))[0].inputHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("a check with the same input as an earlier answer reuses it, with no call and no cost", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    const client = fakeClient();
+    await submitDueChecks(client, new Date("2026-12-02T23:01:00Z"));
+    const [first] = await rows(u.id);
+    client.status = "ended";
+    client.results = [succeeded(first.id, GOOD)];
+    await collectResults(client);
+
+    // The same facts again (a workout check of the same day, here), with the same input.
+    await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-03", status: "queued", dueAt: new Date("2026-12-02T00:00:00Z") });
+    await submitDueChecks(client, new Date("2026-12-03T23:01:00Z"));
+    expect(client.created).toHaveLength(1);
+    const again = (await rows(u.id))[1];
+    expect(again).toMatchObject({ status: "open", note: "answer_cache", summary: first.summary ?? "You missed the tempo run. Move it to Friday.", inputHash: first.inputHash });
+    expect(Number(again.costUsd)).toBe(0);
+  });
+});
