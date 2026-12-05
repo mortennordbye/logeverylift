@@ -32,6 +32,7 @@ export const COACH_CLIENT_ID = "adaptive-coach";
 
 async function sessionNames(userId: string, ids: number[]): Promise<Map<number, SessionName>> {
   if (!ids.length) return new Map();
+  // plan-read: includes deleted (a proposal names a session even after it was removed)
   const rows = await db
     .select({ id: plannedSessions.id, date: plannedSessions.date, label: plannedSessions.label, program: programs.name })
     .from(plannedSessions)
@@ -42,6 +43,7 @@ async function sessionNames(userId: string, ids: number[]): Promise<Map<number, 
 
 async function programNames(userId: string, ids: number[]): Promise<Map<number, string>> {
   if (!ids.length) return new Map();
+  // plan-read: includes deleted (a proposal names a program even after it was removed)
   const rows = await db
     .select({ id: programs.id, name: programs.name })
     .from(programs)
@@ -50,6 +52,7 @@ async function programNames(userId: string, ids: number[]): Promise<Map<number, 
 }
 
 async function workoutName(userId: string, id: number): Promise<string | null> {
+  // plan-read: includes deleted (the finished workout keeps its program's name)
   const [row] = await db
     .select({ name: programs.name })
     .from(workoutSessions)

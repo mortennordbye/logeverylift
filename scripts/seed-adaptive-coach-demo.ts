@@ -146,13 +146,12 @@ async function main() {
     ]);
     const [bike, run] = sessions;
     await proposal(id, today, {
-      trigger: "workout",
-      triggerRefs: [],
+      triggerRefs: [bike.id],
       model: "claude-sonnet-5-5",
       costUsd: "0.0297",
-      summary: "Heart rate drifted in the last interval. I propose an easier run on Thursday.",
+      summary: "You missed today's bike intervals. I propose to skip them and give the easy run one more day.",
       changes: [
-        { kind: "skip_session", sessionId: bike.id, expectedVersion: bike.version + 3, reason: "You did this ride already today." },
+        { kind: "skip_session", sessionId: bike.id, expectedVersion: bike.version + 3, reason: "Missed sessions are skipped, not stacked (Coach convention)." },
         { kind: "move_session", sessionId: run.id, expectedVersion: run.version, date: addDaysStr(today, 3), position: null, reason: "One more easy day before the run (Coach convention)." },
       ],
     });
