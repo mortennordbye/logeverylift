@@ -1,0 +1,272 @@
+import { db } from "@/db";
+import { coachProposals } from "@/db/schema";
+import type { CoachBatchClient } from "@/lib/coach/claude";
+import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, queueMissChecks, queueWorkoutCheck, submitDueChecks } from "@/lib/coach/jobs";
+import type { SessionCompliance } from "@/lib/session-compliance";
+import type { CoachFacts } from "@/lib/utils/coach";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createUser } from "./factories";
+
+/**
+ * The adaptive coach's jobs (src/lib/coach/jobs.ts, docs/plans/adaptive-coach.md
+ * sections 3 and 7) against a real Postgres. The Claude client is a fake; the
+ * facts and the day's sessions are stubbed, since their readers have tests of
+ * their own.
+ */
+
+const KEY = vi.hoisted(() => ({ value: "sk-ant-test" as string | undefined, limit: 50 }));
+vi.mock("@/lib/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/env")>();
+  return {
+    ...actual,
+    env: new Proxy(actual.env, {
+      get: (t, p) => (p === "ANTHROPIC_API_KEY" ? KEY.value : p === "COACH_MONTHLY_USD" ? KEY.limit : Reflect.get(t, p)),
+    }),
+  };
+});
+
+const stub = vi.hoisted(() => ({ sessions: [] as SessionCompliance[] }));
+vi.mock("@/lib/session-compliance", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session-compliance")>()),
+  sessionCompliance: vi.fn(async () => stub.sessions),
+}));
+vi.mock("@/lib/coach/facts", () => ({
+  coachFacts: vi.fn(async (_userId: string, trigger: CoachFacts["trigger"]): Promise<CoachFacts> => ({
+    today: "2026-12-02",
+    trigger,
+    athlete: null,
+    injuries: [],
+    memory: [],
+    cycle: null,
+    race: null,
+    sessions: stub.sessions,
+    readiness: null,
+  })),
+}));
+
+function session(p: Partial<SessionCompliance> & { id: number }): SessionCompliance {
+  return {
+    cycleId: 1, date: "2026-12-02", position: 1, programId: 10, programName: "Easy run", label: null, sport: "run", sports: ["run"],
+    storedPriority: null, priority: "support", hard: false, programWorkouts: [], workoutSummary: null, brickParentId: null,
+    planned: { durationSeconds: 2700, distanceMeters: null }, state: "planned", matchedBy: null, loggedSessionId: null,
+    garminActivityId: null, done: null, ratio: null, ratioBy: null, band: null, missedReason: null, skipReason: null,
+    status: "planned", statusOn: null, illnessId: null, touched: false, version: 3, ...p,
+  };
+}
+
+const GOOD = JSON.stringify({
+  summary: "You missed the tempo run. Move it to Friday.",
+  changes: [
+    { kind: "move_session", sessionId: 1, cycleId: null, expectedVersion: 3, date: "2026-12-04", position: null, programId: null, label: null, notes: null, pct: null, memoryKind: null, text: null, reason: "Friday is free and two days from the long ride." },
+    { kind: "skip_session", sessionId: null, cycleId: null, expectedVersion: null, date: null, position: null, programId: null, label: null, notes: null, pct: null, memoryKind: null, text: null, reason: "No id." },
+  ],
+});
+
+type Fake = CoachBatchClient & { created: unknown[]; status: string; results: unknown[]; cancelled: string[] };
+
+function fakeClient(): Fake {
+  const f = {
+    created: [] as unknown[],
+    status: "in_progress",
+    results: [] as unknown[],
+    cancelled: [] as string[],
+  } as Fake;
+  f.messages = {
+    batches: {
+      create: vi.fn(async (body: unknown) => {
+        f.created.push(body);
+        return { id: `batch_${f.created.length}`, processing_status: "in_progress", created_at: new Date().toISOString() };
+      }),
+      retrieve: vi.fn(async () => ({ processing_status: f.status, created_at: new Date(Date.now() - 7 * 3600_000).toISOString() })),
+      results: vi.fn(async () => (async function* () {
+        yield* f.results;
+      })()),
+      cancel: vi.fn(async (id: string) => {
+        f.cancelled.push(id);
+        return {};
+      }),
+    },
+  } as unknown as Fake["messages"];
+  return f;
+}
+
+function succeeded(id: number, text: string, extra: { stop_reason?: string; model?: string } = {}) {
+  return {
+    custom_id: String(id),
+    result: {
+      type: "succeeded",
+      message: {
+        model: extra.model ?? "claude-sonnet-5-5",
+        stop_reason: extra.stop_reason ?? "end_turn",
+        content: [{ type: "text", text }],
+        usage: { input_tokens: 20_000, output_tokens: 2_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      },
+    },
+  };
+}
+
+async function rows(userId: string) {
+  return db.select().from(coachProposals).where(eq(coachProposals.userId, userId)).orderBy(coachProposals.id);
+}
+
+beforeEach(() => {
+  KEY.value = "sk-ant-test";
+  KEY.limit = 50;
+  stub.sessions = [];
+});
+
+describe("queueWorkoutCheck", () => {
+  it("queues an admin's workout 30 minutes out; a second workout the same day joins it", async () => {
+    const u = await createUser({ role: "admin", timeZone: "Europe/Oslo" });
+    const t0 = new Date("2026-12-02T10:00:00Z");
+    await queueWorkoutCheck(u.id, 501, t0);
+    await queueWorkoutCheck(u.id, 502, new Date(t0.getTime() + 60_000));
+    const [r] = await rows(u.id);
+    expect(r).toMatchObject({ trigger: "workout", day: "2026-12-02", status: "queued", triggerRefs: [501, 502] });
+    expect(r.dueAt.getTime()).toBe(t0.getTime() + 60_000 + COACH_WORKOUT_DELAY_MS);
+    expect(await rows(u.id)).toHaveLength(1);
+  });
+
+  it("does nothing for a user who is not an admin, or with no API key", async () => {
+    const user = await createUser();
+    await queueWorkoutCheck(user.id, 1);
+    const admin = await createUser({ role: "admin" });
+    KEY.value = undefined;
+    await queueWorkoutCheck(admin.id, 2);
+    expect(await rows(user.id)).toHaveLength(0);
+    expect(await rows(admin.id)).toHaveLength(0);
+  });
+
+  it("a workout after the day's check was sent does not queue another", async () => {
+    const u = await createUser({ role: "admin" });
+    const t0 = new Date("2026-12-02T08:00:00Z");
+    await queueWorkoutCheck(u.id, 1, t0);
+    await db.update(coachProposals).set({ status: "submitted" }).where(eq(coachProposals.userId, u.id));
+    await queueWorkoutCheck(u.id, 2, new Date("2026-12-02T15:00:00Z"));
+    const [r] = await rows(u.id);
+    expect(r.triggerRefs).toEqual([1]);
+    expect(r.status).toBe("submitted");
+  });
+});
+
+describe("queueMissChecks", () => {
+  it("waits for 23:00 local time, then queues the open sessions once", async () => {
+    const u = await createUser({ role: "admin", timeZone: "Europe/Oslo" });
+    stub.sessions = [session({ id: 1 }), session({ id: 2, state: "done", band: "green" })];
+    await queueMissChecks(new Date("2026-12-02T21:59:00Z")); // 22:59 in Oslo
+    expect(await rows(u.id)).toHaveLength(0);
+    await queueMissChecks(new Date("2026-12-02T22:00:00Z")); // 23:00
+    await queueMissChecks(new Date("2026-12-02T22:30:00Z"));
+    const r = await rows(u.id);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ trigger: "missed", status: "queued", triggerRefs: [1] });
+  });
+
+  it("a day with nothing missed is stored as skipped, so it is checked once", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 2, state: "done", band: "green" })];
+    await queueMissChecks(new Date("2026-12-02T23:10:00Z"));
+    expect((await rows(u.id))[0]).toMatchObject({ status: "skipped", note: "no_miss" });
+  });
+});
+
+describe("submit and collect", () => {
+  it("sends due checks as one batch, then stores the proposal with its cost and the dropped change", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    const client = fakeClient();
+    const now = new Date("2026-12-02T23:01:00Z");
+
+    expect(await submitDueChecks(client, now)).toBe("batch_1");
+    const [sent] = await rows(u.id);
+    expect(sent).toMatchObject({ status: "submitted", batchId: "batch_1", model: "claude-sonnet-5-5" });
+    const body = client.created[0] as { requests: { custom_id: string; params: { output_config: unknown; system: { cache_control?: unknown }[] } }[] };
+    expect(body.requests).toHaveLength(1);
+    expect(body.requests[0].custom_id).toBe(String(sent.id));
+    expect(body.requests[0].params.output_config).toMatchObject({ effort: "medium", format: { type: "json_schema" } });
+    expect(body.requests[0].params.system[1].cache_control).toEqual({ type: "ephemeral" });
+
+    // Still running: nothing changes.
+    await collectResults(client, now);
+    expect((await rows(u.id))[0].status).toBe("submitted");
+
+    client.status = "ended";
+    client.results = [succeeded(sent.id, GOOD)];
+    await collectResults(client, now);
+    const [open] = await rows(u.id);
+    expect(open).toMatchObject({ status: "open", summary: "You missed the tempo run. Move it to Friday.", inputTokens: 20_000, outputTokens: 2_000 });
+    expect(open.changes).toEqual([
+      { kind: "move_session", sessionId: 1, expectedVersion: 3, date: "2026-12-04", reason: "Friday is free and two days from the long ride." },
+    ]);
+    expect(open.dropped).toHaveLength(1);
+    // Sonnet batch: (20,000 x $2 + 2,000 x $10) / 1M / 2.
+    expect(Number(open.costUsd)).toBe(0.03);
+  });
+
+  it("a workout that ran as planned is skipped with no call", async () => {
+    const u = await createUser({ role: "admin" });
+    stub.sessions = [session({ id: 1, state: "done", band: "green", loggedSessionId: 77 })];
+    await queueWorkoutCheck(u.id, 77, new Date("2026-12-02T08:00:00Z"));
+    const client = fakeClient();
+    expect(await submitDueChecks(client, new Date("2026-12-02T09:00:00Z"))).toBeNull();
+    expect(client.created).toHaveLength(0);
+    expect((await rows(u.id))[0]).toMatchObject({ status: "skipped", note: "nothing_to_decide" });
+  });
+
+  it("at the monthly limit no call goes out and the checks fail with monthly_limit", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    KEY.limit = 0.01;
+    await db.insert(coachProposals).values({ userId: u.id, trigger: "workout", triggerRefs: [1], day: "2026-12-01", status: "open", dueAt: new Date(), costUsd: "0.0200" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    const client = fakeClient();
+    await submitDueChecks(client, new Date("2026-12-02T23:01:00Z"));
+    expect(client.created).toHaveLength(0);
+    const missed = (await rows(u.id)).find((r) => r.trigger === "missed")!;
+    expect(missed).toMatchObject({ status: "failed", note: "monthly_limit" });
+  });
+
+  it("a refusal, cut-off output or bad JSON fails the check and keeps the cost", async () => {
+    const u = await createUser({ role: "admin" });
+    const ids: number[] = [];
+    for (const day of ["2026-11-28", "2026-11-29", "2026-11-30"]) {
+      const [r] = await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day, status: "submitted", batchId: "batch_x", dueAt: new Date() }).returning();
+      ids.push(r.id);
+    }
+    const client = fakeClient();
+    client.status = "ended";
+    client.results = [succeeded(ids[0], "", { stop_reason: "refusal" }), succeeded(ids[1], "{\"summ", { stop_reason: "max_tokens" }), succeeded(ids[2], "not json")];
+    await collectResults(client);
+    const notes = (await rows(u.id)).map((r) => [r.status, r.note, Number(r.costUsd) > 0]);
+    expect(notes).toEqual([
+      ["failed", "refusal", true],
+      ["failed", "max_tokens", true],
+      ["failed", "bad_json", true],
+    ]);
+  });
+
+  it("a batch that failed to send goes back to the queue", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    const client = fakeClient();
+    (client.messages.batches.create as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("overloaded"));
+    expect(await submitDueChecks(client, new Date("2026-12-02T23:01:00Z"))).toBeNull();
+    expect((await rows(u.id))[0]).toMatchObject({ status: "queued", batchId: null });
+  });
+
+  it("a batch still running after 6 hours is cancelled", async () => {
+    const u = await createUser({ role: "admin" });
+    await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-11-30", status: "submitted", batchId: "batch_slow", dueAt: new Date() });
+    const client = fakeClient();
+    await collectResults(client);
+    expect(client.cancelled).toEqual(["batch_slow"]);
+  });
+
+  it("coachTick does nothing without an API key", async () => {
+    KEY.value = undefined;
+    await expect(coachTick(null)).resolves.toBeUndefined();
+  });
+});

@@ -1,0 +1,69 @@
+/**
+ * Adaptive coach proposals (docs/plans/adaptive-coach.md, section 4).
+ *
+ * One row per check: queued after a workout or a missed session, sent to
+ * Anthropic in a Message Batch, then open with a summary and the changes the
+ * model proposes. Nothing in the plan changes until the user accepts. The
+ * training facts sent are not stored here, only what came back and its cost.
+ *
+ * Health-adjacent free text, sent to Anthropic: see
+ * docs/privacy/data-inventory.md. Owner only (src/lib/coach/access.ts).
+ */
+
+import { index, integer, jsonb, numeric, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { users } from "./users";
+
+export const COACH_TRIGGERS = ["workout", "missed"] as const;
+export type CoachTriggerKind = (typeof COACH_TRIGGERS)[number];
+
+export const COACH_PROPOSAL_STATUSES = [
+  "queued",
+  "submitted",
+  "open",
+  "skipped",
+  "accepted",
+  "dismissed",
+  "expired",
+  "failed",
+] as const;
+export type CoachProposalStatus = (typeof COACH_PROPOSAL_STATUSES)[number];
+
+export const coachProposals = pgTable(
+  "coach_proposals",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    trigger: text("trigger", { enum: COACH_TRIGGERS }).notNull(),
+    // The workout session id, or the planned session ids (a miss check can hold several).
+    triggerRefs: integer("trigger_refs").array().notNull(),
+    // The day the check is about, in the user's time zone. One check per user, trigger and day.
+    day: text("day").notNull(),
+    status: text("status", { enum: COACH_PROPOSAL_STATUSES }).default("queued").notNull(),
+    // When a queued check may be sent (a workout check waits 30 minutes for Garmin).
+    dueAt: timestamp("due_at").notNull(),
+    batchId: text("batch_id"),
+    model: text("model"),
+    summary: text("summary"),
+    // The changes the model proposed that passed the limit check (CoachChange[]).
+    changes: jsonb("changes"),
+    // Changes the limit check or the validation dropped, each with why.
+    dropped: jsonb("dropped"),
+    // Why a check failed or was skipped: a short tag, never model text.
+    note: text("note"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    cacheReadTokens: integer("cache_read_tokens"),
+    cacheWriteTokens: integer("cache_write_tokens"),
+    costUsd: numeric("cost_usd", { precision: 10, scale: 4 }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    submittedAt: timestamp("submitted_at"),
+    decidedAt: timestamp("decided_at"),
+  },
+  (t) => [
+    uniqueIndex("uniq_coach_proposals_user_trigger_day").on(t.userId, t.trigger, t.day),
+    index("idx_coach_proposals_user_status").on(t.userId, t.status),
+    index("idx_coach_proposals_status_due").on(t.status, t.dueAt),
+  ],
+);

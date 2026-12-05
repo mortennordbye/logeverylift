@@ -25,7 +25,7 @@ Owner only. Other users and demo accounts see nothing, and no call goes out for 
 | D2 | Apply mode | Propose only. The owner ticks changes and taps Accept |
 | D3 | Missed | 23:00 in the user's time zone, the same day. A Garmin match that arrives later expires the proposal |
 | D4 | Notify | Home card and web push. VAPID keys are live in prod since 2026-12-05 |
-| D5 | Model (owner, 2026-12-05: "maybe we don't need opus for all") | Code picks per job, no extra call to decide. `claude-sonnet-5-5` by default. `claude-opus-5-5` for a missed key session, a second miss in one week, a readiness flag that day, or a race within 4 weeks. Effort `medium`, server-side refusal fallback `"default"` |
+| D5 | Model (owner, 2026-12-05: "maybe we don't need opus for all") | Code picks per job, no extra call to decide. `claude-sonnet-5-5` by default. `claude-opus-5-5` for a missed key session, a second miss in one week, a readiness flag that day, or a race within 4 weeks. Effort `medium`. Message Batches take no `fallbacks`, so a refusal marks the check `failed` with note `refusal` |
 | D6 | Wait after a workout | 30 minutes, so Garmin data is in |
 | D7 | Monthly limit | `COACH_MONTHLY_USD`, default 50. At the limit, no call goes out and the card says the coach is paused until the 1st |
 | D8 | Who owns strength targets | The progression engine. The coach never proposes a weight or rep change |
@@ -61,13 +61,15 @@ whose version moved before Accept is not applied, and the sheet says so.
 4. **Ask.** One `messages.create` with `output_config.format` (JSON schema of section 2). The
    system prompt is the coach rules from `serverInstructions()` (`src/lib/mcp/instructions.ts`)
    plus the training reference, with `cache_control` so it is cached. No tool loop.
-5. **Check.** Each change runs inside `planWrite` with `withLimits` in a transaction that is
-   rolled back (a dry run). A change that breaks a limit is dropped and kept in the proposal as
-   "dropped" with the rule.
+5. **Check.** The JSON is checked against the kinds of section 2; a change that does not parse is
+   kept as "dropped". The training limits run at Accept, not before (step 7): the session writes
+   check them inside their own transaction, so a test run before the proposal would need a
+   second write path. A change that breaks a limit is refused at Accept and the sheet says why.
 6. **Save and notify.** Row in `coach_proposals` *new*, then a push through `src/lib/push.ts`.
-7. **Accept.** A Server Action *new* applies the ticked changes in one `planWrite` with
+7. **Accept.** A Server Action *new* applies the ticked changes one by one with
    `assistantContext(userId, "adaptive-coach", reason)` (`src/lib/mcp/revisions.ts`) and the
-   limits on. Writer stays `assistant`, so no enum change and the Changes page shows them.
+   limits on (`applySessionOp` with a limit context; the volume change through the same check as
+   `manage_training_cycle` set_volume). Writer stays `assistant`, so no enum change and the Changes page shows them.
 8. **Expire.** A proposal expires at the end of its week, when a target's version moves, or (miss
    proposals) when a Garmin match arrives.
 
@@ -90,8 +92,8 @@ logeverylift ExternalSecret in the homelab repo.
 1. Key and switch: SDK `@anthropic-ai/sdk`, env vars, admin and key gate. Check: boots with and
    without the key.
 2. The coachInput function. Check: unit tests on a fixed week with one miss and one done session.
-3. Table, migration, the call, the dry-run check, cost and the monthly limit. Check: integration
-   tests with the client faked: saved, dropped by a limit, limit reached, refusal.
+3. Table, migration, the batch call, the JSON check, cost and the monthly limit. Check: integration
+   tests with the client faked: saved, invalid change dropped, monthly limit reached, refusal.
 4. Triggers and the loop. Check: integration tests with a fixed clock: 30-minute wait, 23:00 miss,
    Garmin match expires a miss.
 5. Home card (a widget in `src/lib/home/widgets/`) and the review sheet; Accept and Dismiss.

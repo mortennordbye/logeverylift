@@ -41,6 +41,7 @@ import { MAX_SCHEDULE_DAYS, startDayProblem } from "@/lib/utils/cycle-start";
 import { MAX_CYCLE_WEEKS, MIN_CYCLE_WEEKS } from "@/lib/validators/training-cycles";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, desc, eq } from "drizzle-orm";
+import { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 import { z } from "zod";
 
 const durationWeeks = z
@@ -51,9 +52,7 @@ const durationWeeks = z
 const endActionEnum = z.enum(["deload", "new_cycle", "rest", "none"]);
 const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 
-/** The range of an assistant's one-week volume change (set_volume). */
-export const SET_VOLUME_MIN = 50;
-export const SET_VOLUME_MAX = 110;
+export { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 
 const ENDURANCE_FIELDS_OFF =
   "Race, goal and athlete level are part of the endurance features, which are not on for this account. Only an admin can turn them on.";

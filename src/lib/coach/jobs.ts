@@ -1,0 +1,242 @@
+/**
+ * The adaptive coach's background work (docs/plans/adaptive-coach.md,
+ * sections 3 and 7). Server-only. `coachTick` runs every minute from
+ * src/instrumentation.ts:
+ *
+ * 1. At 23:00 in the user's time zone, queue a miss check for today.
+ * 2. Send the due checks as one Message Batch, after the monthly limit and
+ *    the "nothing to decide" rule.
+ * 3. Collect ended batches: open proposals, or failed with a short note.
+ *
+ * Every state change is a conditional update on the row's status, so two
+ * pods never send or store the same check twice.
+ */
+
+import { db } from "@/db";
+import { coachProposals, users } from "@/db/schema";
+import { coachAllowedFor } from "@/lib/coach/access";
+import { coachClient, coachRequest, coachSystem, type CoachBatchClient } from "@/lib/coach/claude";
+import { coachFacts } from "@/lib/coach/facts";
+import { env } from "@/lib/env";
+import { sessionCompliance } from "@/lib/session-compliance";
+import { getUserSettings } from "@/lib/user-settings";
+import { batchCostUsd, needsCall, parseProposal, type CoachTrigger } from "@/lib/utils/coach";
+import { instantInZone, localDateStr } from "@/lib/utils/user-date";
+import { and, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+
+/** A workout check waits this long, so the Garmin activity is in (D6). */
+export const COACH_WORKOUT_DELAY_MS = 30 * 60 * 1000;
+/** The hour, in the user's time zone, of the miss check (D3). */
+export const COACH_MISS_HOUR = 23;
+/** A batch still running after this long is cancelled (section 7, rule 1). */
+export const COACH_BATCH_TIMEOUT_MS = 6 * 60 * 60 * 1000;
+export const COACH_TICK_MS = 60 * 1000;
+
+async function localDay(userId: string, now: Date): Promise<{ day: string; timeZone: string | null }> {
+  const { timeZone } = await getUserSettings(userId);
+  return { day: localDateStr(now, timeZone), timeZone };
+}
+
+/**
+ * Queue a check of a finished workout (section 3, step 1). A second workout
+ * the same day joins the queued check and moves it 30 minutes on, so a brick
+ * is one call; once the check is sent, later workouts that day wait for the
+ * next day's checks (section 7, rule 3). Never throws: finishing a workout
+ * must not fail because of the coach.
+ */
+export async function queueWorkoutCheck(userId: string, workoutSessionId: number, now: Date = new Date()): Promise<void> {
+  try {
+    if (!(await coachAllowedFor(userId))) return;
+    const { day } = await localDay(userId, now);
+    const dueAt = new Date(now.getTime() + COACH_WORKOUT_DELAY_MS);
+    await db
+      .insert(coachProposals)
+      .values({ userId, trigger: "workout", triggerRefs: [workoutSessionId], day, dueAt })
+      .onConflictDoUpdate({
+        target: [coachProposals.userId, coachProposals.trigger, coachProposals.day],
+        set: {
+          triggerRefs: sql`array_append(array_remove(${coachProposals.triggerRefs}, ${workoutSessionId}), ${workoutSessionId})`,
+          dueAt,
+        },
+        setWhere: eq(coachProposals.status, "queued"),
+      });
+  } catch (e) {
+    console.error("[queueWorkoutCheck] failed", { userId, workoutSessionId, error: e instanceof Error ? e.message : "unknown" });
+  }
+}
+
+/** The planned sessions of a day that are still not done, skipped or excused. */
+async function openSessionsOn(userId: string, day: string): Promise<number[]> {
+  const rows = await sessionCompliance(userId, day, day);
+  return rows.filter((s) => s.state === "planned" || s.state === "missed" || s.state === "unconfirmed").map((s) => s.id);
+}
+
+/** Queue today's miss check for each coach user past 23:00 local time (section 3, step 2). */
+export async function queueMissChecks(now: Date = new Date()): Promise<void> {
+  const admins = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin"));
+  for (const { id: userId } of admins) {
+    if (!(await coachAllowedFor(userId))) continue;
+    const { day, timeZone } = await localDay(userId, now);
+    if (now < instantInZone(day, COACH_MISS_HOUR, 0, timeZone)) continue;
+    const [seen] = await db
+      .select({ id: coachProposals.id })
+      .from(coachProposals)
+      .where(and(eq(coachProposals.userId, userId), eq(coachProposals.trigger, "missed"), eq(coachProposals.day, day)));
+    if (seen) continue;
+    const refs = await openSessionsOn(userId, day);
+    // A day with no miss is stored as skipped, so the check runs once a day.
+    await db
+      .insert(coachProposals)
+      .values({ userId, trigger: "missed", triggerRefs: refs, day, dueAt: now, status: refs.length ? "queued" : "skipped", note: refs.length ? null : "no_miss" })
+      .onConflictDoNothing();
+  }
+}
+
+/** What this calendar month (UTC) has cost so far, in US dollars. */
+export async function monthSpendUsd(now: Date = new Date()): Promise<number> {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [row] = await db
+    .select({ total: sql<string | null>`sum(${coachProposals.costUsd})` })
+    .from(coachProposals)
+    .where(and(gte(coachProposals.createdAt, start), isNotNull(coachProposals.costUsd)));
+  return Number(row?.total ?? 0);
+}
+
+function triggerOf(row: typeof coachProposals.$inferSelect): CoachTrigger {
+  return row.trigger === "workout"
+    ? { kind: "workout", workoutSessionId: row.triggerRefs[row.triggerRefs.length - 1] }
+    : { kind: "missed", plannedSessionIds: row.triggerRefs };
+}
+
+async function closeAs(id: number, from: "queued" | "submitted", status: "skipped" | "failed", note: string) {
+  await db
+    .update(coachProposals)
+    .set({ status, note, decidedAt: new Date() })
+    .where(and(eq(coachProposals.id, id), eq(coachProposals.status, from)));
+}
+
+/** Send every due check as one batch (section 7, rules 1, 2 and 7). Returns the batch id, if one went out. */
+export async function submitDueChecks(client: CoachBatchClient, now: Date = new Date()): Promise<string | null> {
+  const due = await db
+    .select()
+    .from(coachProposals)
+    .where(and(eq(coachProposals.status, "queued"), lte(coachProposals.dueAt, now)));
+  if (!due.length) return null;
+
+  if ((await monthSpendUsd(now)) >= env.COACH_MONTHLY_USD) {
+    for (const row of due) await closeAs(row.id, "queued", "failed", "monthly_limit");
+    return null;
+  }
+
+  const system = await coachSystem();
+  const requests: { id: number; model: string; request: ReturnType<typeof coachRequest> }[] = [];
+  for (const row of due) {
+    // A user whose coach was turned off since the check was queued.
+    if (!(await coachAllowedFor(row.userId))) {
+      await closeAs(row.id, "queued", "skipped", "coach_off");
+      continue;
+    }
+    const facts = await coachFacts(row.userId, triggerOf(row), now);
+    if (!needsCall(facts)) {
+      await closeAs(row.id, "queued", "skipped", "nothing_to_decide");
+      continue;
+    }
+    const request = coachRequest(row.id, facts, system);
+    requests.push({ id: row.id, model: request.params.model, request });
+  }
+  if (!requests.length) return null;
+
+  // Claim the rows before the call; a pod that lost the race sends nothing.
+  const claimed = await db
+    .update(coachProposals)
+    .set({ status: "submitted", submittedAt: now })
+    .where(and(inArray(coachProposals.id, requests.map((r) => r.id)), eq(coachProposals.status, "queued")))
+    .returning({ id: coachProposals.id });
+  const mine = requests.filter((r) => claimed.some((c) => c.id === r.id));
+  if (!mine.length) return null;
+
+  try {
+    const batch = await client.messages.batches.create({ requests: mine.map((r) => r.request) });
+    for (const r of mine) {
+      await db.update(coachProposals).set({ batchId: batch.id, model: r.model }).where(eq(coachProposals.id, r.id));
+    }
+    return batch.id;
+  } catch (e) {
+    // Back to the queue: the next tick tries again.
+    await db.update(coachProposals).set({ status: "queued", submittedAt: null }).where(inArray(coachProposals.id, mine.map((r) => r.id)));
+    console.error("[submitDueChecks] batch create failed", { count: mine.length, error: e instanceof Error ? e.message : "unknown" });
+    return null;
+  }
+}
+
+type BatchResult = Awaited<ReturnType<CoachBatchClient["messages"]["batches"]["results"]>> extends AsyncIterable<infer R> ? R : never;
+
+async function storeResult(r: BatchResult): Promise<void> {
+  const id = Number(r.custom_id);
+  if (!Number.isInteger(id)) return;
+  if (r.result.type !== "succeeded") {
+    await closeAs(id, "submitted", "failed", r.result.type);
+    return;
+  }
+  const msg = r.result.message;
+  const usage = {
+    inputTokens: msg.usage.input_tokens,
+    outputTokens: msg.usage.output_tokens,
+    cacheReadTokens: msg.usage.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: msg.usage.cache_creation_input_tokens ?? 0,
+    costUsd: batchCostUsd(msg.model, msg.usage).toFixed(4),
+  };
+  const fail = (note: string) =>
+    db
+      .update(coachProposals)
+      .set({ status: "failed", note, decidedAt: new Date(), ...usage })
+      .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "submitted")));
+  if (msg.stop_reason === "refusal") return void (await fail("refusal"));
+  if (msg.stop_reason === "max_tokens") return void (await fail("max_tokens"));
+  const text = msg.content.find((b) => b.type === "text");
+  const proposal = text && text.type === "text" ? parseProposal(text.text) : null;
+  if (!proposal) return void (await fail("bad_json"));
+  await db
+    .update(coachProposals)
+    .set({ status: "open", summary: proposal.summary, changes: proposal.changes, dropped: proposal.dropped, ...usage })
+    .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "submitted")));
+}
+
+/** Store the results of every batch that ended; cancel one that ran too long (section 7, rule 1). */
+export async function collectResults(client: CoachBatchClient, now: Date = new Date()): Promise<void> {
+  const rows = await db
+    .selectDistinct({ batchId: coachProposals.batchId })
+    .from(coachProposals)
+    .where(and(eq(coachProposals.status, "submitted"), isNotNull(coachProposals.batchId)));
+  for (const { batchId } of rows) {
+    if (!batchId) continue;
+    try {
+      const batch = await client.messages.batches.retrieve(batchId);
+      if (batch.processing_status === "ended") {
+        for await (const r of await client.messages.batches.results(batchId)) await storeResult(r);
+        // A request the results did not list.
+        const left = await db
+          .select({ id: coachProposals.id })
+          .from(coachProposals)
+          .where(and(eq(coachProposals.batchId, batchId), eq(coachProposals.status, "submitted")));
+        for (const { id } of left) await closeAs(id, "submitted", "failed", "no_result");
+      } else if (now.getTime() - new Date(batch.created_at).getTime() > COACH_BATCH_TIMEOUT_MS && batch.processing_status === "in_progress") {
+        await client.messages.batches.cancel(batchId);
+      }
+    } catch (e) {
+      console.error("[collectResults] failed", { batchId, error: e instanceof Error ? e.message : "unknown" });
+    }
+  }
+}
+
+/** One run of the loop. Never throws. */
+export async function coachTick(client: CoachBatchClient | null = coachClient(), now: Date = new Date()): Promise<void> {
+  if (!client) return;
+  try {
+    await queueMissChecks(now);
+    await submitDueChecks(client, now);
+    await collectResults(client, now);
+  } catch (e) {
+    console.error("[coachTick] failed", e instanceof Error ? e.message : "unknown");
+  }
+}

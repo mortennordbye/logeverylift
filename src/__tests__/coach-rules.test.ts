@@ -2,8 +2,10 @@ import type { SessionCompliance } from "@/lib/session-compliance";
 import {
   COACH_MODEL_DEFAULT,
   COACH_MODEL_HARD,
+  batchCostUsd,
   coachUserMessage,
   needsCall,
+  parseProposal,
   pickModel,
   triggerSessions,
   type CoachFacts,
@@ -170,5 +172,47 @@ describe("coachUserMessage", () => {
 describe("triggerSessions", () => {
   it("a workout trigger finds the session the workout counted for", () => {
     expect(triggerSessions(facts({ sessions: [doneGreen, s({ id: 2, date: TODAY })] })).map((x) => x.id)).toEqual([1]);
+  });
+});
+
+describe("parseProposal", () => {
+  const empty = { sessionId: null, cycleId: null, expectedVersion: null, date: null, position: null, programId: null, label: null, notes: null, pct: null, memoryKind: null, text: null };
+
+  it("keeps valid changes without their nulls, and drops the invalid ones with why", () => {
+    const out = parseProposal(
+      JSON.stringify({
+        summary: "Knee sore. Make Thursday easy.",
+        changes: [
+          { ...empty, kind: "set_volume", cycleId: 4, expectedVersion: 9, pct: 90, reason: "Readiness low two days." },
+          { ...empty, kind: "set_volume", cycleId: 4, expectedVersion: 9, pct: 150, reason: "Too much." },
+          { ...empty, kind: "add_memory", memoryKind: "observation", text: "Left knee sore 2 Dec", reason: "From your answer." },
+        ],
+      }),
+    );
+    expect(out!.changes).toEqual([
+      { kind: "set_volume", cycleId: 4, expectedVersion: 9, pct: 90, reason: "Readiness low two days." },
+      { kind: "add_memory", memoryKind: "observation", text: "Left knee sore 2 Dec", reason: "From your answer." },
+    ]);
+    expect(out!.dropped).toEqual([{ change: expect.objectContaining({ pct: 150 }), why: "invalid" }]);
+  });
+
+  it("returns null for text that is not the proposal", () => {
+    expect(parseProposal("not json")).toBeNull();
+    expect(parseProposal(JSON.stringify({ changes: [] }))).toBeNull();
+  });
+
+  it("keeps at most six changes", () => {
+    const change = { ...empty, kind: "skip_session", sessionId: 1, expectedVersion: 1, reason: "r" };
+    const out = parseProposal(JSON.stringify({ summary: "s", changes: Array(8).fill(change) }));
+    expect(out!.changes).toHaveLength(6);
+    expect(out!.dropped.map((d) => d.why)).toEqual(["too_many", "too_many"]);
+  });
+});
+
+describe("batchCostUsd", () => {
+  it("is half the standard price, cache reads and writes included", () => {
+    // Opus: (10,000 x 4 + 15,000 x 0.2 + 1,000 x 5 + 3,000 x 20) / 1M / 2 = 0.054
+    expect(batchCostUsd(COACH_MODEL_HARD, { input_tokens: 10_000, cache_read_input_tokens: 15_000, cache_creation_input_tokens: 1_000, output_tokens: 3_000 })).toBe(0.054);
+    expect(batchCostUsd(COACH_MODEL_DEFAULT, { input_tokens: 10_000, output_tokens: 3_000 })).toBe(0.025);
   });
 });

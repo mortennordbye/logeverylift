@@ -6,8 +6,10 @@
 
 import type { SessionCompliance } from "@/lib/session-compliance";
 import type { ReadinessFlag } from "@/lib/utils/training-limits";
+import { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { mondayOf } from "@/lib/utils/session-compliance";
+import { z } from "zod";
 
 export const COACH_MODEL_DEFAULT = "claude-sonnet-5-5";
 export const COACH_MODEL_HARD = "claude-opus-5-5";
@@ -130,4 +132,122 @@ export function coachUserMessage(f: CoachFacts): string {
     sessions: f.sessions.filter((s) => s.date >= from && s.date <= to).map(compactSession),
   };
   return JSON.stringify(body, (_k, v) => (v === null ? undefined : v));
+}
+
+// ── The proposal the model returns (section 2) ───────────────────────────────
+
+export const COACH_CHANGE_KINDS = ["move_session", "skip_session", "change_session", "set_volume", "add_memory"] as const;
+export const COACH_MEMORY_KINDS_OUT = ["preference", "limit", "observation", "decision"] as const;
+export const SUMMARY_MAX = 280;
+export const REASON_MAX = 400;
+export const MAX_CHANGES = 6;
+
+const nullable = (type: string, extra: Record<string, unknown> = {}) => ({ type: [type, "null"], ...extra });
+
+/**
+ * The JSON schema of `output_config.format`. Flat on purpose: one object per
+ * change with every field present and null where the kind does not use it,
+ * so the model has one shape to fill. The kinds are checked again in code.
+ */
+export function proposalJsonSchema() {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["summary", "changes"],
+    properties: {
+      summary: { type: "string", description: `One or two plain sentences, at most ${SUMMARY_MAX} characters: what you saw and what you propose.` },
+      changes: {
+        type: "array",
+        description: `At most ${MAX_CHANGES} changes. An empty list when the plan should stay as it is.`,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "sessionId", "cycleId", "expectedVersion", "date", "position", "programId", "label", "notes", "pct", "memoryKind", "text", "reason"],
+          properties: {
+            kind: { type: "string", enum: [...COACH_CHANGE_KINDS] },
+            sessionId: nullable("integer"),
+            cycleId: nullable("integer"),
+            expectedVersion: nullable("integer"),
+            date: nullable("string", { description: "YYYY-MM-DD" }),
+            position: nullable("integer"),
+            programId: nullable("integer"),
+            label: nullable("string"),
+            notes: nullable("string"),
+            pct: nullable("integer"),
+            memoryKind: { type: ["string", "null"], enum: [...COACH_MEMORY_KINDS_OUT, null] },
+            text: nullable("string"),
+            reason: { type: "string", description: `Why, for the athlete, at most ${REASON_MAX} characters. Name the data and the rule.` },
+          },
+        },
+      },
+    },
+  };
+}
+
+const reason = z.string().trim().min(1).max(REASON_MAX);
+const id = z.number().int().positive();
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const coachChangeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("move_session"), sessionId: id, expectedVersion: id, date: day, position: z.number().int().min(1).max(3).nullish(), reason }),
+  z.object({ kind: z.literal("skip_session"), sessionId: id, expectedVersion: id, reason }),
+  z.object({
+    kind: z.literal("change_session"),
+    sessionId: id,
+    expectedVersion: id,
+    programId: id.nullish(),
+    label: z.string().max(100).nullish(),
+    notes: z.string().max(500).nullish(),
+    reason,
+  }),
+  z.object({ kind: z.literal("set_volume"), cycleId: id, expectedVersion: id, pct: z.number().int().min(SET_VOLUME_MIN).max(SET_VOLUME_MAX), reason }),
+  z.object({ kind: z.literal("add_memory"), memoryKind: z.enum(COACH_MEMORY_KINDS_OUT), text: z.string().trim().min(1).max(500), reason }),
+]);
+export type CoachChange = z.infer<typeof coachChangeSchema>;
+export type DroppedChange = { change: unknown; why: string };
+
+/** The model's JSON, checked: the changes that parse, and the ones that do not with why. */
+export function parseProposal(text: string): { summary: string; changes: CoachChange[]; dropped: DroppedChange[] } | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const top = z.object({ summary: z.string().trim().min(1), changes: z.array(z.unknown()) }).safeParse(raw);
+  if (!top.success) return null;
+  const changes: CoachChange[] = [];
+  const dropped: DroppedChange[] = [];
+  for (const c of top.data.changes.slice(0, MAX_CHANGES)) {
+    // The flat schema sends every field; a null the kind does not use must not fail it.
+    const clean = c && typeof c === "object" ? Object.fromEntries(Object.entries(c).filter(([, v]) => v !== null)) : c;
+    const parsed = coachChangeSchema.safeParse(clean);
+    if (parsed.success) changes.push(parsed.data);
+    else dropped.push({ change: c, why: "invalid" });
+  }
+  for (const c of top.data.changes.slice(MAX_CHANGES)) dropped.push({ change: c, why: "too_many" });
+  return { summary: top.data.summary.slice(0, SUMMARY_MAX), changes, dropped };
+}
+
+// ── Cost (section 7) ─────────────────────────────────────────────────────────
+
+/** US dollars per million tokens, standard rates; batches pay half. */
+const PRICES: Record<CoachModel, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
+  [COACH_MODEL_DEFAULT]: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  [COACH_MODEL_HARD]: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+};
+
+export type CoachUsage = {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+};
+
+/** The cost of one batch result in US dollars, rounded to 4 decimals. */
+export function batchCostUsd(model: string, u: CoachUsage): number {
+  const p = PRICES[model as CoachModel] ?? PRICES[COACH_MODEL_HARD];
+  const full =
+    u.input_tokens * p.input + u.output_tokens * p.output + (u.cache_read_input_tokens ?? 0) * p.cacheRead + (u.cache_creation_input_tokens ?? 0) * p.cacheWrite;
+  return Math.round((full / 1_000_000 / 2) * 10_000) / 10_000;
 }
