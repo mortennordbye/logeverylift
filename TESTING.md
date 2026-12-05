@@ -125,7 +125,7 @@ and serves the standalone production build on port 3917
 (`scripts/e2e-serve.sh`). It never reuses a running server, because one left
 over from an interrupted run was built from older code. Projects: `webkit`
 (iPhone 14 Pro) and `chromium` (Pixel 7). Specs run in parallel (up to 4
-workers locally, 2 per machine in CI, where the suite is split across two
+workers locally, 2 per machine in CI, where the suite is split across four
 machines with `--shard`); each worker has its own account, so a spec may
 assume nothing about data it did not create or seed. `E2E_WORKERS=1` runs
 them one at a time.

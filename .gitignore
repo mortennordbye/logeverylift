@@ -78,3 +78,6 @@ Thumbs.db
 
 # Journey review captures (pnpm journeys): screenshots of demo accounts, never committed
 /.journeys/
+
+# Vitest blob reports (CI test shards)
+.vitest-reports/
