@@ -91,7 +91,6 @@ export async function sendDueRidePushes(now = Date.now()): Promise<{ claimed: nu
   }
   result.skipped = due.length - latest.size;
 
-  const webpush = (await import("web-push")).default;
   const rideRows = await db
     .select({ id: rides.id, userId: rides.userId, heartbeatAt: rides.heartbeatAt, programExerciseId: rides.programExerciseId, programId: programExercises.programId })
     // plan-read: includes deleted (the link of a running ride stays, as the ride's plan is frozen)
@@ -113,27 +112,48 @@ export async function sendDueRidePushes(now = Date.now()): Promise<{ claimed: nu
       tag: ridePushTag(ride.id),
       url: ride.programId !== null && ride.programExerciseId !== null ? ridePushUrl(ride.programId, ride.programExerciseId) : "/",
     };
-    const devices = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, row.userId));
-    for (const d of devices) {
-      try {
-        await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(payload), {
-          vapidDetails: keys,
-          // A step alert is worth nothing a minute late. No Topic header: it would show the push service the ride id.
-          TTL: 60,
-          urgency: "high",
-          // A push service that does not answer must not hold the loop (web-push sets no timeout of its own).
-          timeout: 10_000,
-        });
-        result.sent++;
-        await db.update(pushSubscriptions).set({ lastUsedAt: new Date(now) }).where(eq(pushSubscriptions.id, d.id));
-      } catch (e) {
-        const status = (e as WebPushError)?.statusCode;
-        if (status === 404 || status === 410) {
-          await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.id, d.id), eq(pushSubscriptions.endpoint, d.endpoint)));
-          result.gone++;
-        } else {
-          console.error("[ridePush] send failed", { rideId: ride.id, subscriptionId: d.id, status: status ?? null });
-        }
+    // A step alert is worth nothing a minute late. No Topic header: it would show the push service the ride id.
+    const sent = await pushToUser(row.userId, payload, { ttl: 60, urgency: "high", log: "ridePush" }, now);
+    result.sent += sent.sent;
+    result.gone += sent.gone;
+  }
+  return result;
+}
+
+/**
+ * Send one push to every device of a user. A device whose push service
+ * answers 404 or 410 has gone and is deleted; other failures are logged.
+ * Does nothing when push is off.
+ */
+export async function pushToUser(
+  userId: string,
+  payload: PushPayload,
+  opts: { ttl: number; urgency: "high" | "normal"; /** The log tag, such as "ridePush". */ log: string },
+  now = Date.now(),
+): Promise<{ sent: number; gone: number }> {
+  const keys = pushKeys();
+  const result = { sent: 0, gone: 0 };
+  if (!keys) return result;
+  const webpush = (await import("web-push")).default;
+  const devices = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
+  for (const d of devices) {
+    try {
+      await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(payload), {
+        vapidDetails: keys,
+        TTL: opts.ttl,
+        urgency: opts.urgency,
+        // A push service that does not answer must not hold the loop (web-push sets no timeout of its own).
+        timeout: 10_000,
+      });
+      result.sent++;
+      await db.update(pushSubscriptions).set({ lastUsedAt: new Date(now) }).where(eq(pushSubscriptions.id, d.id));
+    } catch (e) {
+      const status = (e as WebPushError)?.statusCode;
+      if (status === 404 || status === 410) {
+        await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.id, d.id), eq(pushSubscriptions.endpoint, d.endpoint)));
+        result.gone++;
+      } else {
+        console.error(`[${opts.log}] send failed`, { subscriptionId: d.id, status: status ?? null });
       }
     }
   }

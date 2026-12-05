@@ -10,6 +10,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 ## New features — additive
 
+### General notifications: one control, a switch per kind, coach and missed-session pushes
+- **What:** One notification system that every feature uses. An "Allow notifications" control in Settings, so permission no longer needs the bike or run step alerts row. A switch per kind of notification. One send function for all kinds. First kinds: "program updated" (a new coach proposal, and maybe the weekly sync or a progression change), and a push at 20:00 for a planned session that is not logged, which opens the existing missed-session question (`missedReason`) and gives the answer to the coach.
+- **Why deferred:** The owner asked on 2026-12-05 to build the adaptive coach first (docs/plans/adaptive-coach.md) and to work out this system in more detail later. Open questions from that day: how the 20:00 question and the coach's 23:00 miss check work together, and which changes count as "program updated".
+- **Unblocked by:** The adaptive coach merged, and the owner's answers to the open questions.
+- **Touchpoints:** `src/lib/push.ts`, `src/lib/push-client.ts`, `public/push-sw.js`, `src/components/features/bike/StepAlerts.tsx` (today the only place that asks for permission), `src/lib/session-answers.ts`, and `docs/plans/web-push-and-reminders.md` (the older push and reminders brief, which overlaps).
+
 ### A run switched between Treadmill and Outdoor counts as one mode
 - **What:** `setRunMode` switches a paused run, and the steps after the switch run in the new mode. But `rides.mode` and `plan.mode` hold only the last mode, and the readers treat every step as that mode. `runPlanHistory` drops treadmill steps of a run that ended outdoors from the belt history, and never counts outdoor steps of a run that ended on the treadmill as easy-pace history. The results table (`RunResults`, given `plan.mode`) and the run load in `src/lib/training-load.ts` (`run.mode`) count a mixed run as all one mode. Store the mode on each step (for example a `mode` on each plan step, set in `switchRunPlan`) and read it there.
 - **Why deferred:** Found in the review of the mode switch PR (#301). Switching mid-run is rare, and the fix touches every reader of the run mode, so it is not part of that PR.
@@ -28,11 +34,11 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **Unblocked by:** The owner saying the hand-logged path should show steps, and which plan it judges against (today's program, or nothing when it changed).
 - **Touchpoints:** `src/lib/session-check.ts` (`workoutSessionCheck`, `hasSessionCheck`), `src/lib/bike-exercise-view.ts` (`handResultsView`).
 
-### Turn on ride step alerts in prod (VAPID keys)
-- **What:** Ride and run step alerts (web push, docs/plans/bike-ride-logger.md 4.7, docs/plans/run-logger.md step 6) are built but off in prod, because no VAPID keys are set. Make a key pair (`npx web-push generate-vapid-keys`), store `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in Bitwarden Secrets Manager (the `secrets` skill), add the three to the logeverylift ExternalSecret in the homelab repo (`k8s/talos/apps/logeverylift`), and check that the pod env has them and the log says `[ridePush] alerts send every 5s`. Then do the owner check of the brief's section 8: a ride with the phone locked, a push at each step and one minute before. And the run check: an outdoor run with the phone locked, an alert at each step and one at the start and end of a strides block.
-- **Why deferred:** The owner chose not to wire the keys in this build (bike D7, run R7).
-- **Unblocked by:** The owner's go.
-- **Touchpoints:** `src/lib/env.ts` (the three vars, all or none), `src/lib/push.ts` (`pushKeys`, `startRidePushLoop`), `src/instrumentation.ts`, `public/push-sw.js`, the ExternalSecret in the homelab repo.
+### Owner check of ride and run step alerts on a phone
+- **What:** Web push is on in prod since 2026-12-05 (VAPID keys set, homelab PR #2477; the pod log shows `[ridePush] alerts send every 5s`). Still to do is the owner check of docs/plans/bike-ride-logger.md section 8: a ride with the phone locked, a push at each step and one minute before. And the run check: an outdoor run with the phone locked, an alert at each step and one at the start and end of a strides block.
+- **Why deferred:** It needs the owner on a real ride and run.
+- **Unblocked by:** The owner's next ride and outdoor run.
+- **Touchpoints:** `src/lib/push.ts` (`pushKeys`, `startRidePushLoop`), `public/push-sw.js`.
 
 ### Swim on the ride logger's parts (D1)
 - **What:** Give swim exercises what the bike got in docs/plans/bike-ride-logger.md: the exercise screen with the planned profile and step list, a server-kept session with a frozen plan and events driven by one timeline, each step saved when it ends, a results table and summary, step alerts and the Garmin fill. Swim keeps today's steps and the old guided player (`/planned/[id]/play`). Run has its own brief, docs/plans/run-logger.md.

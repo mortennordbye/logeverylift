@@ -71,6 +71,10 @@ export default defineConfig({
       E2E_WORKERS: String(WORKERS),
       // Turns the Garmin section on (for admin accounts), so e2e/garmin.spec.ts can open it. Test-only key.
       GARMIN_KEY_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"),
+      // Turns the adaptive coach on (for admin accounts), so e2e/coach-proposal.spec.ts sees its card.
+      // A fake key, and a closed local port, so the coach loop never reaches Anthropic.
+      ANTHROPIC_API_KEY: "sk-ant-e2e-fake",
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
     },
   },
   projects: [

@@ -14,6 +14,7 @@ import {
   athleteThresholds,
   thresholdProposals,
   coachMemory,
+  coachProposals,
   customWeightUsage,
   dismissedMakeups,
   exerciseNotes,
@@ -113,6 +114,7 @@ export async function resetE2EUser(email: string): Promise<void> {
     await tx.delete(programs).where(eq(programs.userId, userId));
     await tx.delete(planRevisions).where(eq(planRevisions.userId, userId));
     await tx.delete(coachMemory).where(eq(coachMemory.userId, userId));
+    await tx.delete(coachProposals).where(eq(coachProposals.userId, userId));
     await tx.delete(athleteProfiles).where(eq(athleteProfiles.userId, userId));
     // Before the thresholds: an accepted proposal points at its threshold.
     await tx.delete(thresholdProposals).where(eq(thresholdProposals.userId, userId));

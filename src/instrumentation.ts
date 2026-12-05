@@ -92,6 +92,14 @@ export async function register() {
   const { startRidePushLoop, RIDE_PUSH_TICK_MS } = await import("@/lib/push");
   if (startRidePushLoop()) console.log(`[ridePush] alerts send every ${RIDE_PUSH_TICK_MS / 1000}s`);
 
+  // Adaptive coach (docs/plans/adaptive-coach.md): miss checks at 23:00, due
+  // checks sent as Message Batches, results collected. Only with the API key.
+  if (env.ANTHROPIC_API_KEY) {
+    const { coachTick, COACH_TICK_MS } = await import("@/lib/coach/jobs");
+    setInterval(() => void coachTick(), COACH_TICK_MS).unref();
+    console.log(`[coach] checks run every ${COACH_TICK_MS / 1000}s`);
+  }
+
   const adminEmail = env.ADMIN_EMAIL;
   const adminPassword = env.ADMIN_PASSWORD;
   const adminName = env.ADMIN_NAME;

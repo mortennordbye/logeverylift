@@ -37,6 +37,11 @@ const envSchema = z.object({
     .string()
     .refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 bytes, base64")
     .optional(),
+  // The adaptive coach (docs/plans/adaptive-coach.md): an Anthropic API key,
+  // also the feature flag (unset: the coach is off), and the monthly spend
+  // limit in US dollars. Admin accounts only (src/lib/coach/access.ts).
+  ANTHROPIC_API_KEY: unsetIfEmpty(z.string().optional()),
+  COACH_MONTHLY_USD: unsetIfEmpty(z.coerce.number().positive().max(1000).default(50)),
   // Web push for ride step alerts (src/lib/push.ts). All three or none: unset,
   // push is off and the bike screen says "Step alerts are off". Make a pair
   // with `npx web-push generate-vapid-keys`.
@@ -89,6 +94,8 @@ function loadEnv(): Env {
       VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
       VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
       VAPID_SUBJECT: process.env.VAPID_SUBJECT,
+      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+      COACH_MONTHLY_USD: process.env.COACH_MONTHLY_USD,
     });
   }
 

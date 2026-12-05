@@ -42,6 +42,7 @@
     "journeys:page": "tsx scripts/journeys/review-page.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
     "@better-auth/mcp": "^1.7.17",
     "@better-auth/oauth-provider": "^1.7.17",
     "@dnd-kit/core": "^6.3.1",

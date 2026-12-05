@@ -12,6 +12,7 @@ import {
   athleteThresholds,
   thresholdProposals,
   coachMemory,
+  coachProposals,
   exerciseNotes,
   exercisePrs,
   exercises,
@@ -171,6 +172,7 @@ export async function collectUserData(userId: string) {
     // The change history of the user's programs and cycles (docs/plans/revisions.md, 6).
     plan_revisions: await db.select().from(planRevisions).where(eq(planRevisions.userId, userId)),
     coach_memory: await db.select().from(coachMemory).where(eq(coachMemory.userId, userId)),
+    coach_proposals: await db.select().from(coachProposals).where(eq(coachProposals.userId, userId)),
     // The athlete profile (docs/plans/athlete-profile.md, 4).
     athlete_profiles: await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId)),
     athlete_thresholds: await db.select().from(athleteThresholds).where(eq(athleteThresholds.userId, userId)),

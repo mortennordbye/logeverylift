@@ -203,7 +203,7 @@ describe("the default home per user type (U2)", () => {
   });
 
   it("the slots hold the notices in the old page's order", () => {
-    expect(noticesIn("top")).toEqual(["policy", "checkin", "illness"]);
+    expect(noticesIn("top")).toEqual(["policy", "checkin", "illness", "coach"]);
     expect(noticesIn("afterTraining")).toEqual(["readinessSwap", "didYouDoIt", "missed"]);
     expect(noticesIn("end")).toEqual(["share"]);
   });
