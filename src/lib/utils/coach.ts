@@ -23,7 +23,7 @@ export const COACH_AHEAD_DAYS = 7;
 export const COACH_RACE_SOON_DAYS = 28;
 
 export type CoachTrigger =
-  | { kind: "workout"; workoutSessionId: number }
+  | { kind: "workout"; workoutSessionIds: number[] }
   | { kind: "missed"; plannedSessionIds: number[] };
 
 export type CoachFacts = {
@@ -57,7 +57,7 @@ export type CoachFacts = {
 /** The sessions the trigger is about: the one the workout counted for, or the missed ones. */
 export function triggerSessions(f: CoachFacts): SessionCompliance[] {
   const t = f.trigger;
-  if (t.kind === "workout") return f.sessions.filter((s) => s.loggedSessionId === t.workoutSessionId);
+  if (t.kind === "workout") return f.sessions.filter((s) => s.loggedSessionId != null && t.workoutSessionIds.includes(s.loggedSessionId));
   return f.sessions.filter((s) => t.plannedSessionIds.includes(s.id));
 }
 
@@ -75,7 +75,9 @@ export function needsCall(f: CoachFacts): boolean {
   const mine = triggerSessions(f);
   if (f.trigger.kind === "missed") return mine.some((s) => s.state === "missed" || s.state === "planned" || s.state === "unconfirmed");
   if (f.readiness) return true;
-  if (mine.length === 0) return true;
+  // A workout that counted for no planned session is extra load.
+  const t = f.trigger;
+  if (t.workoutSessionIds.some((id) => !mine.some((s) => s.loggedSessionId === id))) return true;
   return mine.some((s) => s.band !== "green" && s.band !== "done");
 }
 
@@ -280,7 +282,7 @@ export function modelLabel(model: string | null): string | null {
 /** "After Tuesday's Bike intervals", "Missed today's Tempo run". */
 export function coachHeadline(trigger: string, day: string, names: string[], today?: string): string {
   const when = day === today ? "today's" : day === (today && addDaysStr(today, -1)) ? "yesterday's" : `${weekday(day)}'s`;
-  if (trigger === "workout") return names[0] ? `After ${when} ${names[0]}` : `After ${when} workout`;
+  if (trigger === "workout") return names.length ? `After ${when} ${names.join(" and ")}` : `After ${when} workout`;
   if (names.length === 0) return `Missed a session on ${weekday(day)}`;
   if (names.length === 1) return `Missed ${when} ${names[0]}`;
   return `Missed ${names.length} sessions on ${weekday(day)}`;

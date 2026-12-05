@@ -51,14 +51,15 @@ async function programNames(userId: string, ids: number[]): Promise<Map<number, 
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-async function workoutName(userId: string, id: number): Promise<string | null> {
+async function workoutNames(userId: string, ids: number[]): Promise<string[]> {
+  if (!ids.length) return [];
   // plan-read: includes deleted (the finished workout keeps its program's name)
-  const [row] = await db
-    .select({ name: programs.name })
+  const rows = await db
+    .select({ id: workoutSessions.id, name: programs.name })
     .from(workoutSessions)
     .leftJoin(programs, eq(programs.id, workoutSessions.programId))
-    .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.id, id)));
-  return row?.name ?? null;
+    .where(and(eq(workoutSessions.userId, userId), inArray(workoutSessions.id, ids)));
+  return ids.flatMap((id) => rows.find((r) => r.id === id)?.name ?? []);
 }
 
 /** The newest open proposal as the Home card shows it, or null. Call only for a user with the coach. */
@@ -74,12 +75,12 @@ export async function openCoachProposal(userId: string, today: string): Promise<
   const sessionIds = changes.flatMap((c) => ("sessionId" in c ? [c.sessionId] : []));
   if (p.trigger === "missed") sessionIds.push(...p.triggerRefs);
   const programIds = changes.flatMap((c) => (c.kind === "change_session" && c.programId != null ? [c.programId] : []));
-  const [sessions, progs, workout] = await Promise.all([
+  const [sessions, progs, workouts] = await Promise.all([
     sessionNames(userId, [...new Set(sessionIds)]),
     programNames(userId, [...new Set(programIds)]),
-    p.trigger === "workout" && p.triggerRefs[0] ? workoutName(userId, p.triggerRefs[0]) : Promise.resolve(null),
+    p.trigger === "workout" ? workoutNames(userId, p.triggerRefs) : Promise.resolve([]),
   ]);
-  const names = p.trigger === "workout" ? (workout ? [workout] : []) : p.triggerRefs.flatMap((id) => sessions.get(id)?.name ?? []);
+  const names = p.trigger === "workout" ? workouts : p.triggerRefs.flatMap((id) => sessions.get(id)?.name ?? []);
   const model = modelLabel(p.model);
   const cost = p.note === "answer_cache" ? "no cost" : `$${Number(p.costUsd ?? 0).toFixed(2)}`;
   return {

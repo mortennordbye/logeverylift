@@ -25,9 +25,11 @@ export async function acceptCoachProposal(data: unknown): Promise<ActionResult<{
   }
   try {
     const outcomes = await acceptProposal(auth.user.id, parsed.data.id, parsed.data.picks);
-    // No revalidatePath here: Home would render again without the proposal
-    // and unmount the sheet before it can show a refused change. The card
-    // refreshes the page itself when the sheet closes.
+    // Not Home: it would render again without the proposal and unmount the
+    // sheet before it can show a refused change. The card refreshes Home
+    // itself when the sheet closes. The plan pages show the moved sessions.
+    revalidatePath("/more/calendar");
+    revalidatePath("/cycles", "layout");
     return { success: true, data: { outcomes } };
   } catch (e) {
     if (e instanceof ProposalClosedError) return { success: false, error: e.message };

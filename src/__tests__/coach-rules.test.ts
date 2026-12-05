@@ -53,7 +53,7 @@ const READINESS: ReadinessFlag = {
 function facts(p: Partial<CoachFacts>): CoachFacts {
   return {
     today: TODAY,
-    trigger: { kind: "workout", workoutSessionId: 500 },
+    trigger: { kind: "workout", workoutSessionIds: [500] },
     athlete: null,
     injuries: [],
     memory: [],
@@ -87,6 +87,13 @@ describe("needsCall", () => {
 
   it("a workout that counted for no planned session is extra load: call", () => {
     expect(needsCall(facts({ sessions: [s({ id: 2, date: TODAY })] }))).toBe(true);
+  });
+
+  it("a brick: the first workout short and the second as planned is still a call", () => {
+    const trigger = { kind: "workout" as const, workoutSessionIds: [500, 501] };
+    const run = s({ id: 2, date: TODAY, state: "done", band: "green", loggedSessionId: 501, ratio: 1 });
+    expect(needsCall(facts({ trigger, sessions: [doneShort, run] }))).toBe(true);
+    expect(needsCall(facts({ trigger, sessions: [doneGreen, run] }))).toBe(false);
   });
 
   it("a miss check whose session was done after all: no call", () => {
@@ -147,7 +154,7 @@ describe("coachUserMessage", () => {
     ];
     const msg = JSON.parse(coachUserMessage(facts({ sessions })));
     expect(msg.sessions.map((x: { id: number }) => x.id)).toEqual([8, 1, 9]);
-    expect(msg.trigger).toEqual({ kind: "workout", workoutSessionId: 500, sessions: [1] });
+    expect(msg.trigger).toEqual({ kind: "workout", workoutSessionIds: [500], sessions: [1] });
     expect("athlete" in msg).toBe(false);
     expect("label" in msg.sessions[0]).toBe(false);
     expect(msg.sessions[1]).toMatchObject({ id: 1, version: 1, state: "done", band: "orange", ratio: 0.6 });
@@ -224,6 +231,7 @@ describe("card labels", () => {
   it("says what the check was about", () => {
     expect(coachHeadline("workout", "2026-12-01", ["Bike intervals"])).toBe("After Tuesday's Bike intervals");
     expect(coachHeadline("workout", "2026-12-01", [])).toBe("After Tuesday's workout");
+    expect(coachHeadline("workout", "2026-12-01", ["Bike", "Run"])).toBe("After Tuesday's Bike and Run");
     expect(coachHeadline("missed", "2026-12-02", ["Tempo run"])).toBe("Missed Wednesday's Tempo run");
     expect(coachHeadline("missed", "2026-12-02", ["A", "B"])).toBe("Missed 2 sessions on Wednesday");
     expect(coachHeadline("missed", "2026-12-02", [])).toBe("Missed a session on Wednesday");

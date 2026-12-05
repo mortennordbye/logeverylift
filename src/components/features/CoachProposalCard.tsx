@@ -81,7 +81,8 @@ export function CoachProposalCard({ proposal }: { proposal: CoachCardView }) {
         <span className="block text-[15px] font-semibold leading-snug">{proposal.summary}</span>
       </button>
 
-      <BottomSheet open={open} onClose={() => !saving && setOpen(false)} blur>
+      {/* After Accept the proposal is closed: any way out of the sheet refreshes Home. */}
+      <BottomSheet open={open} onClose={() => (outcomes ? finish() : !saving && setOpen(false))} blur>
         <div className="flex flex-col rounded-t-2xl bg-background" style={{ maxHeight: "85dvh" }} data-testid="coach-sheet">
           <div className="flex shrink-0 items-start justify-between gap-2 px-4 pb-2 pt-5">
             <div className="min-w-0">

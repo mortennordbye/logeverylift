@@ -20,11 +20,11 @@ import { coachFacts } from "@/lib/coach/facts";
 import { env } from "@/lib/env";
 import { sessionCompliance } from "@/lib/session-compliance";
 import { getUserSettings } from "@/lib/user-settings";
-import { batchCostUsd, needsCall, parseProposal, type CoachTrigger } from "@/lib/utils/coach";
+import { COACH_MODEL_HARD, batchCostUsd, needsCall, parseProposal, pickModel, type CoachTrigger } from "@/lib/utils/coach";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { mondayOf } from "@/lib/utils/session-compliance";
 import { instantInZone, localDateStr } from "@/lib/utils/user-date";
-import { and, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 
 /** A workout check waits this long, so the Garmin activity is in (D6). */
 export const COACH_WORKOUT_DELAY_MS = 30 * 60 * 1000;
@@ -33,6 +33,11 @@ export const COACH_MISS_HOUR = 23;
 /** A batch still running after this long is cancelled (section 7, rule 1). */
 export const COACH_BATCH_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 export const COACH_TICK_MS = 60 * 1000;
+/** A claim with no batch id after this long was lost (the pod stopped mid-submit). */
+export const COACH_LOST_CLAIM_MS = 10 * 60 * 1000;
+/** Rough costs of one check at batch price, above the measured $0.03 and $0.07 (section 7). */
+export const COACH_ESTIMATE_USD = 0.05;
+export const COACH_ESTIMATE_HARD_USD = 0.1;
 
 async function localDay(userId: string, now: Date): Promise<{ day: string; timeZone: string | null }> {
   const { timeZone } = await getUserSettings(userId);
@@ -42,9 +47,10 @@ async function localDay(userId: string, now: Date): Promise<{ day: string; timeZ
 /**
  * Queue a check of a finished workout (section 3, step 1). A second workout
  * the same day joins the queued check and moves it 30 minutes on, so a brick
- * is one call; once the check is sent, later workouts that day wait for the
- * next day's checks (section 7, rule 3). Never throws: finishing a workout
- * must not fail because of the coach.
+ * is one call. A check that closed with no call (skipped) opens again for
+ * it. Once the day's check was sent, a later workout that day gets no check
+ * of its own: at most one call per day (section 7, rule 3). Never throws:
+ * finishing a workout must not fail because of the coach.
  */
 export async function queueWorkoutCheck(userId: string, workoutSessionId: number, now: Date = new Date()): Promise<void> {
   try {
@@ -59,8 +65,11 @@ export async function queueWorkoutCheck(userId: string, workoutSessionId: number
         set: {
           triggerRefs: sql`array_append(array_remove(${coachProposals.triggerRefs}, ${workoutSessionId}), ${workoutSessionId})`,
           dueAt,
+          status: "queued",
+          note: null,
+          decidedAt: null,
         },
-        setWhere: eq(coachProposals.status, "queued"),
+        setWhere: inArray(coachProposals.status, ["queued", "skipped"]),
       });
   } catch (e) {
     console.error("[queueWorkoutCheck] failed", { userId, workoutSessionId, error: e instanceof Error ? e.message : "unknown" });
@@ -77,20 +86,25 @@ async function openSessionsOn(userId: string, day: string): Promise<number[]> {
 export async function queueMissChecks(now: Date = new Date()): Promise<void> {
   const admins = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin"));
   for (const { id: userId } of admins) {
-    if (!(await coachAllowedFor(userId))) continue;
-    const { day, timeZone } = await localDay(userId, now);
-    if (now < instantInZone(day, COACH_MISS_HOUR, 0, timeZone)) continue;
-    const [seen] = await db
-      .select({ id: coachProposals.id })
-      .from(coachProposals)
-      .where(and(eq(coachProposals.userId, userId), eq(coachProposals.trigger, "missed"), eq(coachProposals.day, day)));
-    if (seen) continue;
-    const refs = await openSessionsOn(userId, day);
-    // A day with no miss is stored as skipped, so the check runs once a day.
-    await db
-      .insert(coachProposals)
-      .values({ userId, trigger: "missed", triggerRefs: refs, day, dueAt: now, status: refs.length ? "queued" : "skipped", note: refs.length ? null : "no_miss" })
-      .onConflictDoNothing();
+    // One user's bad data must not stop the others.
+    try {
+      if (!(await coachAllowedFor(userId))) continue;
+      const { day, timeZone } = await localDay(userId, now);
+      if (now < instantInZone(day, COACH_MISS_HOUR, 0, timeZone)) continue;
+      const [seen] = await db
+        .select({ id: coachProposals.id })
+        .from(coachProposals)
+        .where(and(eq(coachProposals.userId, userId), eq(coachProposals.trigger, "missed"), eq(coachProposals.day, day)));
+      if (seen) continue;
+      const refs = await openSessionsOn(userId, day);
+      // A day with no miss is stored as skipped, so the check runs once a day.
+      await db
+        .insert(coachProposals)
+        .values({ userId, trigger: "missed", triggerRefs: refs, day, dueAt: now, status: refs.length ? "queued" : "skipped", note: refs.length ? null : "no_miss" })
+        .onConflictDoNothing();
+    } catch (e) {
+      console.error("[queueMissChecks] user failed", { userId, error: e instanceof Error ? e.message : "unknown" });
+    }
   }
 }
 
@@ -106,8 +120,16 @@ export async function monthSpendUsd(now: Date = new Date()): Promise<number> {
 
 function triggerOf(row: typeof coachProposals.$inferSelect): CoachTrigger {
   return row.trigger === "workout"
-    ? { kind: "workout", workoutSessionId: row.triggerRefs[row.triggerRefs.length - 1] }
+    ? { kind: "workout", workoutSessionIds: row.triggerRefs }
     : { kind: "missed", plannedSessionIds: row.triggerRefs };
+}
+
+/** A newer proposal replaces the user's older open ones: Home shows one at a time. */
+async function supersedeOlder(userId: string, id: number): Promise<void> {
+  await db
+    .update(coachProposals)
+    .set({ status: "expired", note: "superseded", decidedAt: new Date() })
+    .where(and(eq(coachProposals.userId, userId), eq(coachProposals.status, "open"), ne(coachProposals.id, id)));
 }
 
 async function closeAs(id: number, from: "queued" | "submitted", status: "skipped" | "failed", note: string) {
@@ -143,6 +165,7 @@ async function reuseAnswer(id: number, userId: string, hash: string, now: Date):
     .set({ status: "open", note: "answer_cache", inputHash: hash, model: hit.model, summary: hit.summary, changes: hit.changes, dropped: hit.dropped, costUsd: "0" })
     .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "queued")))
     .returning({ id: coachProposals.id });
+  if (done) await supersedeOlder(userId, id);
   return Boolean(done);
 }
 
@@ -160,22 +183,38 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
   }
 
   const plain = await coachSystem();
+  // What is left of the month: the spend so far, minus an estimate for the
+  // checks still running, so one batch cannot go far past the limit.
+  const inFlight = await db.select({ model: coachProposals.model }).from(coachProposals).where(eq(coachProposals.status, "submitted"));
+  let budget = env.COACH_MONTHLY_USD - (await monthSpendUsd(now)) - inFlight.reduce((sum, r) => sum + checkEstimateUsd(r.model), 0);
   const pending: { row: typeof due[number]; facts: Awaited<ReturnType<typeof coachFacts>> }[] = [];
   for (const row of due) {
-    // A user whose coach was turned off since the check was queued.
-    if (!(await coachAllowedFor(row.userId))) {
-      await closeAs(row.id, "queued", "skipped", "coach_off");
-      continue;
+    // One bad row must not stop the loop for the others: it fails on its own.
+    try {
+      // A user whose coach was turned off since the check was queued.
+      if (!(await coachAllowedFor(row.userId))) {
+        await closeAs(row.id, "queued", "skipped", "coach_off");
+        continue;
+      }
+      const facts = await coachFacts(row.userId, triggerOf(row), now);
+      if (!needsCall(facts)) {
+        await closeAs(row.id, "queued", "skipped", "nothing_to_decide");
+        continue;
+      }
+      // The answer cache (section 7, rule 5): the same input as an earlier check gets its answer, no call.
+      const hash = requestHash(coachRequest(row.id, facts, plain).params);
+      if (await reuseAnswer(row.id, row.userId, hash, now)) continue;
+      const estimate = checkEstimateUsd(pickModel(facts));
+      if (estimate > budget) {
+        await closeAs(row.id, "queued", "failed", "monthly_limit");
+        continue;
+      }
+      budget -= estimate;
+      pending.push({ row, facts });
+    } catch (e) {
+      console.error("[submitDueChecks] check failed", { id: row.id, error: e instanceof Error ? e.message : "unknown" });
+      await closeAs(row.id, "queued", "failed", "facts_error");
     }
-    const facts = await coachFacts(row.userId, triggerOf(row), now);
-    if (!needsCall(facts)) {
-      await closeAs(row.id, "queued", "skipped", "nothing_to_decide");
-      continue;
-    }
-    // The answer cache (section 7, rule 5): the same input as an earlier check gets its answer, no call.
-    const hash = requestHash(coachRequest(row.id, facts, plain).params);
-    if (await reuseAnswer(row.id, row.userId, hash, now)) continue;
-    pending.push({ row, facts });
   }
   // Two or more checks in one batch share the training reference through the prompt cache.
   const system = pending.length >= 2 ? await coachSystem(true) : plain;
@@ -194,18 +233,44 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
   const mine = requests.filter((r) => claimed.some((c) => c.id === r.id));
   if (!mine.length) return null;
 
+  let batchId: string;
   try {
-    const batch = await client.messages.batches.create({ requests: mine.map((r) => r.request) });
-    for (const r of mine) {
-      await db.update(coachProposals).set({ batchId: batch.id, model: r.model, inputHash: r.hash }).where(eq(coachProposals.id, r.id));
-    }
-    return batch.id;
+    batchId = (await client.messages.batches.create({ requests: mine.map((r) => r.request) })).id;
   } catch (e) {
     // Back to the queue: the next tick tries again.
     await db.update(coachProposals).set({ status: "queued", submittedAt: null }).where(inArray(coachProposals.id, mine.map((r) => r.id)));
     console.error("[submitDueChecks] batch create failed", { count: mine.length, error: e instanceof Error ? e.message : "unknown" });
     return null;
   }
+  // The batch is paid for now: never queue these rows again. The batch id
+  // goes on in one statement, so the results can find every row.
+  await db.update(coachProposals).set({ batchId }).where(inArray(coachProposals.id, mine.map((r) => r.id)));
+  for (const r of mine) {
+    await db.update(coachProposals).set({ model: r.model, inputHash: r.hash }).where(eq(coachProposals.id, r.id));
+  }
+  return batchId;
+}
+
+/** A rough cost of one check at batch price, for the monthly limit before the result is in. */
+function checkEstimateUsd(model: string | null): number {
+  return model === COACH_MODEL_HARD ? COACH_ESTIMATE_HARD_USD : COACH_ESTIMATE_USD;
+}
+
+/**
+ * Rows claimed for a batch that never got its id (the pod stopped between the
+ * claim and the create): back to the queue after COACH_LOST_CLAIM_MS.
+ */
+export async function requeueLostClaims(now: Date = new Date()): Promise<void> {
+  await db
+    .update(coachProposals)
+    .set({ status: "queued", submittedAt: null })
+    .where(
+      and(
+        eq(coachProposals.status, "submitted"),
+        isNull(coachProposals.batchId),
+        lte(coachProposals.submittedAt, new Date(now.getTime() - COACH_LOST_CLAIM_MS)),
+      ),
+    );
 }
 
 type BatchResult = Awaited<ReturnType<CoachBatchClient["messages"]["batches"]["results"]>> extends AsyncIterable<infer R> ? R : never;
@@ -235,10 +300,12 @@ async function storeResult(r: BatchResult): Promise<void> {
   const text = msg.content.find((b) => b.type === "text");
   const proposal = text && text.type === "text" ? parseProposal(text.text) : null;
   if (!proposal) return void (await fail("bad_json"));
-  await db
+  const [opened] = await db
     .update(coachProposals)
     .set({ status: "open", summary: proposal.summary, changes: proposal.changes, dropped: proposal.dropped, ...usage })
-    .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "submitted")));
+    .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "submitted")))
+    .returning({ userId: coachProposals.userId });
+  if (opened) await supersedeOlder(opened.userId, id);
 }
 
 /** Store the results of every batch that ended; cancel one that ran too long (section 7, rule 1). */
@@ -279,7 +346,10 @@ export async function expireProposals(now: Date = new Date()): Promise<void> {
   for (const p of open) {
     const { day: today } = await localDay(p.userId, now);
     let note: string | null = null;
-    if (addDaysStr(mondayOf(p.day), 6) < today) note = "week_over";
+    // The week of the check is over, and the owner had at least the next day
+    // to see it: a Sunday night check would otherwise expire at midnight.
+    const lastDay = [addDaysStr(mondayOf(p.day), 6), addDaysStr(p.day, 1)].sort()[1];
+    if (lastDay < today) note = "week_over";
     else if (p.trigger === "missed" && p.triggerRefs.length) {
       const still = await openSessionsOn(p.userId, p.day);
       if (!p.triggerRefs.some((id) => still.includes(id))) note = "done_after_all";
@@ -297,6 +367,7 @@ export async function coachTick(client: CoachBatchClient | null = coachClient(),
   if (!client) return;
   try {
     await queueMissChecks(now);
+    await requeueLostClaims(now);
     await submitDueChecks(client, now);
     await collectResults(client, now);
     await expireProposals(now);

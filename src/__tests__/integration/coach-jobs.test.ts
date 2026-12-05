@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { coachProposals } from "@/db/schema";
 import type { CoachBatchClient } from "@/lib/coach/claude";
-import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, queueWorkoutCheck, submitDueChecks } from "@/lib/coach/jobs";
+import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
 import type { SessionCompliance } from "@/lib/session-compliance";
 import type { CoachFacts } from "@/lib/utils/coach";
 import { eq } from "drizzle-orm";
@@ -26,13 +26,15 @@ vi.mock("@/lib/env", async (importOriginal) => {
   };
 });
 
-const stub = vi.hoisted(() => ({ sessions: [] as SessionCompliance[] }));
+const stub = vi.hoisted(() => ({ sessions: [] as SessionCompliance[], failUser: null as string | null }));
 vi.mock("@/lib/session-compliance", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/session-compliance")>()),
   sessionCompliance: vi.fn(async () => stub.sessions),
 }));
 vi.mock("@/lib/coach/facts", () => ({
-  coachFacts: vi.fn(async (_userId: string, trigger: CoachFacts["trigger"]): Promise<CoachFacts> => ({
+  coachFacts: vi.fn(async (userId: string, trigger: CoachFacts["trigger"]): Promise<CoachFacts> => {
+    if (userId === stub.failUser) throw new Error("bad data");
+    return {
     today: "2026-12-02",
     trigger,
     athlete: null,
@@ -42,7 +44,8 @@ vi.mock("@/lib/coach/facts", () => ({
     race: null,
     sessions: stub.sessions,
     readiness: null,
-  })),
+    };
+  }),
 }));
 
 function session(p: Partial<SessionCompliance> & { id: number }): SessionCompliance {
@@ -114,6 +117,7 @@ beforeEach(() => {
   KEY.value = "sk-ant-test";
   KEY.limit = 50;
   stub.sessions = [];
+  stub.failUser = null;
 });
 
 describe("queueWorkoutCheck", () => {
@@ -336,5 +340,74 @@ describe("caching (section 7, rule 5)", () => {
     const again = (await rows(u.id))[1];
     expect(again).toMatchObject({ status: "open", note: "answer_cache", summary: first.summary ?? "You missed the tempo run. Move it to Friday.", inputHash: first.inputHash });
     expect(Number(again.costUsd)).toBe(0);
+  });
+});
+
+describe("review fixes", () => {
+  it("a workout after a check that closed with no call opens it again, with both workouts", async () => {
+    const u = await createUser({ role: "admin" });
+    await queueWorkoutCheck(u.id, 1, new Date("2026-12-02T08:00:00Z"));
+    await db.update(coachProposals).set({ status: "skipped", note: "nothing_to_decide" }).where(eq(coachProposals.userId, u.id));
+    await queueWorkoutCheck(u.id, 2, new Date("2026-12-02T18:00:00Z"));
+    const [r] = await rows(u.id);
+    expect(r).toMatchObject({ status: "queued", note: null, triggerRefs: [1, 2] });
+  });
+
+  it("one check whose facts throw fails alone; the others still go out", async () => {
+    const bad = await createUser({ role: "admin", timeZone: "UTC" });
+    const good = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    stub.failUser = bad.id;
+    const client = fakeClient();
+    expect(await submitDueChecks(client, new Date("2026-12-02T23:01:00Z"))).toBe("batch_1");
+    expect((await rows(bad.id))[0]).toMatchObject({ status: "failed", note: "facts_error" });
+    expect((await rows(good.id))[0]).toMatchObject({ status: "submitted", batchId: "batch_1" });
+  });
+
+  it("the monthly limit counts each check's estimate and the checks still running", async () => {
+    const a = await createUser({ role: "admin", timeZone: "UTC" });
+    const b = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    // $0.12 left, minus one Sonnet check still running ($0.05): room for one more.
+    KEY.limit = 0.12;
+    const other = await createUser({ role: "admin" });
+    await db.insert(coachProposals).values({ userId: other.id, trigger: "workout", triggerRefs: [9], day: "2026-12-01", status: "submitted", batchId: "batch_old", model: "claude-sonnet-5-5", dueAt: new Date() });
+    const client = fakeClient();
+    await submitDueChecks(client, new Date("2026-12-02T23:01:00Z"));
+    const statuses = [...(await rows(a.id)), ...(await rows(b.id))].map((r) => r.status).sort();
+    expect(statuses).toEqual(["failed", "submitted"]);
+  });
+
+  it("a claim that never got its batch id goes back to the queue after 10 minutes", async () => {
+    const u = await createUser({ role: "admin" });
+    await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-02", status: "submitted", submittedAt: new Date("2026-12-02T23:01:00Z"), dueAt: new Date() });
+    await requeueLostClaims(new Date("2026-12-02T23:05:00Z"));
+    expect((await rows(u.id))[0].status).toBe("submitted");
+    await requeueLostClaims(new Date("2026-12-02T23:12:00Z"));
+    expect((await rows(u.id))[0]).toMatchObject({ status: "queued", submittedAt: null });
+  });
+
+  it("a Sunday night proposal lasts through Monday", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [], day: "2026-12-06", status: "open", dueAt: new Date() });
+    await expireProposals(new Date("2026-12-07T07:00:00Z"));
+    expect((await rows(u.id))[0].status).toBe("open");
+    await expireProposals(new Date("2026-12-08T07:00:00Z"));
+    expect((await rows(u.id))[0]).toMatchObject({ status: "expired", note: "week_over" });
+  });
+
+  it("a new proposal replaces the user's older open one", async () => {
+    const u = await createUser({ role: "admin" });
+    const [old] = await db.insert(coachProposals).values({ userId: u.id, trigger: "workout", triggerRefs: [1], day: "2026-12-02", status: "open", dueAt: new Date() }).returning();
+    const [next] = await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-02", status: "submitted", batchId: "batch_n", dueAt: new Date() }).returning();
+    const client = fakeClient();
+    client.status = "ended";
+    client.results = [succeeded(next.id, GOOD)];
+    await collectResults(client);
+    const all = await rows(u.id);
+    expect(all.find((r) => r.id === old.id)).toMatchObject({ status: "expired", note: "superseded" });
+    expect(all.find((r) => r.id === next.id)?.status).toBe("open");
   });
 });

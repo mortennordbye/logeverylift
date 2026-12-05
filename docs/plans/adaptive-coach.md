@@ -70,8 +70,10 @@ whose version moved before Accept is not applied, and the sheet says so.
    `assistantContext(userId, "adaptive-coach", reason)` (`src/lib/mcp/revisions.ts`) and the
    limits on (`applySessionOp` with a limit context; the volume change through the same check as
    `manage_training_cycle` set_volume). Writer stays `assistant`, so no enum change and the Changes page shows them.
-8. **Expire.** A proposal expires at the end of its week, when a target's version moves, or (miss
-   proposals) when a Garmin match arrives.
+8. **Expire.** A proposal expires at the end of its week, but never before the end of the day
+   after its check (a Sunday night check lasts through Monday). A miss proposal also expires when
+   a Garmin match arrives, and a newer proposal replaces an older open one (note `superseded`),
+   so Home shows one at a time. A change whose target moved is refused at Accept by its version.
 
 ## 4. Data
 
@@ -118,7 +120,9 @@ The owner asked to keep the cost low (D9). In order of what saves most:
    planned (state `done`, band green) with no readiness flag: no call, the job is closed as
    `skipped`.
 3. **At most one call per day per trigger kind.** Two workouts on one day (a brick, or strength
-   and a run) wait for the later one and go as one job.
+   and a run) wait for the later one and go as one job, and the check reads all of them. A workout
+   after a check that closed with no call opens that check again; a workout after a check that
+   was sent gets no check of its own.
 4. **Short input.** Only the facts in section 3 step 3, as compact JSON: no full program dumps,
    no set-by-set history older than 14 days. `count_tokens` in a unit test keeps the input under
    a fixed budget (start at 20,000 tokens).
@@ -134,7 +138,9 @@ The owner asked to keep the cost low (D9). In order of what saves most:
 6. **Model per job** (D5): Sonnet 5.5 at half the Opus price for routine checks, Opus 5.5 only
    for the hard cases. Effort `medium`, `max_tokens` 8,000. The model is stored on each proposal,
    so a later review can see whether Sonnet's proposals were accepted as often.
-7. **Monthly limit** (D7), counted from each result's `usage`.
+7. **Monthly limit** (D7), counted from each result's `usage`. Before a batch goes out, each check
+   counts an estimate ($0.05, or $0.10 for Opus), and so do the checks still running, so a batch
+   cannot go far past the limit.
 
 ## 6. Out of scope
 

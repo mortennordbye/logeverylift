@@ -94,6 +94,17 @@ describe("CoachProposalCard", () => {
     expect(screen.getByTestId("coach-card")).toBeTruthy();
   });
 
+  it("after Accept, closing the sheet with Escape also hides the card and refreshes", async () => {
+    acceptCoachProposal.mockResolvedValue({ success: true, data: { outcomes: [{ status: "refused", why: "No." }, { status: "applied" }] } });
+    const sheet = openSheet();
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole("button", { name: "Accept 2" }));
+    });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("coach-card")).toBeNull();
+  });
+
   it("dismisses without applying anything", async () => {
     const sheet = openSheet();
     await act(async () => {
