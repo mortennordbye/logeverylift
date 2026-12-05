@@ -25,10 +25,11 @@ Owner only. Other users and demo accounts see nothing, and no call goes out for 
 | D2 | Apply mode | Propose only. The owner ticks changes and taps Accept |
 | D3 | Missed | 23:00 in the user's time zone, the same day. A Garmin match that arrives later expires the proposal |
 | D4 | Notify | Home card and web push. VAPID keys are live in prod since 2026-12-05 |
-| D5 | Model | `claude-opus-5-5`, effort `medium`, server-side refusal fallback `"default"` |
+| D5 | Model (owner, 2026-12-05: "maybe we don't need opus for all") | Code picks per job, no extra call to decide. `claude-sonnet-5-5` by default. `claude-opus-5-5` for a missed key session, a second miss in one week, a readiness flag that day, or a race within 4 weeks. Effort `medium`, server-side refusal fallback `"default"` |
 | D6 | Wait after a workout | 30 minutes, so Garmin data is in |
 | D7 | Monthly limit | `COACH_MONTHLY_USD`, default 50. At the limit, no call goes out and the card says the coach is paused until the 1st |
 | D8 | Who owns strength targets | The progression engine. The coach never proposes a weight or rep change |
+| D9 | Save money (owner, 2026-12-05) | See section 7. Batch API (half price), no call when there is nothing to decide, one call per day at most per trigger kind, a short input, cache only where calls are close together |
 
 ## 2. What the coach may propose
 
@@ -54,7 +55,7 @@ whose version moved before Accept is not applied, and the sheet says so.
 2. **Miss check.** `sessionCompliance` (`src/lib/session-compliance.ts:242`) for today. A session
    that is still planned, has no logged workout and no Garmin candidate counts as missed. No miss,
    no call.
-3. **Collect.** A pure function *new* `coachInput` builds the user message from: profile, coach
+3. **Collect.** A new pure function, coachInput, builds the user message from: profile, coach
    memory (`listCoachMemory`), the active cycle and week, the last 14 days of planned vs done,
    Garmin readiness (`readinessToday`), and the trigger (the session, or the missed session).
 4. **Ask.** One `messages.create` with `output_config.format` (JSON schema of section 2). The
@@ -88,7 +89,7 @@ logeverylift ExternalSecret in the homelab repo.
 
 1. Key and switch: SDK `@anthropic-ai/sdk`, env vars, admin and key gate. Check: boots with and
    without the key.
-2. `coachInput`. Check: unit tests on a fixed week with one miss and one done session.
+2. The coachInput function. Check: unit tests on a fixed week with one miss and one done session.
 3. Table, migration, the call, the dry-run check, cost and the monthly limit. Check: integration
    tests with the client faked: saved, dropped by a limit, limit reached, refusal.
 4. Triggers and the loop. Check: integration tests with a fixed clock: 30-minute wait, 23:00 miss,
@@ -99,6 +100,30 @@ logeverylift ExternalSecret in the homelab repo.
    settings. Check: a test proposal reaches the owner's phone.
 7. Privacy docs. Then `pnpm verify`, `make e2e`, smoke pass, PR. Deploy when the owner does not
    train.
+
+## 7. Cost rules
+
+The owner asked to keep the cost low (D9). In order of what saves most:
+
+1. **Batch API.** Neither trigger is urgent (a workout check already waits 30 minutes, a miss is
+   checked at night), so each call goes through Message Batches at half price. The loop submits
+   due jobs as one batch and collects the results on later ticks. A batch that has not ended
+   after 6 hours is cancelled and the job marked `failed`.
+2. **No call when there is nothing to decide.** No miss at 23:00: no call. A workout that ran as
+   planned (state `done`, band green) with no readiness flag: no call, the job is closed as
+   `skipped`.
+3. **At most one call per day per trigger kind.** Two workouts on one day (a brick, or strength
+   and a run) wait for the later one and go as one job.
+4. **Short input.** Only the facts in section 3 step 3, as compact JSON: no full program dumps,
+   no set-by-set history older than 14 days. `count_tokens` in a unit test keeps the input under
+   a fixed budget (start at 20,000 tokens).
+5. **Cache only where it pays.** A cache entry lives 5 minutes (1 hour at twice the write price),
+   and checks are hours apart, so `cache_control` goes only on the system prompt, with the
+   default 5 minutes, for the case where one batch holds several jobs.
+6. **Model per job** (D5): Sonnet 5.5 at half the Opus price for routine checks, Opus 5.5 only
+   for the hard cases. Effort `medium`, `max_tokens` 8,000. The model is stored on each proposal,
+   so a later review can see whether Sonnet's proposals were accepted as often.
+7. **Monthly limit** (D7), counted from each result's `usage`.
 
 ## 6. Out of scope
 

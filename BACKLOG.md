@@ -10,6 +10,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 ## New features — additive
 
+### General notifications: one control, a switch per kind, coach and missed-session pushes
+- **What:** One notification system that every feature uses. An "Allow notifications" control in Settings, so permission no longer needs the bike or run step alerts row. A switch per kind of notification. One send function for all kinds. First kinds: "program updated" (a new coach proposal, and maybe the weekly sync or a progression change), and a push at 20:00 for a planned session that is not logged, which opens the existing missed-session question (`missedReason`) and gives the answer to the coach.
+- **Why deferred:** The owner asked on 2026-12-05 to build the adaptive coach first (docs/plans/adaptive-coach.md) and to work out this system in more detail later. Open questions from that day: how the 20:00 question and the coach's 23:00 miss check work together, and which changes count as "program updated".
+- **Unblocked by:** The adaptive coach merged, and the owner's answers to the open questions.
+- **Touchpoints:** `src/lib/push.ts`, `src/lib/push-client.ts`, `public/push-sw.js`, `src/components/features/bike/StepAlerts.tsx` (today the only place that asks for permission), `src/lib/session-answers.ts`, and `docs/plans/web-push-and-reminders.md` (the older push and reminders brief, which overlaps).
+
 ### A run switched between Treadmill and Outdoor counts as one mode
 - **What:** `setRunMode` switches a paused run, and the steps after the switch run in the new mode. But `rides.mode` and `plan.mode` hold only the last mode, and the readers treat every step as that mode. `runPlanHistory` drops treadmill steps of a run that ended outdoors from the belt history, and never counts outdoor steps of a run that ended on the treadmill as easy-pace history. The results table (`RunResults`, given `plan.mode`) and the run load in `src/lib/training-load.ts` (`run.mode`) count a mixed run as all one mode. Store the mode on each step (for example a `mode` on each plan step, set in `switchRunPlan`) and read it there.
 - **Why deferred:** Found in the review of the mode switch PR (#301). Switching mid-run is rare, and the fix touches every reader of the run mode, so it is not part of that PR.
