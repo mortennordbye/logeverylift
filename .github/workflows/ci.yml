@@ -94,18 +94,18 @@ jobs:
       - name: Doc claims
         run: pnpm check:docs
 
-  # Unit and integration tests split across three machines (vitest --shard),
+  # Unit and integration tests split across four machines (vitest --shard),
   # each with its own Postgres. Each writes a blob report with its coverage;
   # the `verify` job merges them, so coverage still counts both projects.
   test-shard:
-    name: Tests ${{ matrix.shard }}/3
+    name: Tests ${{ matrix.shard }}/4
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     # The integration tests run Server Actions against a real Postgres.
     services:
       postgres:
@@ -137,7 +137,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Unit + integration tests with coverage
-        run: pnpm exec vitest run --coverage --shard=${{ matrix.shard }}/3 --reporter=blob --reporter=default
+        run: pnpm exec vitest run --coverage --shard=${{ matrix.shard }}/4 --reporter=blob --reporter=default
 
       - name: Upload blob report
         if: ${{ !cancelled() }}
@@ -196,10 +196,10 @@ jobs:
           path: coverage/
           retention-days: 14
 
-  # The suite is split across four machines (Playwright --shard), each running
+  # The suite is split across six machines (Playwright --shard), each running
   # two workers with its own e2e accounts.
   e2e-shard:
-    name: E2E shard ${{ matrix.shard }}/4
+    name: E2E shard ${{ matrix.shard }}/6
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
@@ -207,7 +207,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     # Browsers and their system libraries come preinstalled, so there is no
     # install step: `playwright install-deps` alone once took 9 minutes on a
     # slow apt mirror. The tag must match @playwright/test in pnpm-lock.yaml;
@@ -253,7 +253,7 @@ jobs:
       # playwright.config.ts starts the server itself: prepares the test
       # database, builds, and serves the standalone production build.
       - name: E2E
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/6
         env:
           E2E_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/logeverylift_test
 
@@ -334,7 +334,9 @@ jobs:
   mark-tested:
     name: Mark the image tested
     needs: [verify, e2e, build]
-    if: needs.build.outputs.pushed == 'true'
+    # Explicit results: a skipped job further back (reuse, on every PR) makes the
+    # default success() false, and this job would never run.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.e2e.result == 'success' && needs.build.result == 'success' && needs.build.outputs.pushed == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
