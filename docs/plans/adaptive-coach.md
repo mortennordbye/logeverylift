@@ -1,6 +1,6 @@
 # Adaptive coach: a proposal after each workout and each missed session
 
-Status: approved by the owner 2026-12-05. Not started. Branch `feat/adaptive-coach`.
+Status: approved by the owner 2026-12-05. Steps 1 to 5 built on branch `feat/adaptive-coach`; steps 6 and 7 open.
 
 The plan page the owner approved, with the before and after picture:
 https://claude.ai/artifact/9VyEyxrkuVFi4hFhKVnEvi
@@ -96,8 +96,11 @@ logeverylift ExternalSecret in the homelab repo.
    tests with the client faked: saved, invalid change dropped, monthly limit reached, refusal.
 4. Triggers and the loop. Check: integration tests with a fixed clock: 30-minute wait, 23:00 miss,
    Garmin match expires a miss.
-5. Home card (a widget in `src/lib/home/widgets/`) and the review sheet; Accept and Dismiss.
-   Check: component test, e2e spec, journey review at 390 and 320 px.
+5. Home card and the review sheet; Accept and Dismiss. The card is a Home notice in the `top`
+   slot (`src/lib/home/notices.ts`), not a widget: it shows only when a proposal is open, as in
+   the plan picture, and the layout cannot hide it. `set_volume` is shared with the MCP tool
+   through `setCycleVolume` (`src/lib/cycle-volume.ts`). Check: component test, e2e spec,
+   journey review at 390 and 320 px.
 6. Push on a new proposal; tap opens the sheet. An "Allow notifications" control in the coach
    settings. Check: a test proposal reaches the owner's phone.
 7. Privacy docs. Then `pnpm verify`, `make e2e`, smoke pass, PR. Deploy when the owner does not

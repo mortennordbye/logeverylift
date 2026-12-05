@@ -49,9 +49,9 @@ export const coachProposals = pgTable(
     inputHash: text("input_hash"),
     model: text("model"),
     summary: text("summary"),
-    // The changes the model proposed that passed the limit check (CoachChange[]).
+    // The changes the model proposed (StoredChange[]), each with its outcome after Accept.
     changes: jsonb("changes"),
-    // Changes the limit check or the validation dropped, each with why.
+    // Changes the validation dropped, each with why.
     dropped: jsonb("dropped"),
     // Why a check failed or was skipped: a short tag, never model text.
     note: text("note"),

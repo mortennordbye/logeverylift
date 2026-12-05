@@ -15,6 +15,8 @@
 import { answerSession } from "@/components/features/answer-session";
 import type { EnduranceTodayRow } from "@/components/features/guided/EnduranceTodayCard";
 import { getPendingCheckin } from "@/lib/actions/ai-checkin";
+import { coachAllowed } from "@/lib/coach/access";
+import { openCoachProposal } from "@/lib/coach/proposals";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { getCompletedSessions, getWorkoutInsight, getWorkoutStats } from "@/lib/actions/workout-sets";
 import { needsPolicyNotice } from "@/lib/consent";
@@ -150,7 +152,7 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
   const info = cycleResult.success ? cycleResult.data : null;
   const todayProgram = info?.todaySlot?.program ?? null;
 
-  const [statsResult, sessionsResult, insight, checkinResult, policyNotice, enduranceRead, todayPlanRead, scheduledNext] = await Promise.all([
+  const [statsResult, sessionsResult, insight, checkinResult, policyNotice, enduranceRead, todayPlanRead, scheduledNext, coachProposal] = await Promise.all([
     getWorkoutStats(),
     getCompletedSessions(monday),
     todayProgram
@@ -172,6 +174,13 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
       console.error("[Home] upcoming_cycle_read_failed", { error: e instanceof Error ? e.name : "unknown" });
       return null;
     }),
+    // The adaptive coach's open proposal (docs/plans/adaptive-coach.md): owner only.
+    coachAllowed(session.user.role)
+      ? openCoachProposal(session.user.id).catch((e: unknown) => {
+          console.error("[Home] coach_proposal_read_failed", { error: e instanceof Error ? e.name : "unknown" });
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
   // A run day of an endurance user says where the run happens (R4).
   const todayPlan =
@@ -289,6 +298,7 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
     endFormatted,
     insight,
     checkin,
+    coachProposal,
     policyNotice,
     endurance,
     enduranceEnabled: enduranceRead.enabled,

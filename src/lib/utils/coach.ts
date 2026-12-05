@@ -251,3 +251,64 @@ export function batchCostUsd(model: string, u: CoachUsage): number {
     u.input_tokens * p.input + u.output_tokens * p.output + (u.cache_read_input_tokens ?? 0) * p.cacheRead + (u.cache_creation_input_tokens ?? 0) * p.cacheWrite;
   return Math.round((full / 1_000_000 / 2) * 10_000) / 10_000;
 }
+
+// ── The Home card and review sheet (section 5, step 5) ───────────────────────
+
+/** What happened to one change at Accept. */
+export type ChangeOutcome = { status: "applied" } | { status: "not_picked" } | { status: "refused"; why: string };
+export type StoredChange = CoachChange & { outcome?: ChangeOutcome };
+
+export type CoachCardChange = { index: number; title: string; detail: string | null; reason: string };
+export type CoachCardView = { id: number; headline: string; meta: string; summary: string; changes: CoachCardChange[] };
+
+/** A planned session as a label: its name and its day. */
+export type SessionName = { name: string; date: string | null };
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function weekday(date: string, short = false): string {
+  const name = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  return short ? name.slice(0, 3) : name;
+}
+
+export function modelLabel(model: string | null): string | null {
+  if (model === COACH_MODEL_DEFAULT) return "Sonnet 5.5";
+  if (model === COACH_MODEL_HARD) return "Opus 5.5";
+  return null;
+}
+
+/** "After Tuesday's Bike intervals", "Missed Wednesday's Tempo run". */
+export function coachHeadline(trigger: string, day: string, names: string[]): string {
+  const when = `${weekday(day)}'s`;
+  if (trigger === "workout") return names[0] ? `After ${when} ${names[0]}` : `After ${when} workout`;
+  if (names.length === 0) return `Missed a session on ${weekday(day)}`;
+  if (names.length === 1) return `Missed ${when} ${names[0]}`;
+  return `Missed ${names.length} sessions on ${weekday(day)}`;
+}
+
+/** One line per change, as the sheet shows it. No colons (UI copy rule). */
+export function coachChangeTitle(
+  c: CoachChange,
+  sessions: ReadonlyMap<number, SessionName>,
+  programs: ReadonlyMap<number, string>,
+): { title: string; detail: string | null } {
+  const s = "sessionId" in c ? sessions.get(c.sessionId) : undefined;
+  const name = s?.name ?? "the session";
+  const on = s?.date ? ` on ${weekday(s.date, true)}` : "";
+  switch (c.kind) {
+    case "move_session":
+      return { title: `Move ${name}${s?.date ? ` from ${weekday(s.date, true)}` : ""} to ${weekday(c.date, true)}`, detail: null };
+    case "skip_session":
+      return { title: `Skip ${name}${on}`, detail: null };
+    case "change_session": {
+      const program = c.programId != null ? programs.get(c.programId) : undefined;
+      if (program) return { title: `${s?.date ? weekday(s.date, true) : "The session"} becomes ${program}`, detail: c.notes ?? null };
+      if (c.label) return { title: `Rename ${name}${on} to ${c.label}`, detail: c.notes ?? null };
+      return { title: `New notes for ${name}${on}`, detail: c.notes ?? null };
+    }
+    case "set_volume":
+      return { title: `This week's endurance volume at ${c.pct}% of plan`, detail: null };
+    case "add_memory":
+      return { title: "Keep a note for the coach", detail: c.text };
+  }
+}

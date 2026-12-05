@@ -1,15 +1,5 @@
 import type { SessionCompliance } from "@/lib/session-compliance";
-import {
-  COACH_MODEL_DEFAULT,
-  COACH_MODEL_HARD,
-  batchCostUsd,
-  coachUserMessage,
-  needsCall,
-  parseProposal,
-  pickModel,
-  triggerSessions,
-  type CoachFacts,
-} from "@/lib/utils/coach";
+import { COACH_MODEL_DEFAULT, COACH_MODEL_HARD, batchCostUsd, coachUserMessage, needsCall, parseProposal, pickModel, triggerSessions, type CoachFacts, coachChangeTitle, coachHeadline } from "@/lib/utils/coach";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import type { ReadinessFlag } from "@/lib/utils/training-limits";
 import { describe, expect, it } from "vitest";
@@ -214,5 +204,28 @@ describe("batchCostUsd", () => {
     // Opus: (10,000 x 4 + 15,000 x 0.2 + 1,000 x 5 + 3,000 x 20) / 1M / 2 = 0.054
     expect(batchCostUsd(COACH_MODEL_HARD, { input_tokens: 10_000, cache_read_input_tokens: 15_000, cache_creation_input_tokens: 1_000, output_tokens: 3_000 })).toBe(0.054);
     expect(batchCostUsd(COACH_MODEL_DEFAULT, { input_tokens: 10_000, output_tokens: 3_000 })).toBe(0.025);
+  });
+});
+
+describe("card labels", () => {
+  const sessions = new Map([[1, { name: "Tempo run", date: "2026-12-02" }]]);
+  const programs = new Map([[9, "Easy spin 40 min"]]);
+  const r = "Why.";
+
+  it("names the session and the days, with no colons", () => {
+    expect(coachChangeTitle({ kind: "move_session", sessionId: 1, expectedVersion: 1, date: "2026-12-03", reason: r }, sessions, programs).title).toBe("Move Tempo run from Wed to Thu");
+    expect(coachChangeTitle({ kind: "skip_session", sessionId: 1, expectedVersion: 1, reason: r }, sessions, programs).title).toBe("Skip Tempo run on Wed");
+    expect(coachChangeTitle({ kind: "change_session", sessionId: 1, expectedVersion: 1, programId: 9, reason: r }, sessions, programs).title).toBe("Wed becomes Easy spin 40 min");
+    expect(coachChangeTitle({ kind: "set_volume", cycleId: 2, expectedVersion: 1, pct: 90, reason: r }, sessions, programs).title).toBe("This week's endurance volume at 90% of plan");
+    expect(coachChangeTitle({ kind: "add_memory", memoryKind: "limit", text: "No Friday evenings.", reason: r }, sessions, programs)).toEqual({ title: "Keep a note for the coach", detail: "No Friday evenings." });
+    expect(coachChangeTitle({ kind: "skip_session", sessionId: 5, expectedVersion: 1, reason: r }, sessions, programs).title).toBe("Skip the session");
+  });
+
+  it("says what the check was about", () => {
+    expect(coachHeadline("workout", "2026-12-01", ["Bike intervals"])).toBe("After Tuesday's Bike intervals");
+    expect(coachHeadline("workout", "2026-12-01", [])).toBe("After Tuesday's workout");
+    expect(coachHeadline("missed", "2026-12-02", ["Tempo run"])).toBe("Missed Wednesday's Tempo run");
+    expect(coachHeadline("missed", "2026-12-02", ["A", "B"])).toBe("Missed 2 sessions on Wednesday");
+    expect(coachHeadline("missed", "2026-12-02", [])).toBe("Missed a session on Wednesday");
   });
 });

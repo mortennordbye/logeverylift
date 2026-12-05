@@ -1,4 +1,5 @@
 import { AiCheckinCard } from "@/components/features/AiCheckinCard";
+import { CoachProposalCard } from "@/components/features/CoachProposalCard";
 import { DeclineMakeupButton } from "@/components/features/DeclineMakeupButton";
 import { DidYouDoItCard, IllnessBanner } from "@/components/features/DidYouDoIt";
 import { PolicyUpdateNotice } from "@/components/features/PolicyUpdateNotice";
@@ -69,6 +70,8 @@ function notice(id: NoticeId, core: HomeCore): ReactNode {
       return core.policyNotice ? <PolicyUpdateNotice /> : null;
     case "checkin":
       return core.checkin ? <AiCheckinCard id={core.checkin.id} cycleName={core.checkin.cycleName} /> : null;
+    case "coach":
+      return core.coachProposal ? <CoachProposalCard key={core.coachProposal.id} proposal={core.coachProposal} /> : null;
     case "illness":
       return endurance ? <IllnessBanner sick={endurance.sick} returning={endurance.returning} today={todayStr} /> : null;
     case "readinessSwap":

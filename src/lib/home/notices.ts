@@ -18,6 +18,7 @@ export const NOTICES = [
   { id: "policy", slot: "top" },
   { id: "checkin", slot: "top" },
   { id: "illness", slot: "top" },
+  { id: "coach", slot: "top" },
   { id: "readinessSwap", slot: "afterTraining" },
   { id: "didYouDoIt", slot: "afterTraining" },
   { id: "missed", slot: "afterTraining" },

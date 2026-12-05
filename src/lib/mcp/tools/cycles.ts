@@ -21,7 +21,7 @@ import {
   startDueScheduledCycle,
   versionKey,
 } from "@/lib/plan-revisions";
-import { syncPeriodizedTargets } from "@/lib/periodization-sync";
+import { setCycleVolume } from "@/lib/cycle-volume";
 import {
   LimitRefusedError,
   NO_FACTS,
@@ -329,38 +329,15 @@ export function registerCycleTools(server: McpServer, userId: string, clientId?:
 
         if (args.operation === "set_volume") {
           if (args.pct == null) return fail("pct is required for set_volume");
-          // A block scheduled for today becomes the active one first.
-          await startDueScheduledCycle(userId);
-          const pct = args.pct;
-          const cycle = await db.query.trainingCycles.findFirst({
-            where: and(eq(trainingCycles.id, cycleId), eq(trainingCycles.userId, userId), liveCycles),
-            with: { slots: { with: { program: true } } },
-          });
-          if (!cycle || cycle.status !== "active" || !cycle.startDate) return fail("set_volume works on the active cycle only");
-          const { currentWeek, isOver } = cycleWeek(parseDateStr(cycle.startDate), cycle.durationWeeks, parseDateStr(today), cycle.durationDays);
-          if (isOver) return fail("The cycle is over");
-          const lc = await limitContext(userId);
-          const scoped = await cycleScope(cycleId, currentWeek, pct);
-          const before = lc.endurance && scoped ? await planFacts(db, scoped.scope, null, new Set(), lc.doneToday) : NO_FACTS;
-          const after = lc.endurance && scoped ? await planFacts(db, scoped.scope, scoped.share, new Set(), lc.doneToday) : NO_FACTS;
-          const { blocking, check, unusedOverrides } = evaluateLimits(lc, before, after, override);
-          if (blocking.length) throw new LimitRefusedError(blocking);
-          await syncPeriodizedTargets(
-            cycleId,
-            userId,
-            cycle.slots.map(liveSlotProgram),
-            currentWeek,
-            cycle.durationWeeks,
-            cycle.goal,
-            cycle.athleteLevel,
-            { pct, note: `Set by the assistant: ${args.reason}` },
-            { ...ctx, limitCheck: check },
-            expectedVersion,
+          const { week, check, unusedOverrides } = await setCycleVolume(
+            ctx,
+            { cycleId, pct: args.pct, expectedVersion, note: `Set by the assistant: ${args.reason}` },
+            override,
           );
-          audit("set_cycle_volume", { userId, cycleId, pct });
+          audit("set_cycle_volume", { userId, cycleId, pct: args.pct });
           // plan-read: includes deleted (re-reads the row this call just wrote)
           const [row] = await db.select().from(trainingCycles).where(eq(trainingCycles.id, cycleId));
-          return ok({ cycleId, week: currentWeek, adaptationPct: row.adaptationPct, version: row.version, limits: limitSummary(check, unusedOverrides) });
+          return ok({ cycleId, week, adaptationPct: row.adaptationPct, version: row.version, limits: limitSummary(check, unusedOverrides) });
         }
 
         // start: now, or scheduled for a later day.
