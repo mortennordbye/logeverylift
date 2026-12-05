@@ -5,7 +5,7 @@ import { acceptCoachProposal, dismissCoachProposal } from "@/lib/actions/coach-p
 import type { ChangeOutcome, CoachCardView } from "@/lib/utils/coach";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { Check, Sparkles } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 /**
@@ -21,7 +21,8 @@ const plural = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`;
 
 export function CoachProposalCard({ proposal }: { proposal: CoachCardView }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  // The push opens Home with ?coach=<id>: the sheet of that proposal starts open.
+  const [open, setOpen] = useState(useSearchParams().get("coach") === String(proposal.id));
   const [hidden, setHidden] = useState(false);
   const [picks, setPicks] = useState<number[]>(() => proposal.changes.map((c) => c.index));
   const [saving, setSaving] = useState(false);

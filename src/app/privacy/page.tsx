@@ -204,6 +204,8 @@ export default function PrivacyPage() {
           encrypted for your device. The push service sees your device&apos;s push address, when each alert is sent and
           its size, how long it may wait (60 seconds) and that it is urgent, and the operator&apos;s contact address.
           It does not see which ride or run the alert is about.
+          For the app&apos;s admins, a device with alerts on also gets a push when the adaptive coach has a
+          proposal. It holds only the number of changes, never what the coach wrote.
         </li>
         <li>
           <strong>Anthropic (USA)</strong>, only for the app&apos;s admins. Today the only admin is the operator, so

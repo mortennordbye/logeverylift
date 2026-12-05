@@ -133,6 +133,15 @@ test("a change the plan moved past stays in the sheet with why; the others apply
   expect(rows.get(b.id)?.status).toBe(b.status);
 });
 
+test("the push link opens the proposal's sheet at once", async ({ page, context }, testInfo) => {
+  const userId = await me(testInfo.parallelIndex);
+  await testDb().update(users).set({ role: "admin", enduranceEnabled: true, timeZone: ZONE }).where(eq(users.id, userId));
+  await context.clearCookies({ name: /session_data/ });
+  const { p } = await setup(userId);
+  await page.goto(`/?coach=${p.id}`);
+  await expect(page.getByTestId("coach-sheet").getByRole("heading", { name: "Proposal from your coach" })).toBeVisible();
+});
+
 test("a normal user sees no coach card", async ({ page }, testInfo) => {
   const userId = await me(testInfo.parallelIndex);
   await testDb().update(users).set({ enduranceEnabled: true, timeZone: ZONE }).where(eq(users.id, userId));

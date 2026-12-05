@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { coachProposals } from "@/db/schema";
+import { coachProposals, pushSubscriptions } from "@/db/schema";
 import type { CoachBatchClient } from "@/lib/coach/claude";
 import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, purgeOldProposals, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
 import type { SessionCompliance } from "@/lib/session-compliance";
@@ -15,13 +15,25 @@ import { createUser } from "./factories";
  * their own.
  */
 
-const KEY = vi.hoisted(() => ({ value: "sk-ant-test" as string | undefined, limit: 50 }));
+const KEY = vi.hoisted(() => ({ value: "sk-ant-test" as string | undefined, limit: 50, vapid: null as null | { VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KEY: string; VAPID_SUBJECT: string } }));
+const { sendNotification } = vi.hoisted(() => ({ sendNotification: vi.fn() }));
+vi.mock("web-push", async (importOriginal) => {
+  const actual = await importOriginal<{ default: typeof import("web-push") }>();
+  return { default: { ...actual.default, sendNotification: (...a: unknown[]) => sendNotification(...a) } };
+});
 vi.mock("@/lib/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/env")>();
   return {
     ...actual,
     env: new Proxy(actual.env, {
-      get: (t, p) => (p === "ANTHROPIC_API_KEY" ? KEY.value : p === "COACH_MONTHLY_USD" ? KEY.limit : Reflect.get(t, p)),
+      get: (t, p) =>
+        p === "ANTHROPIC_API_KEY"
+          ? KEY.value
+          : p === "COACH_MONTHLY_USD"
+            ? KEY.limit
+            : typeof p === "string" && p.startsWith("VAPID_")
+              ? KEY.vapid?.[p as keyof NonNullable<typeof KEY.vapid>]
+              : Reflect.get(t, p),
     }),
   };
 });
@@ -118,6 +130,8 @@ beforeEach(() => {
   KEY.limit = 50;
   stub.sessions = [];
   stub.failUser = null;
+  KEY.vapid = null;
+  sendNotification.mockReset().mockResolvedValue({ statusCode: 201 });
 });
 
 describe("queueWorkoutCheck", () => {
@@ -424,5 +438,35 @@ describe("purgeOldProposals", () => {
     ]);
     await purgeOldProposals(new Date("2026-12-05T00:00:00Z"));
     expect((await rows(u.id)).map((r) => r.day)).toEqual(["2026-05-02", "2026-11-30"]);
+  });
+});
+
+describe("coach push", () => {
+  it("an opened proposal sends one push to each device, with the count only and a link to the sheet", async () => {
+    const keys = (await import("web-push")).default.generateVAPIDKeys();
+    KEY.vapid = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:test@example.com" };
+    const u = await createUser({ role: "admin" });
+    await db.insert(pushSubscriptions).values({ userId: u.id, endpoint: "https://fcm.googleapis.com/fcm/send/d1", p256dh: "BNcR", auth: "tBHI" });
+    const [p] = await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-02", status: "submitted", batchId: "batch_p", dueAt: new Date() }).returning();
+    const client = fakeClient();
+    client.status = "ended";
+    client.results = [succeeded(p.id, GOOD)];
+    await collectResults(client);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    const [, body, opts] = sendNotification.mock.calls[0];
+    expect(JSON.parse(body as string)).toEqual({ title: "Coach", body: "Coach has 1 change for this week", tag: "coach", url: `/?coach=${p.id}` });
+    expect(opts).toMatchObject({ TTL: 43_200, urgency: "normal" });
+  });
+
+  it("with push off, a proposal still opens and nothing is sent", async () => {
+    const u = await createUser({ role: "admin" });
+    await db.insert(pushSubscriptions).values({ userId: u.id, endpoint: "https://fcm.googleapis.com/fcm/send/d2", p256dh: "BNcR", auth: "tBHI" });
+    const [p] = await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-02", status: "submitted", batchId: "batch_q", dueAt: new Date() }).returning();
+    const client = fakeClient();
+    client.status = "ended";
+    client.results = [succeeded(p.id, GOOD)];
+    await collectResults(client);
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect((await rows(u.id))[0].status).toBe("open");
   });
 });

@@ -1,6 +1,6 @@
 # Adaptive coach: a proposal after each workout and each missed session
 
-Status: approved by the owner 2026-12-05. Steps 1 to 5 built on branch `feat/adaptive-coach`; steps 6 and 7 open.
+Status: approved by the owner 2026-12-05. Steps 1 to 6 and the privacy part of 7 built on branch `feat/adaptive-coach`; the PR and the deploy are open.
 
 The plan page the owner approved, with the before and after picture:
 https://claude.ai/artifact/9VyEyxrkuVFi4hFhKVnEvi
@@ -104,7 +104,10 @@ logeverylift ExternalSecret in the homelab repo.
    through `setCycleVolume` (`src/lib/cycle-volume.ts`). Check: component test, e2e spec,
    journey review at 390 and 320 px.
 6. Push on a new proposal; tap opens the sheet. An "Allow notifications" control in the coach
-   settings. Check: a test proposal reaches the owner's phone.
+   settings. Built as: `pushToUser` (`src/lib/push.ts`, shared with the ride alerts) sends the
+   count only, never the summary, with a link to `/?coach=<id>`, which opens the sheet. The
+   control is "Coach alerts are off" with Turn on, on the AI coach page; a push subscription is per
+   device, so it also turns on step alerts. Check: a test proposal reaches the owner's phone.
 7. Privacy docs. Then `pnpm verify`, `make e2e`, smoke pass, PR. Deploy when the owner does not
    train.
 

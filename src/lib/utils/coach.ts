@@ -9,6 +9,7 @@ import type { ReadinessFlag } from "@/lib/utils/training-limits";
 import { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { mondayOf } from "@/lib/utils/session-compliance";
+import type { PushPayload } from "@/lib/utils/ride-pushes";
 import { z } from "zod";
 
 export const COACH_MODEL_DEFAULT = "claude-sonnet-5-5";
@@ -313,4 +314,17 @@ export function coachChangeTitle(
     case "add_memory":
       return { title: "Keep a note for the coach", detail: c.text };
   }
+}
+
+/**
+ * The push when a proposal opens (section 3, step 6). Only the count: the
+ * summary can name health details and stays in the app.
+ */
+export function coachPushPayload(id: number, changes: number): PushPayload {
+  return {
+    title: "Coach",
+    body: changes ? `Coach has ${changes} ${changes === 1 ? "change" : "changes"} for this week` : "Coach checked your training. No changes this time.",
+    tag: "coach",
+    url: `/?coach=${id}`,
+  };
 }

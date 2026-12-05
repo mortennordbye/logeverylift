@@ -13,6 +13,9 @@ import { requireSession } from "@/lib/utils/session";
 import { desc, eq } from "drizzle-orm";
 
 import { BackLink } from "@/components/ui/BackLink";
+import { CoachAlerts } from "@/components/features/CoachAlerts";
+import { coachAllowed } from "@/lib/coach/access";
+import { pushPublicKey } from "@/lib/push";
 
 const WEEK_MS = 7 * 86_400_000;
 
@@ -51,6 +54,11 @@ export default async function AiCoachPage() {
       <div className="px-4 pt-2 pb-2 shrink-0">
         <h1 className="text-3xl font-bold tracking-tight">AI coach</h1>
       </div>
+      {coachAllowed(auth.user.role) && (
+        <div className="px-4 pb-2 shrink-0">
+          <CoachAlerts publicKey={pushPublicKey()} />
+        </div>
+      )}
       <AiCoachHubClient
         plan={
           info

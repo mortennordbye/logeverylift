@@ -52,6 +52,7 @@ export function StepAlertsRow({
   error,
   onTurnOn,
   hint,
+  label = "Step alerts",
 }: {
   state: StepAlertsState;
   busy: boolean;
@@ -59,13 +60,15 @@ export function StepAlertsRow({
   onTurnOn: () => void;
   /** What to do without alerts, after "Step alerts are off" (an outdoor run, docs/plans/run-logger.md 4.6). */
   hint?: string;
+  /** What the alerts are, "Step alerts" by default; the coach says "Coach alerts". */
+  label?: string;
 }) {
   if (state === "on" || state === "checking") return null;
   if (state === "home_screen") {
     // The whole row is the link, so the tap target is the row.
     return (
       <Link href="/more/install" className="flex flex-col justify-center rounded-xl bg-muted px-4 min-h-12 py-1 text-sm active:opacity-70" data-testid="step-alerts">
-        <span className="text-muted-foreground">Step alerts are off</span>
+        <span className="text-muted-foreground">{label} are off</span>
         <span className="text-xs font-medium text-primary">Add the app to your home screen first</span>
       </Link>
     );
@@ -73,7 +76,7 @@ export function StepAlertsRow({
   return (
     <div className="flex items-center justify-between gap-2 rounded-xl bg-muted pl-4 pr-2 min-h-12 py-1 text-sm" data-testid="step-alerts">
       <div className="min-w-0">
-        <p className="text-muted-foreground">Step alerts are off{hint ? ` · ${hint}` : ""}</p>
+        <p className="text-muted-foreground">{label} are off{hint ? ` · ${hint}` : ""}</p>
         {WHY[state] && <p className="text-xs text-muted-foreground">{WHY[state]}</p>}
         {error && (
           <p role="alert" className="text-xs text-muted-foreground">

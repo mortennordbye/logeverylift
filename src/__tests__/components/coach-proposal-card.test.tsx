@@ -20,7 +20,8 @@ vi.mock("@/lib/actions/coach-proposals", () => ({
 const callAction = vi.fn();
 vi.mock("@/lib/utils/stale-bundle", () => ({ callAction: (p: Promise<unknown>) => callAction(p) }));
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const search = vi.hoisted(() => ({ value: "" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useSearchParams: () => new URLSearchParams(search.value) }));
 
 const proposal: CoachCardView = {
   id: 7,
@@ -38,6 +39,7 @@ beforeEach(() => {
   dismissCoachProposal.mockReset().mockResolvedValue({ success: true, data: null });
   callAction.mockReset().mockImplementation((p: Promise<unknown>) => p);
   refresh.mockReset();
+  search.value = "";
 });
 
 function openSheet() {
@@ -103,6 +105,16 @@ describe("CoachProposalCard", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("coach-card")).toBeNull();
+  });
+
+  it("opens its sheet at once when the push link names it, and not for another proposal", () => {
+    search.value = "coach=7";
+    const { unmount } = render(<CoachProposalCard proposal={proposal} />);
+    expect(screen.getByTestId("coach-sheet")).toBeTruthy();
+    unmount();
+    search.value = "coach=8";
+    render(<CoachProposalCard proposal={proposal} />);
+    expect(screen.queryByTestId("coach-sheet")).toBeNull();
   });
 
   it("dismisses without applying anything", async () => {

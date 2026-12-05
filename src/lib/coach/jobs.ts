@@ -20,7 +20,8 @@ import { coachFacts } from "@/lib/coach/facts";
 import { env } from "@/lib/env";
 import { sessionCompliance } from "@/lib/session-compliance";
 import { getUserSettings } from "@/lib/user-settings";
-import { COACH_MODEL_HARD, batchCostUsd, needsCall, parseProposal, pickModel, type CoachTrigger } from "@/lib/utils/coach";
+import { pushToUser } from "@/lib/push";
+import { COACH_MODEL_HARD, batchCostUsd, coachPushPayload, needsCall, parseProposal, pickModel, type CoachTrigger } from "@/lib/utils/coach";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { mondayOf } from "@/lib/utils/session-compliance";
 import { instantInZone, localDateStr } from "@/lib/utils/user-date";
@@ -40,6 +41,8 @@ export const COACH_ESTIMATE_USD = 0.05;
 export const COACH_ESTIMATE_HARD_USD = 0.1;
 /** A closed check is deleted after this many days (docs/privacy/data-inventory.md). */
 export const COACH_KEEP_DAYS = 180;
+/** A coach push waits this long for a device that is off (a check at 23:00 reaches the phone in the morning). */
+export const COACH_PUSH_TTL_S = 12 * 60 * 60;
 
 async function localDay(userId: string, now: Date): Promise<{ day: string; timeZone: string | null }> {
   const { timeZone } = await getUserSettings(userId);
@@ -126,6 +129,16 @@ function triggerOf(row: typeof coachProposals.$inferSelect): CoachTrigger {
     : { kind: "missed", plannedSessionIds: row.triggerRefs };
 }
 
+/** A proposal opened: replace the older ones and tell the user's devices. Never throws. */
+async function opened(userId: string, id: number, changes: number): Promise<void> {
+  await supersedeOlder(userId, id);
+  try {
+    await pushToUser(userId, coachPushPayload(id, changes), { ttl: COACH_PUSH_TTL_S, urgency: "normal", log: "coachPush" });
+  } catch (e) {
+    console.error("[coachPush] failed", { id, error: e instanceof Error ? e.message : "unknown" });
+  }
+}
+
 /** A newer proposal replaces the user's older open ones: Home shows one at a time. */
 async function supersedeOlder(userId: string, id: number): Promise<void> {
   await db
@@ -167,7 +180,7 @@ async function reuseAnswer(id: number, userId: string, hash: string, now: Date):
     .set({ status: "open", note: "answer_cache", inputHash: hash, model: hit.model, summary: hit.summary, changes: hit.changes, dropped: hit.dropped, costUsd: "0" })
     .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "queued")))
     .returning({ id: coachProposals.id });
-  if (done) await supersedeOlder(userId, id);
+  if (done) await opened(userId, id, Array.isArray(hit.changes) ? hit.changes.length : 0);
   return Boolean(done);
 }
 
@@ -302,12 +315,12 @@ async function storeResult(r: BatchResult): Promise<void> {
   const text = msg.content.find((b) => b.type === "text");
   const proposal = text && text.type === "text" ? parseProposal(text.text) : null;
   if (!proposal) return void (await fail("bad_json"));
-  const [opened] = await db
+  const [row] = await db
     .update(coachProposals)
     .set({ status: "open", summary: proposal.summary, changes: proposal.changes, dropped: proposal.dropped, ...usage })
     .where(and(eq(coachProposals.id, id), eq(coachProposals.status, "submitted")))
     .returning({ userId: coachProposals.userId });
-  if (opened) await supersedeOlder(opened.userId, id);
+  if (row) await opened(row.userId, id, proposal.changes.length);
 }
 
 /** Store the results of every batch that ended; cancel one that ran too long (section 7, rule 1). */
