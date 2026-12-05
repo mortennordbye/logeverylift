@@ -38,6 +38,8 @@ export const COACH_LOST_CLAIM_MS = 10 * 60 * 1000;
 /** Rough costs of one check at batch price, above the measured $0.03 and $0.07 (section 7). */
 export const COACH_ESTIMATE_USD = 0.05;
 export const COACH_ESTIMATE_HARD_USD = 0.1;
+/** A closed check is deleted after this many days (docs/privacy/data-inventory.md). */
+export const COACH_KEEP_DAYS = 180;
 
 async function localDay(userId: string, now: Date): Promise<{ day: string; timeZone: string | null }> {
   const { timeZone } = await getUserSettings(userId);
@@ -362,6 +364,18 @@ export async function expireProposals(now: Date = new Date()): Promise<void> {
   }
 }
 
+/** Delete closed checks older than COACH_KEEP_DAYS; queued, submitted and open ones stay. */
+export async function purgeOldProposals(now: Date = new Date()): Promise<void> {
+  await db
+    .delete(coachProposals)
+    .where(
+      and(
+        inArray(coachProposals.status, ["skipped", "accepted", "dismissed", "expired", "failed"]),
+        lte(coachProposals.createdAt, new Date(now.getTime() - COACH_KEEP_DAYS * 24 * 60 * 60 * 1000)),
+      ),
+    );
+}
+
 /** One run of the loop. Never throws. */
 export async function coachTick(client: CoachBatchClient | null = coachClient(), now: Date = new Date()): Promise<void> {
   if (!client) return;
@@ -371,6 +385,7 @@ export async function coachTick(client: CoachBatchClient | null = coachClient(),
     await submitDueChecks(client, now);
     await collectResults(client, now);
     await expireProposals(now);
+    await purgeOldProposals(now);
   } catch (e) {
     console.error("[coachTick] failed", e instanceof Error ? e.message : "unknown");
   }

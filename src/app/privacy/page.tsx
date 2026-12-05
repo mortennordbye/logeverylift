@@ -88,6 +88,12 @@ export default function PrivacyPage() {
           assistant read them.
         </li>
         <li>
+          <strong>Adaptive coach checks, admin accounts only:</strong> after a workout, and at 23:00 on a day with a
+          missed session, the app asks Anthropic&apos;s Claude for proposed changes to the plan. It keeps the proposal
+          (a summary and the changes with their reasons), what you did with it, and the cost of the check. Nothing in
+          your plan changes until you accept. Closed checks are deleted after 180 days.
+        </li>
+        <li>
           <strong>Thresholds:</strong> values you enter or get from a field test, such as your FTP, threshold heart
           rate, maximum heart rate, threshold run pace, swim pace and the cadence you usually ride and run at, each with
           its date, so you keep a history. An AI assistant you connected can propose a value with a short reason and
@@ -200,6 +206,13 @@ export default function PrivacyPage() {
           It does not see which ride or run the alert is about.
         </li>
         <li>
+          <strong>Anthropic (USA)</strong>, only for the app&apos;s admins. Today the only admin is the operator, so
+          only the operator&apos;s own training data is sent, and no other user&apos;s. For each adaptive coach check
+          our server sends the athlete profile, current injuries, coach memory, the active cycle and its race, today&apos;s
+          Garmin readiness, and the planned sessions of the last 14 days and the next 7 with what was done and why a
+          session was missed. Your name, email, birth year, body weight and notes are not sent.
+        </li>
+        <li>
           <strong>Google Drive</strong> stores an off-site copy of the backups. The backups are encrypted before they
           leave the server, and Google does not have the key.
         </li>
@@ -266,6 +279,7 @@ export default function PrivacyPage() {
           Earlier versions of your programs, cycles and seasons: one year, but the newest version of each is always kept.
           Programs, cycles and seasons you delete can be restored for 90 days, then they are deleted for good.
         </li>
+        <li>Adaptive coach checks (admins only): 180 days after the check, or until it is closed if later.</li>
         <li>
           Coach memory: until you delete an entry. A deleted entry can be restored for 90 days, then it is deleted
           for good.

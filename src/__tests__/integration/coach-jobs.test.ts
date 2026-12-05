@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { coachProposals } from "@/db/schema";
 import type { CoachBatchClient } from "@/lib/coach/claude";
-import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
+import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, purgeOldProposals, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
 import type { SessionCompliance } from "@/lib/session-compliance";
 import type { CoachFacts } from "@/lib/utils/coach";
 import { eq } from "drizzle-orm";
@@ -409,5 +409,20 @@ describe("review fixes", () => {
     const all = await rows(u.id);
     expect(all.find((r) => r.id === old.id)).toMatchObject({ status: "expired", note: "superseded" });
     expect(all.find((r) => r.id === next.id)?.status).toBe("open");
+  });
+});
+
+describe("purgeOldProposals", () => {
+  it("deletes closed checks older than 180 days and keeps open ones and newer ones", async () => {
+    const u = await createUser({ role: "admin" });
+    const old = new Date("2026-05-01T00:00:00Z");
+    const base = { userId: u.id, trigger: "missed" as const, triggerRefs: [1], dueAt: old };
+    await db.insert(coachProposals).values([
+      { ...base, day: "2026-05-01", status: "accepted", createdAt: old },
+      { ...base, day: "2026-05-02", status: "open", createdAt: old },
+      { ...base, day: "2026-11-30", status: "dismissed", createdAt: new Date("2026-11-30T00:00:00Z") },
+    ]);
+    await purgeOldProposals(new Date("2026-12-05T00:00:00Z"));
+    expect((await rows(u.id)).map((r) => r.day)).toEqual(["2026-05-02", "2026-11-30"]);
   });
 });
