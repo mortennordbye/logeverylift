@@ -277,9 +277,9 @@ export function modelLabel(model: string | null): string | null {
   return null;
 }
 
-/** "After Tuesday's Bike intervals", "Missed Wednesday's Tempo run". */
-export function coachHeadline(trigger: string, day: string, names: string[]): string {
-  const when = `${weekday(day)}'s`;
+/** "After Tuesday's Bike intervals", "Missed today's Tempo run". */
+export function coachHeadline(trigger: string, day: string, names: string[], today?: string): string {
+  const when = day === today ? "today's" : day === (today && addDaysStr(today, -1)) ? "yesterday's" : `${weekday(day)}'s`;
   if (trigger === "workout") return names[0] ? `After ${when} ${names[0]}` : `After ${when} workout`;
   if (names.length === 0) return `Missed a session on ${weekday(day)}`;
   if (names.length === 1) return `Missed ${when} ${names[0]}`;

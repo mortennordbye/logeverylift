@@ -59,7 +59,7 @@ async function workoutName(userId: string, id: number): Promise<string | null> {
 }
 
 /** The newest open proposal as the Home card shows it, or null. Call only for a user with the coach. */
-export async function openCoachProposal(userId: string): Promise<CoachCardView | null> {
+export async function openCoachProposal(userId: string, today: string): Promise<CoachCardView | null> {
   const [p] = await db
     .select()
     .from(coachProposals)
@@ -81,7 +81,7 @@ export async function openCoachProposal(userId: string): Promise<CoachCardView |
   const cost = p.note === "answer_cache" ? "no cost" : `$${Number(p.costUsd ?? 0).toFixed(2)}`;
   return {
     id: p.id,
-    headline: coachHeadline(p.trigger, p.day, names),
+    headline: coachHeadline(p.trigger, p.day, names, today),
     meta: [model, cost].filter(Boolean).join(" · "),
     summary: p.summary ?? "",
     changes: changes.map((c, index) => ({ index, ...coachChangeTitle(c, sessions, progs), reason: c.reason })),

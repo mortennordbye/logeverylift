@@ -103,6 +103,36 @@ test("the owner opens the coach card, unticks one change and accepts the other",
   await expect(page.getByTestId("coach-card")).toHaveCount(0);
 });
 
+test("a change the plan moved past stays in the sheet with why; the others apply", async ({ page, context }, testInfo) => {
+  const userId = await me(testInfo.parallelIndex);
+  const db = testDb();
+  await db.update(users).set({ role: "admin", enduranceEnabled: true, timeZone: ZONE }).where(eq(users.id, userId));
+  await context.clearCookies({ name: /session_data/ });
+  const { a, b, p } = await setup(userId);
+  // The skip was read at an older version of its session.
+  await db
+    .update(coachProposals)
+    .set({
+      changes: [
+        { kind: "move_session", sessionId: a.id, expectedVersion: a.version, date: dayStr(3), position: null, reason: "One more easy day first." },
+        { kind: "skip_session", sessionId: b.id, expectedVersion: b.version + 3, reason: "Not needed this week." },
+      ],
+    })
+    .where(eq(coachProposals.id, p.id));
+
+  await page.goto("/");
+  await page.getByTestId("coach-card").click();
+  const sheet = page.getByTestId("coach-sheet");
+  await sheet.getByRole("button", { name: "Accept 2" }).click();
+  await expect(sheet.getByRole("alert")).toHaveText("Not applied. This changed after the coach read it.");
+  await expect(sheet.getByText("Done")).toBeVisible();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByTestId("coach-card")).toHaveCount(0);
+  const rows = new Map((await db.select().from(plannedSessions).where(eq(plannedSessions.userId, userId))).map((r) => [r.id, r]));
+  expect(rows.get(a.id)?.date).toBe(dayStr(3));
+  expect(rows.get(b.id)?.status).toBe(b.status);
+});
+
 test("a normal user sees no coach card", async ({ page }, testInfo) => {
   const userId = await me(testInfo.parallelIndex);
   await testDb().update(users).set({ enduranceEnabled: true, timeZone: ZONE }).where(eq(users.id, userId));

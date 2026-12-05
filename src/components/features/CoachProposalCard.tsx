@@ -83,12 +83,24 @@ export function CoachProposalCard({ proposal }: { proposal: CoachCardView }) {
 
       <BottomSheet open={open} onClose={() => !saving && setOpen(false)} blur>
         <div className="flex flex-col rounded-t-2xl bg-background" style={{ maxHeight: "85dvh" }} data-testid="coach-sheet">
-          <div className="shrink-0 px-4 pb-2 pt-5">
-            <h2 className="text-lg font-semibold">Proposal from your coach</h2>
-            <p className="text-xs text-muted-foreground">
-              {proposal.headline}
-              {proposal.meta && ` · ${proposal.meta}`}
-            </p>
+          <div className="flex shrink-0 items-start justify-between gap-2 px-4 pb-2 pt-5">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold">Proposal from your coach</h2>
+              <p className="text-xs text-muted-foreground">
+                {proposal.headline}
+                {proposal.meta && ` · ${proposal.meta}`}
+              </p>
+            </div>
+            {!outcomes && (
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                disabled={saving}
+                className="-mt-2.5 min-h-11 shrink-0 px-1 text-sm font-medium text-primary active:opacity-60"
+              >
+                Close
+              </button>
+            )}
           </div>
           <div className="flex flex-col gap-1 overflow-y-auto px-4 pb-3">
             <p className="pb-2 text-sm">{proposal.summary}</p>

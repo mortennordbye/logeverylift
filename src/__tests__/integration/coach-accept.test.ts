@@ -129,7 +129,7 @@ describe("dismissCoachProposal", () => {
     const [row] = await db.select().from(coachProposals).where(eq(coachProposals.id, p.id));
     expect(row.status).toBe("dismissed");
     expect((await db.select().from(plannedSessions).where(eq(plannedSessions.id, thu.id)))[0].status).toBe(thu.status);
-    expect(await openCoachProposal(me)).toBeNull();
+    expect(await openCoachProposal(me, TODAY)).toBeNull();
   });
 });
 
@@ -155,9 +155,9 @@ describe("openCoachProposal", () => {
         ],
       })
       .returning();
-    expect(await openCoachProposal(me)).toEqual({
+    expect(await openCoachProposal(me, TODAY)).toEqual({
       id: p.id,
-      headline: `Missed Thursday's ${program.name}`,
+      headline: `Missed today's ${program.name}`,
       meta: "Opus 5.5 · $0.07",
       summary: "You missed the run. Move it to Saturday.",
       changes: [

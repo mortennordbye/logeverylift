@@ -86,6 +86,14 @@ describe("CoachProposalCard", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("Close shuts the sheet and decides nothing", () => {
+    const sheet = openSheet();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(acceptCoachProposal).not.toHaveBeenCalled();
+    expect(dismissCoachProposal).not.toHaveBeenCalled();
+    expect(screen.getByTestId("coach-card")).toBeTruthy();
+  });
+
   it("dismisses without applying anything", async () => {
     const sheet = openSheet();
     await act(async () => {

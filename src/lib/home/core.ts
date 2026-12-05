@@ -176,7 +176,7 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
     }),
     // The adaptive coach's open proposal (docs/plans/adaptive-coach.md): owner only.
     coachAllowed(session.user.role)
-      ? openCoachProposal(session.user.id).catch((e: unknown) => {
+      ? openCoachProposal(session.user.id, todayStr).catch((e: unknown) => {
           console.error("[Home] coach_proposal_read_failed", { error: e instanceof Error ? e.name : "unknown" });
           return null;
         })
