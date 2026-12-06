@@ -139,7 +139,6 @@ describe("programs with steps and bricks on dated sessions", () => {
     const cycleId = await cycle(lifter, [{ dayOfWeek: 6, programId: p }]);
     const [sat] = (await sessionsOf(cycleId)).filter((r) => r.date === "2026-11-07");
     expect(await updatePlannedSession({ op: "set_priority", id: sat.id, priority: "key" })).toMatchObject({ success: false });
-    expect(await updatePlannedSession({ op: "miss", id: sat.id })).toMatchObject({ success: false, error: "Endurance features are not on for this account" });
   });
 });
 

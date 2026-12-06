@@ -959,6 +959,7 @@ export function WorkoutSetsClient({
             hideEffortPrompt={suppressEffortPrompt || axes.advance === "none"}
             progressionScope={axes.scope}
             isBarbell={isBarbell}
+            exerciseName={exerciseName}
           />
         )}
         {canAddWarmups && (

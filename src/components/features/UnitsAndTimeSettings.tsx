@@ -28,6 +28,22 @@ function useDeviceZone(): string | null {
   );
 }
 
+let zoneList: string[] | null = null;
+const NO_ZONES: string[] = [];
+
+/**
+ * The browser's time zones, read after hydration: Node and the browser have
+ * different lists (WebKit's is not Node's), so a list in the server render
+ * does not match and hydration fails.
+ */
+function useZoneList(): string[] {
+  return useSyncExternalStore(
+    noop,
+    () => (zoneList ??= typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : NO_ZONES),
+    () => NO_ZONES,
+  );
+}
+
 function Choice<T extends string>({
   label,
   options,
@@ -83,10 +99,8 @@ export function UnitsAndTimeSettings(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const deviceZone = useDeviceZone();
 
-  const zones = useMemo(() => {
-    const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
-    return zone && !all.includes(zone) ? [zone, ...all] : all;
-  }, [zone]);
+  const all = useZoneList();
+  const zones = useMemo(() => (zone && !all.includes(zone) ? [zone, ...all] : all), [zone, all]);
 
   async function save<T>(next: T, prev: T, apply: (v: T) => void, call: () => Promise<{ success: boolean; error?: string }>) {
     apply(next); // optimistic

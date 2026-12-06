@@ -18,6 +18,7 @@ import {
 } from "@/lib/actions/training-cycles";
 import { completeWorkoutSession, createWorkoutSession } from "@/lib/actions/workout-sessions";
 import { purgePlanRevisions } from "@/lib/plan-revisions";
+import { sessionCompliance } from "@/lib/session-compliance";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createProgram, createSession, createUser } from "./factories";
@@ -242,6 +243,49 @@ describe("regeneration (T7)", () => {
 });
 
 describe("changing one session", () => {
+  it("a workout logged after a No the same day counts: the session is done, not missed", async () => {
+    for (const endurance of [false, true]) {
+      me = (await createUser({ timeZone: "UTC", enduranceEnabled: endurance })).id;
+      asUser(me);
+      const ex = await createExercise();
+      lift = (await createProgram(me, [{ exerciseId: ex.id, sets: [{}] }])).program.id;
+      run = (await createProgram(me, [{ exerciseId: ex.id, sets: [{}] }])).program.id;
+      const id = await cycle();
+      await active();
+      const today = (await rows(id)).find((x) => x.date === TODAY && x.programId === lift)!;
+      expect(await updatePlannedSession({ op: "miss", id: today.id, reason: "Tired" })).toMatchObject({ success: true });
+      await createSession(me, lift, { date: TODAY, isCompleted: true, endTime: new Date() });
+      const [state] = (await sessionCompliance(me, TODAY, TODAY)).filter((x) => x.id === today.id);
+      expect(state.state, `endurance ${endurance}`).toBe("done");
+    }
+  });
+
+  it("a lifter's miss of today reads missed everywhere: compliance and the session list", async () => {
+    const id = await cycle();
+    await active();
+    const today = (await rows(id)).find((x) => x.date === TODAY && x.programId === lift)!;
+    expect(await updatePlannedSession({ op: "miss", id: today.id, reason: "Tired" })).toMatchObject({ success: true });
+    expect((await sessionCompliance(me, TODAY, TODAY)).find((x) => x.id === today.id)?.state).toBe("missed");
+    const listed = await getPlannedSessions({ from: TODAY, to: TODAY });
+    if (!listed.success) throw new Error(listed.error);
+    expect(listed.data.find((x) => x.id === today.id)?.status).toBe("missed");
+    await createSession(me, lift, { date: TODAY, isCompleted: true, endTime: new Date() });
+    const after = await getPlannedSessions({ from: TODAY, to: TODAY });
+    if (!after.success) throw new Error(after.error);
+    expect(after.data.find((x) => x.id === today.id)?.status).toBe("done");
+  });
+
+  it("a session of today can be marked missed with a reason, one of tomorrow cannot (evening check-in)", async () => {
+    const id = await cycle();
+    await active();
+    const today = (await rows(id)).find((x) => x.date === TODAY && x.programId === lift)!;
+    expect(await updatePlannedSession({ op: "miss", id: today.id, reason: "No time · Late meeting" })).toEqual({ success: true, data: expect.anything() });
+    const [after] = await db.select().from(plannedSessions).where(eq(plannedSessions.id, today.id));
+    expect(after).toMatchObject({ status: "missed", missedReason: "No time · Late meeting", statusOn: TODAY });
+    const next = (await rows(id)).find((x) => x.date === "2026-11-09")!;
+    expect(await updatePlannedSession({ op: "miss", id: next.id })).toMatchObject({ success: false });
+  });
+
   it("move, skip, plan again and reset, each a revision of the session", async () => {
     const id = await cycle();
     await active();

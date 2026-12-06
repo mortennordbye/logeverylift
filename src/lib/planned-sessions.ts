@@ -115,9 +115,10 @@ export async function completedFor(ex: Executor, userId: string, from: string, t
 }
 
 /** Which of these rows are done (matched to a completed workout). */
-export function doneIds(rows: Pick<PlannedRow, "id" | "date" | "position" | "programId" | "status">[], sessions: CompletedForMatch[]): Map<number, number> {
+export function doneIds(rows: Pick<PlannedRow, "id" | "date" | "position" | "programId" | "status" | "statusOn">[], sessions: CompletedForMatch[]): Map<number, number> {
   const match = matchPlanned(
-    rows.filter((r) => r.status === "planned" && r.date != null).map((r) => ({ id: r.id, date: r.date!, position: r.position, programId: r.programId })),
+    // A miss answered on the session's own day still takes a workout logged later that day.
+    rows.filter((r) => (r.status === "planned" || (r.status === "missed" && r.statusOn === r.date)) && r.date != null).map((r) => ({ id: r.id, date: r.date!, position: r.position, programId: r.programId })),
     sessions,
   );
   return new Map([...match].map(([id, m]) => [id, m.sessionId]));
@@ -413,7 +414,7 @@ export async function listPlanned(userId: string, from: string, to: string, cycl
     notes: row.notes,
     autoComplete: row.autoComplete,
     status:
-      row.status === "skipped" ? "skipped" : done.has(row.id) ? "done" : row.date! < today ? "missed" : "planned",
+      row.status === "skipped" ? "skipped" : done.has(row.id) ? "done" : row.status === "missed" || row.date! < today ? "missed" : "planned",
     skipReason: row.skipReason,
     loggedSessionId: done.get(row.id) ?? null,
     touched: row.touchedAt != null,
@@ -762,7 +763,8 @@ export type SessionOp =
 
 export class SessionInputError extends PlanStateError {}
 
-const ENDURANCE_OPS = new Set(["own_day", "day_steps", "set_priority", "link_brick", "unlink_brick", "miss", "unmiss", "pick"]);
+// "miss" and "unmiss" are open to every user: the evening check-in asks lifters too.
+const ENDURANCE_OPS = new Set(["own_day", "day_steps", "set_priority", "link_brick", "unlink_brick", "pick"]);
 
 async function ownedProgram(ex: Executor, userId: string, programId: number) {
   const [p] = await ex.select({ userId: programs.userId }).from(programs).where(and(eq(programs.id, programId), livePrograms));
@@ -1009,7 +1011,8 @@ async function sessionOpBody(w: PlanWriteSession, ctx: PlanWriteContext, input: 
       set = { brickParentId: null };
       break;
     case "miss":
-      if (row.date == null || row.date >= today) throw new SessionInputError("Only a session whose day has passed can be marked missed.");
+      // Today counts too: the evening check-in asks before the day is over.
+      if (row.date == null || row.date > today) throw new SessionInputError("Only a session of today or earlier can be marked missed.");
       if (row.status !== "planned") throw new SessionInputError("Only a planned session can be marked missed.");
       set = { status: "missed", missedReason: input.reason ?? null, statusOn: today };
       break;

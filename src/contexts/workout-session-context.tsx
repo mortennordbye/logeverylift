@@ -1,6 +1,8 @@
 "use client";
 import { setSessionReadiness } from "@/lib/actions/workout-sessions";
+import { currentUserSettings } from "@/contexts/user-settings-context";
 import { requestNotificationPermission, sendNotification } from "@/lib/notifications";
+import { REST_DONE_FALLBACK, REST_DONE_TITLE } from "@/lib/utils/rest-alert";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export type SetOverride = {
@@ -53,7 +55,8 @@ type WorkoutSessionContextValue = {
   completedSetsMark: () => number;
   hydrateCompletedSetIds: (ids: Set<number>, since: number) => void;
   restTimerEnds: Record<number, number>;
-  setRestTimerEnd: (setId: number, endMs: number) => void;
+  /** `body` names the next set for the notification: null when none follows, left out to keep the one given before (a changed rest time). */
+  setRestTimerEnd: (setId: number, endMs: number, body?: string | null) => void;
   clearRestTimerEnd: (setId: number) => void;
   lastWorkoutPath: string | null;
   updateLastWorkoutPath: (path: string) => void;
@@ -89,6 +92,8 @@ export function WorkoutSessionProvider({ children }: { children: React.ReactNode
   const [restTimerEnds, setRestTimerEnds] = useState<Record<number, number>>({});
   const [lastWorkoutPath, setLastWorkoutPath] = useState<string | null>(null);
   const restTimeoutRefs = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  // The next set of each running rest, for its notification. Not kept over a reload: the plain line is used then.
+  const restBodies = useRef<Record<number, string>>({});
   const [programId, setProgramId] = useState<number | null>(null);
   const [planVersion, setPlanVersion] = useState<number | null>(null);
   const [startTime, setStartTime] = useState<string | null>(null);
@@ -161,7 +166,8 @@ export function WorkoutSessionProvider({ children }: { children: React.ReactNode
       const delay = endMs - Date.now();
       if (delay <= 0) return;
       refs[setId] = setTimeout(() => {
-        sendNotification("Rest complete!", "Time to get back to work 💪");
+        // The Rest timer switch in Settings, read when the rest ends.
+        if (currentUserSettings().restAlerts) sendNotification(REST_DONE_TITLE, restBodies.current[setId] ?? REST_DONE_FALLBACK);
         delete refs[setId];
       }, delay);
     });
@@ -172,6 +178,7 @@ export function WorkoutSessionProvider({ children }: { children: React.ReactNode
       if (restTimerEnds[setId] === undefined) {
         clearTimeout(refs[setId]);
         delete refs[setId];
+        delete restBodies.current[setId];
       }
     });
   }, [restTimerEnds]);
@@ -236,7 +243,9 @@ export function WorkoutSessionProvider({ children }: { children: React.ReactNode
     });
   }, []);
 
-  const setRestTimerEnd = (setId: number, endMs: number) => {
+  const setRestTimerEnd = (setId: number, endMs: number, body?: string | null) => {
+    if (body === null) delete restBodies.current[setId];
+    else if (body !== undefined) restBodies.current[setId] = body;
     // Cancel any existing notification timeout so it can be rescheduled at the new end time
     const existing = restTimeoutRefs.current[setId];
     if (existing !== undefined) {
@@ -251,6 +260,7 @@ export function WorkoutSessionProvider({ children }: { children: React.ReactNode
   };
 
   const clearRestTimerEnd = (setId: number) => {
+    delete restBodies.current[setId];
     setRestTimerEnds((prev) => {
       const next = { ...prev };
       delete next[setId];

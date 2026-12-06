@@ -13,9 +13,10 @@ import { useSyncExternalStore } from "react";
  * fills it through UserSettingsHydrator.
  */
 
-export type ClientUserSettings = { timeZone: string | null; units: Units };
+/** `restAlerts`: the Rest timer switch in Settings, read when a rest ends. */
+export type ClientUserSettings = { timeZone: string | null; units: Units; restAlerts: boolean };
 
-const INITIAL: ClientUserSettings = { timeZone: null, units: DEFAULT_UNITS };
+const INITIAL: ClientUserSettings = { timeZone: null, units: DEFAULT_UNITS, restAlerts: true };
 
 let current: ClientUserSettings = INITIAL;
 const listeners = new Set<() => void>();
@@ -30,7 +31,8 @@ export function setUserSettings(next: ClientUserSettings) {
   if (
     next.timeZone === current.timeZone &&
     next.units.distance === current.units.distance &&
-    next.units.swim === current.units.swim
+    next.units.swim === current.units.swim &&
+    next.restAlerts === current.restAlerts
   ) {
     return;
   }
@@ -49,6 +51,11 @@ export function resetUserSettings() {
 /** The user's settings; metric with no zone until they are loaded. */
 export function useUserSettings(): ClientUserSettings {
   return useSyncExternalStore(subscribe, () => current, () => INITIAL);
+}
+
+/** The settings at this moment, for code outside React (a timer that fires later). */
+export function currentUserSettings(): ClientUserSettings {
+  return current;
 }
 
 /** The user's display units. */

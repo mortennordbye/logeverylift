@@ -26,8 +26,9 @@ export default function PrivacyPage() {
           scrypt hash.
         </li>
         <li>
-          <strong>Step alerts, if you turn them on:</strong> your device&apos;s push address and the keys that encrypt
-          alerts for it, and the alerts of a bike ride or run in progress until they are sent.
+          <strong>Notifications, if you turn them on:</strong> your device&apos;s push address and the keys that encrypt
+          notifications for it, the alerts of a bike ride or run in progress until they are sent, your on or off
+          switch for each kind of notification, and the days the evening check-in was sent (kept 30 days).
         </li>
         <li>
           <strong>Profile, if you fill it in:</strong> gender, year of birth, height, body weight, training goals and
@@ -47,7 +48,8 @@ export default function PrivacyPage() {
           <strong>Structured sessions and planned versus done, if endurance features are on:</strong> the steps of
           your swim, bike and run programs (repeats, targets as a share of your thresholds, ramps, cadence, stroke and
           equipment), and for each dated session its priority, whether it is part of a brick, whether you did it or
-          missed it, an optional reason for a miss in your own words, and the Garmin activity you or your assistant
+          missed it, an optional reason for a miss, in your own words or picked in the evening check-in (such as sick, no time or
+          travel) with an optional note, and the Garmin activity you or your assistant
           picked for it. A session you change for one day only gets its own copy of the program. From this the app works
           out how much of each session you did and how many weeks you followed your plan. Each change is kept as a
           version you can restore. After a session, the result of each step is kept with your logged sets (its status,
@@ -199,13 +201,16 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Your device&apos;s push service</strong> (Apple, Google, Mozilla or Microsoft, in the USA), only if you
-          turn on step alerts for bike rides and runs. During a ride or run our server sends each alert, such as the next step&apos;s
+          turn on notifications. During a ride or run our server sends each alert, such as the next step&apos;s
           target and time, to the push service your browser uses, which passes it to your device. The text is
           encrypted for your device. The push service sees your device&apos;s push address, when each alert is sent and
           its size, how long it may wait (60 seconds) and that it is urgent, and the operator&apos;s contact address.
           It does not see which ride or run the alert is about.
           For the app&apos;s admins, a device with alerts on also gets a push when the adaptive coach has a
-          proposal. It holds only the number of changes, never what the coach wrote.
+          proposal with changes. It holds only the number of changes, never what the coach wrote. With the evening
+          check-in on, you get at most one push a day at 20:00 when a workout planned for today is not logged. It
+          names the workout, never a reason or a health detail. A kind of notification you switch off in Settings is
+          not sent.
         </li>
         <li>
           <strong>Anthropic (USA)</strong>, only for the app&apos;s admins. Today the only admin is the operator, so

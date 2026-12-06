@@ -44,7 +44,7 @@ describe("runPushSchedule", () => {
       // The recovery after the last stride ends: the step that just ended is named, not the block again.
       { sendAt: 4320, kind: "step", title: "5.5 km/h · Cool-down · 3 min", body: "Step 4 of 4 · Easy done", stepIndex: 14 },
       { sendAt: 4440, kind: "minute_left", title: "1 min left · last step", body: "Step 4 of 4 · Cool-down", stepIndex: 14 },
-      { sendAt: 4500, kind: "done", title: "Run done", body: "Step 4 of 4 · Cool-down done", stepIndex: 14 },
+      { sendAt: 4500, kind: "done", title: "Run done · 75 min", body: "Tap to save it", stepIndex: 14 },
     ]);
   });
 
@@ -58,7 +58,7 @@ describe("runPushSchedule", () => {
       "Easy jog or walk · Easy · 1 min 30 s",
       "Effort 1-2 · Cool-down · 3 min",
       "1 min left · last step",
-      "Run done",
+      "Run done · 75 min",
     ]);
   });
 
@@ -79,7 +79,7 @@ describe("runPushSchedule", () => {
     expect(last.map((r) => [r.sendAt, r.kind, r.stepIndex, r.body])).toEqual([
       [4300, "step", 14, "Step 4 of 4 · Easy done"],
       [4420, "minute_left", 14, "Step 4 of 4 · Cool-down"],
-      [4480, "done", 14, "Step 4 of 4 · Cool-down done"],
+      [4480, "done", 14, "Tap to save it"],
     ]);
     // Skip stride 3 (3840 to 3870) at 3850: the block's end and every alert after it come 20 s sooner.
     const mid = schedule(treadmill, [ev("skip", 3850, undefined, treadmill.steps[6].key)], 3851);
@@ -123,7 +123,7 @@ describe("runPushSchedule", () => {
       [300, "minute_left", "1 min left · next 8.0 km/h · Work"],
       [360, "step", "8.0 km/h · Work · 2 min"],
       [420, "minute_left", "1 min left · last step"],
-      [480, "done", "Run done"],
+      [480, "done", "Run done · 8 min"],
     ]);
     // At 60 s, 167 m run; the 833 m left at 12 km/h take 250 s.
     expect(schedule(p, [ev("belt", 60, 120, p.steps[0].key)], 61).map((r) => r.sendAt)).toEqual([250, 310, 370, 430]);

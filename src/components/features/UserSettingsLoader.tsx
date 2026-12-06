@@ -1,4 +1,5 @@
 import { UserSettingsHydrator } from "@/components/features/UserSettingsHydrator";
+import { notificationPrefsFor } from "@/lib/push";
 import { getUserSettings } from "@/lib/user-settings";
 import { getOptionalSession } from "@/lib/utils/session";
 
@@ -9,8 +10,8 @@ import { getOptionalSession } from "@/lib/utils/session";
 export async function UserSettingsLoader() {
   const session = await getOptionalSession();
   if (!session) return <UserSettingsHydrator settings={null} fillTimeZone={false} />;
-  const { timeZone, units } = await getUserSettings(session.user.id);
+  const [{ timeZone, units }, prefs] = await Promise.all([getUserSettings(session.user.id), notificationPrefsFor(session.user.id)]);
   // An admin viewing as the user must not fill in the admin's own zone.
-  // Only the zone and units go to the client, not the home layout.
-  return <UserSettingsHydrator settings={{ timeZone, units }} fillTimeZone={!session.session.impersonatedBy} />;
+  // Only the zone, units and the Rest timer switch go to the client, not the home layout.
+  return <UserSettingsHydrator settings={{ timeZone, units, restAlerts: prefs.rest }} fillTimeZone={!session.session.impersonatedBy} />;
 }

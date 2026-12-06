@@ -20,7 +20,7 @@ import { coachFacts } from "@/lib/coach/facts";
 import { env } from "@/lib/env";
 import { sessionCompliance } from "@/lib/session-compliance";
 import { getUserSettings } from "@/lib/user-settings";
-import { pushToUser } from "@/lib/push";
+import { notify } from "@/lib/push";
 import { COACH_MODEL_HARD, batchCostUsd, coachPushPayload, needsCall, parseProposal, pickModel, type CoachTrigger } from "@/lib/utils/coach";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { mondayOf } from "@/lib/utils/session-compliance";
@@ -132,8 +132,10 @@ function triggerOf(row: typeof coachProposals.$inferSelect): CoachTrigger {
 /** A proposal opened: replace the older ones and tell the user's devices. Never throws. */
 async function opened(userId: string, id: number, changes: number): Promise<void> {
   await supersedeOlder(userId, id);
+  // No changes, nothing to do: no push.
+  if (!changes) return;
   try {
-    await pushToUser(userId, coachPushPayload(id, changes), { ttl: COACH_PUSH_TTL_S, urgency: "normal", log: "coachPush" });
+    await notify(userId, "coach", coachPushPayload(id, changes), { ttl: COACH_PUSH_TTL_S, urgency: "normal", log: "coachPush" });
   } catch (e) {
     console.error("[coachPush] failed", { id, error: e instanceof Error ? e.message : "unknown" });
   }

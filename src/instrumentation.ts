@@ -92,6 +92,15 @@ export async function register() {
   const { startRidePushLoop, RIDE_PUSH_TICK_MS } = await import("@/lib/push");
   if (startRidePushLoop()) console.log(`[ridePush] alerts send every ${RIDE_PUSH_TICK_MS / 1000}s`);
 
+  // The evening check-in (src/lib/checkin.ts): at 20:00 in each user's time
+  // zone, one push when a workout planned today is not logged. Only with push on.
+  const { pushKeys } = await import("@/lib/push");
+  if (pushKeys()) {
+    const { checkinTick, CHECKIN_TICK_MS } = await import("@/lib/checkin");
+    setInterval(() => void checkinTick(), CHECKIN_TICK_MS).unref();
+    console.log(`[checkin] runs every ${CHECKIN_TICK_MS / 1000}s`);
+  }
+
   // Adaptive coach (docs/plans/adaptive-coach.md): miss checks at 23:00, due
   // checks sent as Message Batches, results collected. Only with the API key.
   if (env.ANTHROPIC_API_KEY) {

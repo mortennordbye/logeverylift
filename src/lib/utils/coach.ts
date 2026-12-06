@@ -317,13 +317,14 @@ export function coachChangeTitle(
 }
 
 /**
- * The push when a proposal opens (section 3, step 6). Only the count: the
- * summary can name health details and stays in the app.
+ * The push when a proposal with changes opens (section 3, step 6). Only the
+ * count: the summary can name health details and stays in the app. A
+ * proposal with no changes sends no push. The body never repeats the title.
  */
 export function coachPushPayload(id: number, changes: number): PushPayload {
   return {
     title: "Coach",
-    body: changes ? `Coach has ${changes} ${changes === 1 ? "change" : "changes"} for this week` : "Coach checked your training. No changes this time.",
+    body: `${changes} plan ${changes === 1 ? "change" : "changes"} for this week · Tap to review`,
     tag: "coach",
     url: `/?coach=${id}`,
   };

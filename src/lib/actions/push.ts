@@ -1,16 +1,19 @@
 "use server";
 
 /**
- * Step alerts on this device (docs/plans/bike-ride-logger.md, 4.7): save the
- * browser's push subscription for the signed-in user, or delete it.
+ * Notifications on this device (docs/plans/bike-ride-logger.md, 4.7): save
+ * the browser's push subscription for the signed-in user, or delete it; and
+ * the user's switch per kind of notification (Settings).
  */
 
 import { db } from "@/db";
-import { pushSubscriptions } from "@/db/schema";
+import { notificationPrefs, pushSubscriptions } from "@/db/schema";
+import { NOTIFICATION_KINDS } from "@/db/schema/push";
 import { MAX_DEVICES_PER_USER, pushKeys } from "@/lib/push";
 import { requireSession } from "@/lib/utils/session";
 import type { ActionResult } from "@/types/workout";
 import { and, desc, eq, notInArray } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 /**
@@ -98,5 +101,26 @@ export async function deletePushSubscription(data: unknown): Promise<ActionResul
   } catch {
     console.error("[deletePushSubscription] failed");
     return { success: false, error: "Failed to turn off step alerts" };
+  }
+}
+
+const prefSchema = z.object({ kind: z.enum(NOTIFICATION_KINDS), enabled: z.boolean() });
+
+/** Turn one kind of notification on or off for the signed-in user, on every device. */
+export async function setNotificationPref(data: unknown): Promise<ActionResult<void>> {
+  const auth = await requireSession();
+  const parsed = prefSchema.safeParse(data);
+  if (!parsed.success) return { success: false, error: "Invalid input", fieldErrors: parsed.error.flatten().fieldErrors };
+  const { kind, enabled } = parsed.data;
+  try {
+    await db
+      .insert(notificationPrefs)
+      .values({ userId: auth.user.id, kind, enabled })
+      .onConflictDoUpdate({ target: [notificationPrefs.userId, notificationPrefs.kind], set: { enabled, updatedAt: new Date() } });
+    revalidatePath("/settings");
+    return { success: true, data: undefined };
+  } catch {
+    console.error("[setNotificationPref] failed", { kind });
+    return { success: false, error: "Failed to save the switch" };
   }
 }
