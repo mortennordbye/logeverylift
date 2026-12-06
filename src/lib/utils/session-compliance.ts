@@ -439,7 +439,8 @@ export function sessionState(p: {
   if (p.linked) return { state: "done", matchedBy: "link" };
   if (p.endurance && p.picked) return { state: "done", matchedBy: "pick" };
   if (p.status === "skipped") return { state: "skipped", matchedBy: null };
-  if (p.endurance && p.status === "missed" && !(p.missedSameDay && (p.appMatched || p.garminMatched))) return { state: "missed", matchedBy: null };
+  // A confirmed miss counts for every user: lifters answer the evening check-in too.
+  if (p.status === "missed" && !(p.missedSameDay && (p.appMatched || p.garminMatched))) return { state: "missed", matchedBy: null };
   if (p.appMatched) return { state: "done", matchedBy: "app" };
   if (p.endurance && p.garminMatched) return { state: "done", matchedBy: "garmin" };
   if (p.endurance && p.inIllness) return { state: p.date < p.today ? "illness" : "sick", matchedBy: null };

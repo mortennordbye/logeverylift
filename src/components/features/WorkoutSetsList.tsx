@@ -178,12 +178,12 @@ export function WorkoutSetsList({
   const [prSetIds, setPrSetIds] = useState<Set<number>>(new Set());
   const [restTimers, setRestTimers] = useState<Map<number, number>>(new Map());
 
-  /** The rest notification's body: the set after the one at `flatIndex` in this list, with its overrides. Undefined when none follows. */
-  const nextSetBody = (flatIndex: number): string | undefined => {
-    if (!exerciseName || flatIndex < 0) return undefined;
+  /** The rest notification's body: the set after the one at `flatIndex` in this list, with its overrides. Null when none follows. */
+  const nextSetBody = (flatIndex: number): string | null => {
+    if (!exerciseName || flatIndex < 0) return null;
     const setItems = flatItems.filter((i): i is SetFlatItem => i.type === "set");
     const next = flatItems.slice(flatIndex + 1).find((i): i is SetFlatItem => i.type === "set");
-    if (!next) return undefined;
+    if (!next) return null;
     const ov = workoutSession?.overrides[next.set.id];
     const num = (v: unknown) => (v == null ? null : Number(v));
     return restDoneBody({

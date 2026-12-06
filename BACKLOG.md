@@ -10,6 +10,12 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 ## New features — additive
 
+### Flaky: seasons phase cap test failed once under the pre-push verify
+- **What:** `src/__tests__/integration/seasons-review.test.ts` "refuses a restore that would put a 31st phase in the season, with a clear message" failed once in the pre-push `pnpm verify` on 2026-12-06. It passed alone (874 ms) and in the next full integration run. The failure message was not captured.
+- **Why deferred:** Not related to the change that hit it (notifications), and it did not fail again in two runs.
+- **Unblocked by:** The next failure, with its message: it tells whether it is a timeout under load (30 phase writes in a row) or a real race.
+- **Touchpoints:** `src/__tests__/integration/seasons-review.test.ts`.
+
 ### Notifications: rest timer push with the phone locked, friend pushes, "program updated"
 - **What:** The shared system is built: one "This phone" row and a switch per kind in Settings, one send function (`notify` in `src/lib/push.ts`), and the evening check-in at 20:00 (`src/lib/checkin.ts`). Still open: (1) the rest timer alert is sent by the open page (`src/contexts/workout-session-context.tsx`), so it does not come while the phone is locked; it needs a server push scheduled when rest starts, as docs/plans/web-push-and-reminders.md 3a describes. (2) Friend nudges and reactions show only the nav dot; a push needs a new kind and a switch. (3) "Program updated" beyond the coach: the weekly sync or a progression change.
 - **Why deferred:** Out of the scope agreed for the notifications change on 2026-12-06 (plan page "Notifications plan").

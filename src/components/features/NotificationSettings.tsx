@@ -60,7 +60,8 @@ function usePermissionOnly(active: boolean) {
 
 function ThisPhoneRow({ publicKey }: { publicKey: string | null }) {
   const { state, busy, error, turnOn } = useStepAlerts(publicKey);
-  const local = usePermissionOnly(state === "server_off");
+  // No push here (server off, or a browser with notifications but no push): the permission alone, for the rest timer.
+  const local = usePermissionOnly(state === "server_off" || state === "unsupported");
 
   let status: string;
   let action: React.ReactNode = null;
@@ -69,7 +70,7 @@ function ThisPhoneRow({ publicKey }: { publicKey: string | null }) {
       Turn on
     </button>
   );
-  if (state === "server_off") {
+  if (state === "server_off" || state === "unsupported") {
     const p = local.permission;
     status = p === "granted" ? "Allowed" : p === "denied" ? "Blocked in your phone's settings" : p === "unsupported" ? "This browser cannot show notifications" : "Not allowed yet";
     if (p === "default") action = turnOnButton(() => void local.turnOn());
@@ -87,12 +88,10 @@ function ThisPhoneRow({ publicKey }: { publicKey: string | null }) {
         How
       </Link>
     );
-  } else if (state === "unsupported") {
-    status = "This browser cannot show notifications";
   } else {
     status = "Checking";
   }
-  const on = state === "on" || (state === "server_off" && local.permission === "granted");
+  const on = state === "on" || ((state === "server_off" || state === "unsupported") && local.permission === "granted");
 
   return (
     <div className="flex items-center justify-between gap-3" data-testid="this-phone">

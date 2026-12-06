@@ -27,10 +27,17 @@ export const CHECKIN_TICK_MS = 5 * 60 * 1000;
 /** A send row is deleted after this many days (docs/privacy/data-inventory.md). */
 export const CHECKIN_KEEP_DAYS = 30;
 
-/** The sessions of today the check-in asks about: planned, with a program, no workout logged and no answer. */
+/**
+ * The sessions of a day (`all`) and those the check-in asks about (`open`):
+ * planned, with a program, no workout logged and no answer.
+ */
+export async function sessionsForCheckin(userId: string, day: string) {
+  const all = await sessionCompliance(userId, day, day);
+  return { all, open: all.filter((s) => s.state === "planned" && s.status === "planned" && s.programId !== null) };
+}
+
 export async function openSessionsToday(userId: string, day: string) {
-  const rows = await sessionCompliance(userId, day, day);
-  return rows.filter((s) => s.state === "planned" && s.status === "planned" && s.programId !== null);
+  return (await sessionsForCheckin(userId, day)).open;
 }
 
 /** A workout started this long ago and still open counts as running; an older one was left open by mistake. */
@@ -80,8 +87,14 @@ export async function sendCheckins(now: Date = new Date()): Promise<{ sent: numb
       if (!claimed) continue;
       // Worth nothing after midnight: the question is about today.
       const ttl = Math.max(60, Math.round((instantInZone(addDaysStr(day, 1), 0, 0, timeZone).getTime() - now.getTime()) / 1000));
-      const r = await notify(userId, "checkin", payload, { ttl, urgency: "normal", log: "checkin" }, now.getTime());
-      result.sent += r.sent;
+      try {
+        const r = await notify(userId, "checkin", payload, { ttl, urgency: "normal", log: "checkin" }, now.getTime());
+        result.sent += r.sent;
+      } catch (e) {
+        // Let the next tick try again.
+        await db.delete(notificationSends).where(eq(notificationSends.id, claimed.id));
+        throw e;
+      }
     } catch (e) {
       console.error("[checkin] user failed", { userId, error: e instanceof Error ? e.message : "unknown" });
     }

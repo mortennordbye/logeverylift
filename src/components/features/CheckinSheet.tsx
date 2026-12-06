@@ -27,8 +27,10 @@ import { useState } from "react";
 
 export type CheckinSession = AnswerSession & { programId: number | null };
 
-export function CheckinSheet({ sessions, today, endurance }: { sessions: CheckinSession[]; today: string; endurance: boolean }) {
+export function CheckinSheet({ sessions: given, today, endurance }: { sessions: CheckinSession[]; today: string; endurance: boolean }) {
   const router = useRouter();
+  // Kept from the first render: an answer refreshes Home, which drops the answered session from the props.
+  const [sessions] = useState(given);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState<"yes" | "no" | null>(null);
   const [why, setWhy] = useState<MissedReason | null>(null);

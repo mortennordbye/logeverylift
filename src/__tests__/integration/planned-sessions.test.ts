@@ -260,6 +260,21 @@ describe("changing one session", () => {
     }
   });
 
+  it("a lifter's miss of today reads missed everywhere: compliance and the session list", async () => {
+    const id = await cycle();
+    await active();
+    const today = (await rows(id)).find((x) => x.date === TODAY && x.programId === lift)!;
+    expect(await updatePlannedSession({ op: "miss", id: today.id, reason: "Tired" })).toMatchObject({ success: true });
+    expect((await sessionCompliance(me, TODAY, TODAY)).find((x) => x.id === today.id)?.state).toBe("missed");
+    const listed = await getPlannedSessions({ from: TODAY, to: TODAY });
+    if (!listed.success) throw new Error(listed.error);
+    expect(listed.data.find((x) => x.id === today.id)?.status).toBe("missed");
+    await createSession(me, lift, { date: TODAY, isCompleted: true, endTime: new Date() });
+    const after = await getPlannedSessions({ from: TODAY, to: TODAY });
+    if (!after.success) throw new Error(after.error);
+    expect(after.data.find((x) => x.id === today.id)?.status).toBe("done");
+  });
+
   it("a session of today can be marked missed with a reason, one of tomorrow cannot (evening check-in)", async () => {
     const id = await cycle();
     await active();

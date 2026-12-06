@@ -60,4 +60,20 @@ describe("rest notification", () => {
     await restFor(60, "Next · Squat set 2 of 3 · 100 kg × 5");
     expect(sendNotification).not.toHaveBeenCalled();
   });
+
+  it("a changed rest time keeps the next set; null says none follows", async () => {
+    settings(true);
+    render(
+      <WorkoutSessionProvider>
+        <Probe />
+      </WorkoutSessionProvider>,
+    );
+    await act(async () => probe.current!.setRestTimerEnd(7, Date.now() + 60_000, "Next · Squat set 2 of 3 · 100 kg × 5"));
+    await act(async () => probe.current!.setRestTimerEnd(7, Date.now() + 90_000));
+    await act(async () => vi.advanceTimersByTime(90_010));
+    expect(sendNotification).toHaveBeenLastCalledWith("Rest done", "Next · Squat set 2 of 3 · 100 kg × 5");
+    await act(async () => probe.current!.setRestTimerEnd(7, Date.now() + 60_000, null));
+    await act(async () => vi.advanceTimersByTime(60_010));
+    expect(sendNotification).toHaveBeenLastCalledWith("Rest done", "Time for the next set");
+  });
 });

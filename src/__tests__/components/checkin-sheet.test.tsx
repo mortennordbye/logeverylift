@@ -84,6 +84,16 @@ describe("CheckinSheet", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("Home refreshing after an answer, with the answered session gone from the props, keeps asking the next one", async () => {
+    const { rerender } = render(<CheckinSheet sessions={[lift, run]} today="2026-12-06" endurance={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+    fireEvent.click(screen.getByRole("button", { name: "Travel" }));
+    await act(async () => fireEvent.click(save()));
+    rerender(<CheckinSheet sessions={[run]} today="2026-12-06" endurance={false} />);
+    expect(screen.getByText("Today · 2 of 2")).toBeTruthy();
+    expect(screen.getByText("Easy run · 45 min easy")).toBeTruthy();
+  });
+
   it("a failed save shows the error and keeps the sheet", async () => {
     updatePlannedSession.mockResolvedValue({ success: false, error: "Session not found" });
     render(<CheckinSheet sessions={[lift]} today="2026-12-06" endurance={false} />);

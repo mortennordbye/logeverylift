@@ -3,7 +3,7 @@ import { HOME_UI } from "@/components/features/home/fonts";
 import { Notices } from "@/components/features/home/Notices";
 import { answerSession } from "@/components/features/answer-session";
 import { CheckinSheet } from "@/components/features/CheckinSheet";
-import { openSessionsToday } from "@/lib/checkin";
+import { sessionsForCheckin } from "@/lib/checkin";
 import { StartBar } from "@/components/features/home/StartBar";
 import type { Renderer } from "@/components/features/home/define-widget";
 import { renderCoreWidget, renderStreamedWidget } from "@/components/features/home/render-widget";
@@ -83,14 +83,20 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   // The evening check-in's push opens Home with ?checkin=<id>: today's open
   // workouts, the one it names first. Read only then.
   const checkinId = Number((await searchParams)?.checkin);
-  const open = Number.isInteger(checkinId) && checkinId > 0 ? await openSessionsToday(session.user.id, core.todayStr) : [];
+  const day = Number.isInteger(checkinId) && checkinId > 0 ? await sessionsForCheckin(session.user.id, core.todayStr) : { all: [], open: [] };
   // A push tapped after midnight names yesterday's session: it asks nothing about the new day.
-  const checkin = open.some((s) => s.id === checkinId) ? open.sort((a, b) => (a.id === checkinId ? -1 : b.id === checkinId ? 1 : 0)) : [];
+  // The named session may be answered already (an answer refreshes Home): the others still are asked.
+  const checkin = day.all.some((s) => s.id === checkinId) ? day.open.sort((a, b) => (a.id === checkinId ? -1 : b.id === checkinId ? 1 : 0)) : [];
 
   return (
     <div className={`${HOME_UI} h-[100dvh] pb-nav-safe bg-home flex flex-col overflow-hidden`}>
       {checkin.length > 0 && (
-        <CheckinSheet sessions={checkin.map((s) => ({ ...answerSession(s), programId: s.programId }))} today={core.todayStr} endurance={core.enduranceEnabled} />
+        <CheckinSheet
+          // A mixed session (bike and swim) logs its time on its first sport, as "Did you do it?" does.
+          sessions={checkin.map((s) => ({ ...answerSession(s), sport: s.sport ?? s.sports[0] ?? null, programId: s.programId }))}
+          today={core.todayStr}
+          endurance={core.enduranceEnabled}
+        />
       )}
       <HomeGrid
         key={`${layoutKey(items)}@${stored?.updatedAt ?? "default"}`}

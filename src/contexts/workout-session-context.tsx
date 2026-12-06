@@ -55,8 +55,8 @@ type WorkoutSessionContextValue = {
   completedSetsMark: () => number;
   hydrateCompletedSetIds: (ids: Set<number>, since: number) => void;
   restTimerEnds: Record<number, number>;
-  /** `body` names the next set for the notification; without it the notification uses a plain line. */
-  setRestTimerEnd: (setId: number, endMs: number, body?: string) => void;
+  /** `body` names the next set for the notification: null when none follows, left out to keep the one given before (a changed rest time). */
+  setRestTimerEnd: (setId: number, endMs: number, body?: string | null) => void;
   clearRestTimerEnd: (setId: number) => void;
   lastWorkoutPath: string | null;
   updateLastWorkoutPath: (path: string) => void;
@@ -169,7 +169,6 @@ export function WorkoutSessionProvider({ children }: { children: React.ReactNode
         // The Rest timer switch in Settings, read when the rest ends.
         if (currentUserSettings().restAlerts) sendNotification(REST_DONE_TITLE, restBodies.current[setId] ?? REST_DONE_FALLBACK);
         delete refs[setId];
-        delete restBodies.current[setId];
       }, delay);
     });
 
@@ -244,8 +243,9 @@ export function WorkoutSessionProvider({ children }: { children: React.ReactNode
     });
   }, []);
 
-  const setRestTimerEnd = (setId: number, endMs: number, body?: string) => {
-    if (body !== undefined) restBodies.current[setId] = body;
+  const setRestTimerEnd = (setId: number, endMs: number, body?: string | null) => {
+    if (body === null) delete restBodies.current[setId];
+    else if (body !== undefined) restBodies.current[setId] = body;
     // Cancel any existing notification timeout so it can be rescheduled at the new end time
     const existing = restTimeoutRefs.current[setId];
     if (existing !== undefined) {
