@@ -65,7 +65,7 @@ async function enduranceToday(userId: string, today: string): Promise<EnduranceT
         s.planned.durationSeconds ? `${Math.round(s.planned.durationSeconds / 60)} min` : null,
         s.planned.distanceMeters ? distanceLabel(s.planned.distanceMeters, sport, units) : null,
       ].filter(Boolean);
-      return { id: s.id, name: a.name, sport, summary: a.summary, amount: parts.length ? parts.join(" · ") : null, done: s.state === "done", programId: s.programId };
+      return { id: s.id, date: s.date, name: a.name, sport, summary: a.summary, amount: parts.length ? parts.join(" · ") : null, done: s.state === "done", programId: s.programId };
     });
 }
 

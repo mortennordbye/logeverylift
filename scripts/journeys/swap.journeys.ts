@@ -30,14 +30,27 @@ const set: JourneySet = {
     { id: 1, title: "Swap today's bike leg", summary: "The bike leg, Did another sport, the run picked, Save, the answer, Change the answer." },
     { id: 2, title: "Missed on Home", summary: "Did you do these, Missed, the reason sheet, Another sport." },
     { id: 3, title: "No Garmin", summary: "Did another sport shows the text field only; the evening check-in has Another sport too." },
+    { id: 4, title: "From Home", summary: "Did another sport under today's open sessions in Endurance today opens the same sheet." },
   ],
   flows: [
     {
       name: "owner",
       account: "owner",
-      journeys: [1, 2],
+      journeys: [1, 2, 4],
       async run(ctx: Ctx) {
         const { page, step, go, shot, settle } = ctx;
+        await step("J4 home", async () => {
+          await go("/");
+          await page.getByTestId("endurance-today").scrollIntoViewIfNeeded();
+          await shot(4, 1, "home", "Endurance today with Did another sport under each open session");
+        });
+        await step("J4 sheet", async () => {
+          await page.getByTestId("endurance-today").getByRole("button", { name: "Did another sport" }).first().click();
+          await page.getByTestId("another-sport-activities").waitFor();
+          await settle();
+          await shot(4, 2, "sheet", "The same sheet, opened from Home");
+          await page.keyboard.press("Escape");
+        });
         let bike = "";
         await step("J1 session", async () => {
           bike = await sessionHref(ctx, "Brick bike");

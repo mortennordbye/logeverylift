@@ -14,13 +14,25 @@ import { callAction } from "@/lib/utils/stale-bundle";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/** "Did another sport": opens the reason sheet with "Another sport" chosen. */
-export function AnotherSportButton({ session, today }: { session: AnswerSession; today: string }) {
+/**
+ * "Did another sport": opens the reason sheet with "Another sport" chosen. A
+ * bordered button on the session page; `link`, a small text button under a
+ * session on home.
+ */
+export function AnotherSportButton({ session, today, variant = "button" }: { session: AnswerSession; today: string; variant?: "button" | "link" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="min-h-12 rounded-2xl border border-border px-4 py-3 text-center text-base font-medium active:opacity-70">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={
+          variant === "link"
+            ? "-ml-1 min-h-11 px-1 text-left text-xs font-semibold text-primary active:opacity-70"
+            : "min-h-12 rounded-2xl border border-border px-4 py-3 text-center text-base font-medium active:opacity-70"
+        }
+      >
         Did another sport
       </button>
       <MissedSheet
