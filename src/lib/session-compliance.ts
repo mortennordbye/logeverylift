@@ -214,9 +214,10 @@ export async function illnessOf(userId: string): Promise<IllnessPeriod[]> {
 
 /**
  * Garmin activities of [from, to] as candidates (admins; the caller checks).
- * The day is the activity's local start date, as the Garmin pages use.
+ * The day is the activity's local start date, as the Garmin pages use;
+ * `startTime` is its local start, "07:42".
  */
-export async function garminCandidates(userId: string, from: string | null, to: string | null, ids?: number[]): Promise<GarminCandidate[]> {
+export async function garminCandidates(userId: string, from: string | null, to: string | null, ids?: number[]): Promise<(GarminCandidate & { startTime: string })[]> {
   const rows = await db
     .select({ id: garminActivities.id, start: garminActivities.startTimeLocal, type: garminActivities.activityType, data: garminActivities.data })
     .from(garminActivities)
@@ -231,7 +232,8 @@ export async function garminCandidates(userId: string, from: string | null, to: 
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   return rows.map((r) => {
     const d = (r.data ?? {}) as Record<string, unknown>;
-    return { id: r.id, date: r.start.toISOString().slice(0, 10), sport: sportOf(r.type), durationS: num(d.duration) ?? 0, distanceM: num(d.distance) };
+    const iso = r.start.toISOString();
+    return { id: r.id, date: iso.slice(0, 10), startTime: iso.slice(11, 16), sport: sportOf(r.type), durationS: num(d.duration) ?? 0, distanceM: num(d.distance) };
   });
 }
 

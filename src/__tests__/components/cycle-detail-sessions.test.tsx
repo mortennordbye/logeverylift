@@ -32,6 +32,7 @@ vi.mock("@/lib/actions/workouts-compliance", () => ({
   manageIllness: vi.fn(),
 }));
 const startTrainingCycle = vi.fn();
+vi.mock("@/lib/actions/session-match", () => ({ anotherSportActivities: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
 vi.mock("@/lib/actions/training-cycles", () => ({ startTrainingCycle: (...a: unknown[]) => startTrainingCycle(...a) }));
 vi.mock("@/lib/utils/stale-bundle", () => ({ callAction: (p: Promise<unknown>) => p }));
 vi.mock("@/contexts/user-settings-context", () => ({ useUnits: () => ({ distance: "km", swim: "m" }) }));
@@ -377,16 +378,17 @@ describe("Did you do it? from a past row", () => {
     expect(within(sheet).getByText("Type a time.")).toBeTruthy();
   });
 
-  it("stores Missed", async () => {
+  it("stores Missed with its reason", async () => {
     renderWeek({ sessions: past });
     fireEvent.click(screen.getByRole("button", { name: /^Mon 16 Nov: Run aerobic/ }));
     const sheet = screen.getByTestId("did-you-do-it-sheet");
     fireEvent.click(within(sheet).getByRole("button", { name: "Missed" }));
     expect(within(sheet).queryByLabelText("Time in minutes")).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Travel" }));
     await act(async () => {
       fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     });
-    expect(updatePlannedSession).toHaveBeenCalledWith({ op: "miss", id: 1 });
+    expect(updatePlannedSession).toHaveBeenCalledWith({ op: "miss", id: 1, reason: "Travel" });
     expect(confirmPlannedDone).not.toHaveBeenCalled();
   });
 
@@ -656,7 +658,7 @@ describe("a dimmed Save says what is missing (J5-10)", () => {
     fireEvent.change(within(sheet).getByLabelText("Time in minutes"), { target: { value: "1:05" } });
     expect(save.getAttribute("aria-describedby")).toBeNull();
     fireEvent.click(within(sheet).getByRole("button", { name: "Missed" }));
-    expect(save.getAttribute("aria-describedby")).toBeNull();
+    expect(reasonOf(save)).toBe("Pick a reason.");
   });
 });
 

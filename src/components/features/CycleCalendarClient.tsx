@@ -3,6 +3,7 @@
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import type { AnswerSession } from "@/components/features/answer-session";
 import { PlannedSessionActions } from "@/components/features/PlannedSessionActions";
+import { MissedSheet } from "@/components/features/MissedReason";
 import { AnswerButtons, AnswerSheets, BandLabel } from "@/components/features/SessionAnswers";
 import type { ComplianceBand, SessionState } from "@/lib/utils/session-compliance";
 import type { PlannedView } from "@/lib/planned-sessions";
@@ -14,6 +15,7 @@ import { dateLabel } from "@/lib/utils/date-label";
 import type { ProgramWithExercises, TrainingCycleWithSlots } from "@/types/workout";
 import { ChevronLeftIcon, ChevronRight, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 // Full Tailwind class strings — must not be generated dynamically
@@ -186,6 +188,8 @@ function formatSheetDate(dateStr: string): string {
 
 export function CycleCalendarClient({ cycles, completedDates, programsMap, planned = [], compliance, heavyLegs }: Props) {
   const [answering, setAnswering] = useState<AnswerSession | null>(null);
+  const [missing, setMissing] = useState<AnswerSession | null>(null);
+  const router = useRouter();
   const plannedByDate = new Map<string, PlannedView[]>();
   for (const p of planned) plannedByDate.set(p.date, [...(plannedByDate.get(p.date) ?? []), p]);
   // Today in the user's zone, the same day the server's cycle views use.
@@ -426,7 +430,10 @@ export function CycleCalendarClient({ cycles, completedDates, programsMap, plann
                                   setSelectedDate(null);
                                   setAnswering(s);
                                 }}
-                                onAnswered={() => {}}
+                                onMissed={(s) => {
+                                  setSelectedDate(null);
+                                  setMissing(s);
+                                }}
                               />
                             )}
                           </div>
@@ -499,6 +506,18 @@ export function CycleCalendarClient({ cycles, completedDates, programsMap, plann
       </BottomSheet>
 
       {compliance && <AnswerSheets session={answering} today={todayStr} onClose={() => setAnswering(null)} onAnswered={() => {}} />}
+      {compliance && (
+        <MissedSheet
+          session={missing}
+          today={todayStr}
+          endurance
+          onClose={() => setMissing(null)}
+          onSaved={() => {
+            setMissing(null);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

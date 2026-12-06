@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 vi.mock("@/lib/actions/planned-sessions", () => ({ updatePlannedSession: vi.fn() }));
 vi.mock("@/components/features/PlannedSessionActions", () => ({ PlannedSessionActions: () => null }));
 vi.mock("@/components/features/SessionAnswers", () => ({ AnswerButtons: () => null, AnswerSheets: () => null, BandLabel: () => null }));
+vi.mock("@/components/features/MissedReason", () => ({ MissedSheet: () => null }));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });

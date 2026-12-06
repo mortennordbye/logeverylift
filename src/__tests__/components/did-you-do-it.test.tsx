@@ -16,7 +16,7 @@ afterAll(() => vi.useRealTimers());
 /**
  * The home card "Did you do these?" (docs/plans/workouts-and-compliance.md,
  * 6.5, 6.6 and 7): Yes logs the session through the sheet, Missed stores the
- * answer, a missed key session offers its suggested day, and a failed answer
+ * answer with its reason (docs/plans/coach-chat-and-swap.md, A1), a missed key session offers its suggested day, and a failed answer
  * leaves the row.
  */
 
@@ -30,6 +30,8 @@ const updatePlannedSession = vi.fn();
 vi.mock("@/lib/actions/planned-sessions", () => ({
   updatePlannedSession: (...a: unknown[]) => updatePlannedSession(...a),
 }));
+const anotherSportActivities = vi.fn();
+vi.mock("@/lib/actions/session-match", () => ({ anotherSportActivities: (...a: unknown[]) => anotherSportActivities(...a) }));
 // callAction passes the result through, and records the call it wrapped.
 const callAction = vi.fn();
 vi.mock("@/lib/utils/stale-bundle", () => ({ callAction: (p: Promise<unknown>) => callAction(p) }));
@@ -48,6 +50,7 @@ beforeEach(() => {
   updatePlannedSession.mockReset().mockResolvedValue({ success: true, data: { id: 7, date: "2026-11-12", status: "missed" } });
   callAction.mockReset().mockImplementation((p: Promise<unknown>) => p);
   refresh.mockReset();
+  anotherSportActivities.mockReset().mockResolvedValue({ success: true, data: [] });
 });
 
 const rows = () => screen.queryAllByTestId("unconfirmed-session");
@@ -105,12 +108,16 @@ describe("DidYouDoItCard", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("Missed stores the answer and removes the row", async () => {
+  it("Missed asks the reason, stores the answer and removes the row", async () => {
     render(<DidYouDoItCard unconfirmed={[run, swim]} missedKey={[]} today="2026-11-13" />);
+    fireEvent.click(screen.getByRole("button", { name: "I missed Easy run" }));
+    const sheet = screen.getByTestId("missed-sheet");
+    expect((within(sheet).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(sheet).getByRole("button", { name: "Tired" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "I missed Easy run" }));
+      fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     });
-    expect(updatePlannedSession).toHaveBeenCalledWith({ op: "miss", id: 7 });
+    expect(updatePlannedSession).toHaveBeenCalledWith({ op: "miss", id: 7, reason: "Tired" });
     expect(callAction).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalled();
     expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("Swim drills")]);
@@ -120,10 +127,14 @@ describe("DidYouDoItCard", () => {
     updatePlannedSession.mockResolvedValue({ success: false, error: "Session not found" });
     confirmPlannedDone.mockResolvedValue({ success: false, error: "This session is already done." });
     render(<DidYouDoItCard unconfirmed={[run]} missedKey={[]} today="2026-11-13" />);
+    fireEvent.click(screen.getByRole("button", { name: "I missed Easy run" }));
+    const missed = screen.getByTestId("missed-sheet");
+    fireEvent.click(within(missed).getByRole("button", { name: "No time" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "I missed Easy run" }));
+      fireEvent.click(within(missed).getByRole("button", { name: "Save" }));
     });
-    expect(within(rows()[0]).getByRole("alert").textContent).toBe("Session not found");
+    expect(within(missed).getByRole("alert").textContent).toBe("Session not found");
+    expect(rows()).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Yes, I did Easy run" }));
     const sheet = screen.getByTestId("confirm-done-sheet");
