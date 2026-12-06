@@ -178,8 +178,10 @@ describe("saveHomeLayout (I1)", () => {
 
 /** The props the home page gives HomeGrid. */
 async function homeGridProps(): Promise<HomeGridProps> {
-  const page = (await Home()) as ReactElement<{ children: ReactElement<HomeGridProps> }>;
-  return page.props.children.props;
+  const page = (await Home()) as ReactElement<{ children: ReactElement<HomeGridProps> | (ReactElement<HomeGridProps> | false)[] }>;
+  // The grid, next to the evening check-in's sheet when ?checkin is set.
+  const grid = [page.props.children].flat().find((c): c is ReactElement<HomeGridProps> => !!c && "items" in (c.props as object));
+  return grid!.props;
 }
 
 /**

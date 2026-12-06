@@ -12,6 +12,9 @@ import { eq } from "drizzle-orm";
 import { garminAllowed } from "@/lib/garmin/access";
 import { garminProfile } from "@/lib/garmin/sync-from-garmin";
 import { fieldSyncLines } from "@/lib/utils/garmin-profile";
+import { coachAllowed } from "@/lib/coach/access";
+import { notificationPrefsFor, pushPublicKey } from "@/lib/push";
+import type { NotificationKind } from "@/db/schema/push";
 
 export default async function SettingsPage() {
   const auth = await requireSession();
@@ -42,9 +45,15 @@ export default async function SettingsPage() {
       })
     : {};
 
+  // Bike and run steps need the endurance add-on; Coach needs the coach.
+  const kinds: NotificationKind[] = ["checkin", "rest"];
+  if (pref?.enduranceEnabled) kinds.push("steps");
+  if (coachAllowed(auth.user.role)) kinds.push("coach");
+
   return (
     <SettingsClient
       missedWorkoutsEnabled={pref?.missedWorkoutsEnabled ?? true}
+      notifications={{ publicKey: pushPublicKey(), prefs: await notificationPrefsFor(auth.user.id), kinds }}
       unitsAndTime={{
         timeZone: pref?.timeZone ?? null,
         distanceUnit: pref?.distanceUnit ?? "km",

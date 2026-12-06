@@ -18,7 +18,7 @@ vi.mock("@/components/features/SessionAnswers", () => ({ AnswerButtons: () => nu
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-14T12:00:00Z"));
-  setUserSettings({ timeZone: "UTC", units: { distance: "km", swim: "m" } });
+  setUserSettings({ timeZone: "UTC", units: { distance: "km", swim: "m" }, restAlerts: true });
 });
 afterEach(() => vi.useRealTimers());
 

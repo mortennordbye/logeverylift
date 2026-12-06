@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { coachProposals, pushSubscriptions } from "@/db/schema";
+import { coachProposals, notificationPrefs, pushSubscriptions } from "@/db/schema";
 import type { CoachBatchClient } from "@/lib/coach/claude";
 import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, purgeOldProposals, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
 import type { SessionCompliance } from "@/lib/session-compliance";
@@ -454,7 +454,7 @@ describe("coach push", () => {
     await collectResults(client);
     expect(sendNotification).toHaveBeenCalledTimes(1);
     const [, body, opts] = sendNotification.mock.calls[0];
-    expect(JSON.parse(body as string)).toEqual({ title: "Coach", body: "Coach has 1 change for this week", tag: "coach", url: `/?coach=${p.id}` });
+    expect(JSON.parse(body as string)).toEqual({ title: "Coach", body: "1 plan change for this week · Tap to review", tag: "coach", url: `/?coach=${p.id}` });
     expect(opts).toMatchObject({ TTL: 43_200, urgency: "normal" });
   });
 
@@ -468,5 +468,33 @@ describe("coach push", () => {
     await collectResults(client);
     expect(sendNotification).not.toHaveBeenCalled();
     expect((await rows(u.id))[0].status).toBe("open");
+  });
+
+  it("with the Coach switch off, a proposal opens and nothing is sent", async () => {
+    const keys = (await import("web-push")).default.generateVAPIDKeys();
+    KEY.vapid = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:test@example.com" };
+    const u = await createUser({ role: "admin" });
+    await db.insert(pushSubscriptions).values({ userId: u.id, endpoint: "https://fcm.googleapis.com/fcm/send/d3", p256dh: "BNcR", auth: "tBHI" });
+    await db.insert(notificationPrefs).values({ userId: u.id, kind: "coach", enabled: false });
+    const [p] = await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-02", status: "submitted", batchId: "batch_r", dueAt: new Date() }).returning();
+    const client = fakeClient();
+    client.status = "ended";
+    client.results = [succeeded(p.id, GOOD)];
+    await collectResults(client);
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect((await rows(u.id))[0].status).toBe("open");
+  });
+
+  it("a proposal with no changes sends no push", async () => {
+    const keys = (await import("web-push")).default.generateVAPIDKeys();
+    KEY.vapid = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:test@example.com" };
+    const u = await createUser({ role: "admin" });
+    await db.insert(pushSubscriptions).values({ userId: u.id, endpoint: "https://fcm.googleapis.com/fcm/send/d4", p256dh: "BNcR", auth: "tBHI" });
+    const [p] = await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [1], day: "2026-12-02", status: "submitted", batchId: "batch_s", dueAt: new Date() }).returning();
+    const client = fakeClient();
+    client.status = "ended";
+    client.results = [succeeded(p.id, JSON.stringify({ summary: "Your week is on track.", changes: [] }))];
+    await collectResults(client);
+    expect(sendNotification).not.toHaveBeenCalled();
   });
 });

@@ -23,14 +23,15 @@ export function UserSettingsHydrator({
   const timeZone = settings?.timeZone ?? null;
   const distance = settings?.units.distance ?? "km";
   const swim = settings?.units.swim ?? "m";
+  const restAlerts = settings?.restAlerts ?? true;
 
   useEffect(() => {
     if (!signedIn) {
       resetUserSettings();
       return;
     }
-    setUserSettings({ timeZone, units: { distance, swim } });
-  }, [signedIn, timeZone, distance, swim]);
+    setUserSettings({ timeZone, units: { distance, swim }, restAlerts });
+  }, [signedIn, timeZone, distance, swim, restAlerts]);
 
   useEffect(() => {
     if (!signedIn || timeZone || !fillTimeZone) return;
@@ -38,9 +39,9 @@ export function UserSettingsHydrator({
     if (!browserZone) return;
     void (async () => {
       const result = await callAction(setTimeZone({ timeZone: browserZone, ifUnset: true }));
-      if (result.success) setUserSettings({ timeZone: browserZone, units: { distance, swim } });
+      if (result.success) setUserSettings({ timeZone: browserZone, units: { distance, swim }, restAlerts });
     })();
-  }, [signedIn, timeZone, fillTimeZone, distance, swim]);
+  }, [signedIn, timeZone, fillTimeZone, distance, swim, restAlerts]);
 
   return null;
 }

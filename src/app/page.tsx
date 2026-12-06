@@ -1,6 +1,9 @@
 import { HomeGrid } from "@/components/features/home/HomeGrid";
 import { HOME_UI } from "@/components/features/home/fonts";
 import { Notices } from "@/components/features/home/Notices";
+import { answerSession } from "@/components/features/answer-session";
+import { CheckinSheet } from "@/components/features/CheckinSheet";
+import { openSessionsToday } from "@/lib/checkin";
 import { StartBar } from "@/components/features/home/StartBar";
 import type { Renderer } from "@/components/features/home/define-widget";
 import { renderCoreWidget, renderStreamedWidget } from "@/components/features/home/render-widget";
@@ -25,7 +28,7 @@ import type { ReactNode } from "react";
  * layout the user sees the default for their type, which renders the same
  * parts in the same order as the page before widgets (e2e/home-default.spec.ts).
  */
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams?: Promise<{ checkin?: string }> } = {}) {
   const session = await requireSession();
   // New accounts and anyone behind on the terms accept them first. Asked here,
   // not on every route, so it never interrupts a workout in progress.
@@ -77,8 +80,18 @@ export default async function Home() {
     if (r) samples[item.id] = r.Sample({ size: widgetDef(item.id).defaultSize });
   }
 
+  // The evening check-in's push opens Home with ?checkin=<id>: today's open
+  // workouts, the one it names first. Read only then.
+  const checkinId = Number((await searchParams)?.checkin);
+  const open = Number.isInteger(checkinId) && checkinId > 0 ? await openSessionsToday(session.user.id, core.todayStr) : [];
+  // A push tapped after midnight names yesterday's session: it asks nothing about the new day.
+  const checkin = open.some((s) => s.id === checkinId) ? open.sort((a, b) => (a.id === checkinId ? -1 : b.id === checkinId ? 1 : 0)) : [];
+
   return (
     <div className={`${HOME_UI} h-[100dvh] pb-nav-safe bg-home flex flex-col overflow-hidden`}>
+      {checkin.length > 0 && (
+        <CheckinSheet sessions={checkin.map((s) => ({ ...answerSession(s), programId: s.programId }))} today={core.todayStr} endurance={core.enduranceEnabled} />
+      )}
       <HomeGrid
         key={`${layoutKey(items)}@${stored?.updatedAt ?? "default"}`}
         items={items}

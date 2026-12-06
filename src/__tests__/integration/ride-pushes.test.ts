@@ -119,7 +119,7 @@ describe("scheduling", () => {
       [2700, "step"],
     ]);
     const [first] = await db.select().from(ridePushes).where(eq(ridePushes.rideId, id)).orderBy(asc(ridePushes.sendAt));
-    expect(first).toMatchObject({ userId: me, title: "1 min left · next Work 152-170 W", body: "Step 1 of 5 · Warm-up", stepIndex: 0 });
+    expect(first).toMatchObject({ userId: me, title: "1 min left · next 152-170 W · Work", body: "Step 1 of 5 · Warm-up", stepIndex: 0 });
 
     await event(id, "pause", 100);
     expect(await alerts(id)).toEqual([]);
@@ -219,7 +219,7 @@ describe("a run (docs/plans/run-logger.md, step 6)", () => {
       "7.0 km/h · Easy · 1 min 40 s",
       "6.0 km/h · Cool-down · 3 min",
       "1 min left · last step",
-      "Run done",
+      "Run done · 15 min",
     ]);
 
     // At 60 s, 167 m are run; the 833 m left at 12 km/h take 250 s.
@@ -262,7 +262,7 @@ describe("sending", () => {
     const [sub, body, opts] = sendNotification.mock.calls[0];
     expect(sub).toEqual({ endpoint: device().endpoint, keys: device().keys });
     expect(JSON.parse(body)).toEqual({
-      title: "1 min left · next Work 152-170 W",
+      title: "1 min left · next 152-170 W · Work",
       body: "Step 1 of 5 · Warm-up",
       tag: `ride-${view.ride.id}`,
       url: `/programs/${programId}/workout/exercises/${programExerciseId}?ride=1`,
@@ -286,13 +286,13 @@ describe("sending", () => {
     // The app went to the background: at the next alert the heartbeat is over a minute old.
     const sent = await sendDueRidePushes(at(601));
     expect(sent).toMatchObject({ claimed: 1, sent: 1 });
-    expect(JSON.parse(sendNotification.mock.calls[0][1]).title).toBe("Work · 1 of 2 · 152-170 W · 15 min");
+    expect(JSON.parse(sendNotification.mock.calls[0][1]).title).toBe("152-170 W · Work · 1 of 2 · 15 min");
   });
 
   it("of several due alerts of one ride only the latest goes; one more than a minute late is dropped", async () => {
     const { view } = await ride();
     expect(await sendDueRidePushes(at(605))).toMatchObject({ claimed: 2, sent: 1, skipped: 1 });
-    expect(JSON.parse(sendNotification.mock.calls[0][1]).title).toBe("Work · 1 of 2 · 152-170 W · 15 min");
+    expect(JSON.parse(sendNotification.mock.calls[0][1]).title).toBe("152-170 W · Work · 1 of 2 · 15 min");
     sendNotification.mockClear();
     // The server was away: at 1561 s the alerts of 1440 and 1500 are due, and the latest is 61 s late.
     expect(await sendDueRidePushes(at(1561))).toMatchObject({ claimed: 2, sent: 0, skipped: 2 });

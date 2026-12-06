@@ -274,7 +274,9 @@ export async function sessionCompliance(userId: string, from: string, to: string
 
   const until = to < today ? to : today;
   const completed = await completedWithDisciplines(userId, from, until, rows.map((r) => r.row.id));
-  const matchable = views.filter((v) => v.row.status === "planned");
+  // A miss answered on the session's own day (the evening check-in) still takes a workout logged later that day.
+  const sameDayMiss = (r: PlannedRow) => r.status === "missed" && r.statusOn === r.date;
+  const matchable = views.filter((v) => v.row.status === "planned" || sameDayMiss(v.row));
   // With the switch off, C2's matcher exactly (lifters see no change).
   const match = endurance
     ? matchEndurance(
@@ -307,7 +309,7 @@ export async function sessionCompliance(userId: string, from: string, to: string
   const garminMatch = garmin
     ? pairGarmin(
         views
-          .filter((v) => v.sport && v.row.status === "planned" && !match.has(v.row.id) && !linkedTo.has(v.row.id) && v.row.garminActivityId == null && v.row.date! <= today)
+          .filter((v) => v.sport && (v.row.status === "planned" || sameDayMiss(v.row)) && !match.has(v.row.id) && !linkedTo.has(v.row.id) && v.row.garminActivityId == null && v.row.date! <= today)
           .map((v) => ({ id: v.row.id, date: v.row.date!, position: v.row.position, sport: v.sport!, plannedDurationS: v.planned.durationSeconds, plannedDistanceM: v.planned.distanceMeters })),
         activities,
         new Set([...picks, ...taken]),
@@ -336,6 +338,7 @@ export async function sessionCompliance(userId: string, from: string, to: string
       date: r.date!,
       today,
       status: r.status,
+      missedSameDay: sameDayMiss(r),
       // Only whether it is an endurance session counts here: a mixed one asks too.
       sport: v.sport ?? v.sports[0] ?? null,
       endurance,

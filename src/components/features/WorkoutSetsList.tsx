@@ -13,6 +13,7 @@ import { formatEnduranceDistance, formatEndurancePace, formatTime } from "@/lib/
 import { useUnits } from "@/contexts/user-settings-context";
 import type { Units } from "@/lib/utils/units";
 import { formatPlates } from "@/lib/utils/plates";
+import { restDoneBody } from "@/lib/utils/rest-alert";
 import { disciplineConfig, type Discipline } from "@/lib/utils/discipline";
 import { haptics } from "@/lib/utils/haptics";
 import { buildSetLog } from "@/lib/utils/set-log";
@@ -110,6 +111,8 @@ type WorkoutSetsListProps = {
   isBarbell?: boolean;
   /** Endurance step rows: kind, round and target per set id (docs/plans/one-program-model.md, 3). */
   stepLabels?: Record<number, StepLabel> | null;
+  /** Names the next set in the rest timer's notification. */
+  exerciseName?: string;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -138,6 +141,7 @@ export function WorkoutSetsList({
   hideEffortPrompt = false,
   progressionScope = "all",
   isBarbell = false,
+  exerciseName,
 }: WorkoutSetsListProps) {
   const router = useRouter();
   const units = useUnits();
@@ -173,6 +177,24 @@ export function WorkoutSetsList({
   // Track which sets have PRs for the badge display
   const [prSetIds, setPrSetIds] = useState<Set<number>>(new Set());
   const [restTimers, setRestTimers] = useState<Map<number, number>>(new Map());
+
+  /** The rest notification's body: the set after the one at `flatIndex` in this list, with its overrides. Undefined when none follows. */
+  const nextSetBody = (flatIndex: number): string | undefined => {
+    if (!exerciseName || flatIndex < 0) return undefined;
+    const setItems = flatItems.filter((i): i is SetFlatItem => i.type === "set");
+    const next = flatItems.slice(flatIndex + 1).find((i): i is SetFlatItem => i.type === "set");
+    if (!next) return undefined;
+    const ov = workoutSession?.overrides[next.set.id];
+    const num = (v: unknown) => (v == null ? null : Number(v));
+    return restDoneBody({
+      exerciseName,
+      setNumber: setItems.indexOf(next) + 1,
+      setCount: setItems.length,
+      weightKg: ov?.weightKg ?? num(next.set.weightKg),
+      targetReps: ov?.targetReps ?? num(next.set.targetReps),
+      durationSeconds: ov?.durationSeconds ?? num(next.set.durationSeconds),
+    });
+  };
   const [exerciseTimer, setExerciseTimer] = useState<{
     setId: number;
     // remaining/total cover the whole countdown: opt-in start delay + work.
@@ -564,7 +586,7 @@ export function WorkoutSetsList({
         return t;
       });
       if (restSeconds > 0 && isWorkout && workoutSession) {
-        workoutSession.setRestTimerEnd(setId, Date.now() + restSeconds * 1000);
+        workoutSession.setRestTimerEnd(setId, Date.now() + restSeconds * 1000, nextSetBody(flatIndex));
       }
 
       // Log preceding uncompleted sets to DB (catch-up, rest = 0)
@@ -671,7 +693,7 @@ export function WorkoutSetsList({
       setRestTimers((timers) => { const t = new Map(timers); t.set(setId, restSeconds); return t; });
       if (isWorkout && workoutSession) {
         // eslint-disable-next-line react-hooks/purity -- runs in the log-run handler, not during render
-        workoutSession.setRestTimerEnd(setId, Date.now() + restSeconds * 1000);
+        workoutSession.setRestTimerEnd(setId, Date.now() + restSeconds * 1000, nextSetBody(flatIndex));
       }
     }
 

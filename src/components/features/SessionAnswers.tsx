@@ -176,7 +176,7 @@ export function AnswerSheets({
  * saved as a logged session for the planned one. The fields clear when the
  * session changes. Shared by the home sheet and the cycle detail sheet.
  */
-function useConfirmDone(session: AnswerSession | null, onSaved: (id: number) => void) {
+export function useConfirmDone(session: AnswerSession | null, onSaved: (id: number) => void) {
   const units = useUnits();
   const [time, setTime] = useState(() => plannedTime(session));
   const [distance, setDistance] = useState("");
@@ -319,6 +319,75 @@ const DISTANCE_BAD = "Type a distance of 0 or more.";
 
 const SPORT_WORD: Record<NonNullable<AnswerSession["sport"]>, string> = { swim: "swim", bike: "ride", run: "run" };
 
+/** The "Yes" fields: time, distance, effort and notes of `useConfirmDone`. Shared by the cycle sheet and the evening check-in. */
+export function DoneFields({ form }: { form: ReturnType<typeof useConfirmDone> }) {
+  const { time, setTime, distance, setDistance, rpe, setRpe, notes, setNotes, unit, seconds, distanceBad } = form;
+  const field = "h-12 w-full rounded-xl bg-widget-2 px-3 text-base text-foreground outline-none focus:ring-2 ring-brand";
+  const label = "flex flex-col gap-1.5";
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        {/* The unit sits in the field, as Distance's does: plain minutes, the clearest to type (round 9 F7). */}
+        <label className={label}>
+          <span className={LABEL}>Time</span>
+          <span className="relative">
+            <input value={time} onChange={(e) => setTime(e.target.value)} inputMode="decimal" aria-label="Time in minutes" className={`${field} pr-14`} />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base text-muted-foreground">
+              min
+            </span>
+          </span>
+        </label>
+        {/* As short as the Time label, so both fields line up at 320 px; the unit sits in the field. */}
+        <label className={label}>
+          <span className={LABEL}>Distance</span>
+          <span className="relative">
+            <input
+              value={distance}
+              onChange={(e) => setDistance(e.target.value)}
+              inputMode="decimal"
+              aria-label={`Distance in ${UNIT_WORD[unit]}`}
+              className={`${field} pr-12`}
+            />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base text-muted-foreground">
+              {unit}
+            </span>
+          </span>
+        </label>
+      </div>
+      {time.trim() !== "" && seconds == null && <p className="text-xs text-destructive">Type minutes, such as 45, or hours and minutes, such as 1.30.</p>}
+      {distanceBad && <p className="text-xs text-destructive">{DISTANCE_BAD}</p>}
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className={`mb-1.5 ${LABEL}`}>Effort, 1 (easy) to 10 (max)</legend>
+        <div className="grid grid-cols-5 gap-1.5">
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={rpe === n}
+              aria-label={`Effort ${n}`}
+              onClick={() => setRpe(rpe === n ? null : n)}
+              className={`h-11 rounded-xl text-[15px] font-semibold active:opacity-70 ${rpe === n ? "bg-[color-mix(in_oklab,var(--brand)_18%,transparent)] ring-1 ring-inset ring-brand" : "bg-widget-2"}`}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label className={label}>
+        <span className={LABEL}>Notes</span>
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={500}
+          rows={2}
+          placeholder="How did it feel?"
+          className="w-full rounded-xl bg-widget-2 px-3 py-2.5 text-base text-foreground outline-none focus:ring-2 ring-brand resize-none"
+        />
+      </label>
+    </>
+  );
+}
+
 /**
  * "Did you do it?" for one past session, from its row on the cycle detail
  * (docs/design/plan-redesign/J5_DidYouDoIt.dc.html). "Yes, I did it" logs it
@@ -333,7 +402,7 @@ export function DidYouDoItSheet({ session, dayLabel, onClose }: { session: Answe
     onClose();
     router.refresh();
   });
-  const { time, setTime, distance, setDistance, rpe, setRpe, notes, setNotes, saving, setSaving, error, setError, unit, seconds, distanceBad } = form;
+  const { saving, setSaving, error, setError } = form;
   const reason = answer === null ? "Pick Yes or Missed." : answer === "yes" ? form.reason : null;
 
   async function save() {
@@ -353,8 +422,6 @@ export function DidYouDoItSheet({ session, dayLabel, onClose }: { session: Answe
 
   const choice = (on: boolean) =>
     `h-12 rounded-[14px] text-[15px] font-semibold active:opacity-70 ring-1 ring-inset ${on ? "ring-brand bg-[color-mix(in_oklab,var(--brand)_18%,transparent)]" : "ring-foreground/15"}`;
-  const field = "h-12 w-full rounded-xl bg-widget-2 px-3 text-base text-foreground outline-none focus:ring-2 ring-brand";
-  const label = "flex flex-col gap-1.5";
   return (
     <BottomSheet open={session !== null} onClose={onClose}>
       {session && (
@@ -373,68 +440,7 @@ export function DidYouDoItSheet({ session, dayLabel, onClose }: { session: Answe
               Missed
             </button>
           </div>
-          {answer === "yes" && (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                {/* The unit sits in the field, as Distance's does: plain minutes, the clearest to type (round 9 F7). */}
-                <label className={label}>
-                  <span className={LABEL}>Time</span>
-                  <span className="relative">
-                    <input value={time} onChange={(e) => setTime(e.target.value)} inputMode="decimal" aria-label="Time in minutes" className={`${field} pr-14`} />
-                    <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base text-muted-foreground">
-                      min
-                    </span>
-                  </span>
-                </label>
-                {/* As short as the Time label, so both fields line up at 320 px; the unit sits in the field. */}
-                <label className={label}>
-                  <span className={LABEL}>Distance</span>
-                  <span className="relative">
-                    <input
-                      value={distance}
-                      onChange={(e) => setDistance(e.target.value)}
-                      inputMode="decimal"
-                      aria-label={`Distance in ${UNIT_WORD[unit]}`}
-                      className={`${field} pr-12`}
-                    />
-                    <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base text-muted-foreground">
-                      {unit}
-                    </span>
-                  </span>
-                </label>
-              </div>
-              {time.trim() !== "" && seconds == null && <p className="text-xs text-destructive">Type minutes, such as 45, or hours and minutes, such as 1.30.</p>}
-              {distanceBad && <p className="text-xs text-destructive">{DISTANCE_BAD}</p>}
-              <fieldset className="flex flex-col gap-1.5">
-                <legend className={`mb-1.5 ${LABEL}`}>Effort, 1 (easy) to 10 (max)</legend>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      aria-pressed={rpe === n}
-                      aria-label={`Effort ${n}`}
-                      onClick={() => setRpe(rpe === n ? null : n)}
-                      className={`h-11 rounded-xl text-[15px] font-semibold active:opacity-70 ${rpe === n ? "bg-[color-mix(in_oklab,var(--brand)_18%,transparent)] ring-1 ring-inset ring-brand" : "bg-widget-2"}`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <label className={label}>
-                <span className={LABEL}>Notes</span>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  maxLength={500}
-                  rows={2}
-                  placeholder="How did it feel?"
-                  className="w-full rounded-xl bg-widget-2 px-3 py-2.5 text-base text-foreground outline-none focus:ring-2 ring-brand resize-none"
-                />
-              </label>
-            </>
-          )}
+          {answer === "yes" && <DoneFields form={form} />}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

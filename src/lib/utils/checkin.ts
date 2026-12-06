@@ -1,0 +1,35 @@
+/**
+ * The evening check-in's text (src/lib/checkin.ts) and the reasons its
+ * answer sheet offers. Pure.
+ */
+
+import type { PushPayload } from "@/lib/utils/ride-pushes";
+
+/** The reasons for a missed workout, in the order the sheet shows them. */
+export const MISSED_REASONS = ["Sick", "Pain or injury", "Party or social", "No time", "Tired", "Travel", "Other"] as const;
+export type MissedReason = (typeof MISSED_REASONS)[number];
+
+/** The longest missed reason the server stores (the `miss` op's limit). */
+export const MISSED_REASON_MAX = 200;
+
+/**
+ * The stored missed reason: the chosen reason and the note, "No time · Late
+ * meeting". "Other" with a note is the note alone. The note is cut to fit.
+ */
+export function missedReasonText(reason: MissedReason, note: string): string {
+  const n = note.trim().replace(/\s+/g, " ");
+  if (!n) return reason;
+  if (reason === "Other") return n.slice(0, MISSED_REASON_MAX);
+  return `${reason} · ${n}`.slice(0, MISSED_REASON_MAX);
+}
+
+/**
+ * The push for the sessions of today that are open. Null when there are
+ * none. One session names its workout; more give their count. The body never
+ * repeats the title.
+ */
+export function checkinPayload(open: { id: number; name: string | null }[]): PushPayload | null {
+  if (!open.length) return null;
+  const body = open.length === 1 ? `${open[0].name ?? "Your workout"} is not logged · Tap to answer` : `${open.length} workouts are not logged · Tap to answer`;
+  return { title: "Did you train today?", body, tag: "checkin", url: `/?checkin=${open[0].id}` };
+}

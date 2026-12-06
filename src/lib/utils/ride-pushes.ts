@@ -20,12 +20,24 @@ export type RidePushPlan = { sendAt: number; kind: RidePushKind; title: string; 
 export type PushPayload = { title: string; body: string; tag: string; url: string };
 
 /** "45 s", "5 min", "1 min 30 s": a time with no colon, for push text. */
-function pushTime(seconds: number): string {
+export function pushTime(seconds: number): string {
   if (seconds < 60) return `${seconds} s`;
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return s === 0 ? `${m} min` : `${m} min ${s} s`;
 }
+
+/** The title of the last alert: "Ride done · 35 min", the active time when the plan ends at `end`. */
+function doneTitle(what: string, t: RideTimeline, end: number, now: number): string {
+  const minutes = Math.max(1, Math.round((t.activeSeconds + (end - now) / 1000) / 60));
+  return `${what} done · ${minutes} min`;
+}
+
+/** The body of the last alert. It never repeats the title. */
+const DONE_BODY = "Tap to save it";
+
+/** A title starts with a capital: "Under 97 W · Easy · 5 min". */
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** "Work · 1 of 2" reads "Work" after "next". */
 const word = (title: string) => title.split(" · ")[0];
@@ -59,19 +71,20 @@ export function ridePushSchedule(plan: RidePlan, t: RideTimeline, now: number, u
       out.push({
         sendAt: end - 60_000,
         kind: "minute_left",
-        title: after ? `1 min left · next ${word(after.title)}${after.target ? ` ${after.target}` : ""}` : "1 min left · last step",
+        title: after ? `1 min left · next ${[after.target, word(after.title)].filter(Boolean).join(" · ")}` : "1 min left · last step",
         body: `Step ${i + 1} of ${n} · ${rows[i].title}`,
         stepIndex: i,
       });
     }
     if (!after) {
-      out.push({ sendAt: end, kind: "done", title: "Ride done", body: `Step ${n} of ${n} · ${rows[i].title} done`, stepIndex: i });
+      out.push({ sendAt: end, kind: "done", title: doneTitle("Ride", t, end, now), body: DONE_BODY, stepIndex: i });
       break;
     }
     out.push({
       sendAt: end,
       kind: "step",
-      title: [after.title, after.target, time(i + 1)].filter(Boolean).join(" · "),
+      // Target first, as a run alert: the target is what the rider acts on.
+      title: cap([after.target, after.title, time(i + 1)].filter(Boolean).join(" · ")),
       body: `Step ${i + 2} of ${n} · ${rows[i].title} done`,
       stepIndex: i + 1,
     });
@@ -191,7 +204,7 @@ export function runPushSchedule(plan: RidePlan, t: RideTimeline, now: number, op
       out.push({ sendAt: end - 60_000, kind: "minute_left", title: `1 min left · ${next}`, body: `${stepOf(i)} · ${name(i)}`, stepIndex: i });
     }
     if (!hasNext) {
-      out.push({ sendAt: end, kind: "done", title: "Run done", body: `${stepOf(i)} · ${name(i)} done`, stepIndex: i });
+      out.push({ sendAt: end, kind: "done", title: doneTitle("Run", t, end, now), body: DONE_BODY, stepIndex: i });
       break;
     }
     const alert = startAlert(i + 1, end);

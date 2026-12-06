@@ -762,7 +762,8 @@ export type SessionOp =
 
 export class SessionInputError extends PlanStateError {}
 
-const ENDURANCE_OPS = new Set(["own_day", "day_steps", "set_priority", "link_brick", "unlink_brick", "miss", "unmiss", "pick"]);
+// "miss" and "unmiss" are open to every user: the evening check-in asks lifters too.
+const ENDURANCE_OPS = new Set(["own_day", "day_steps", "set_priority", "link_brick", "unlink_brick", "pick"]);
 
 async function ownedProgram(ex: Executor, userId: string, programId: number) {
   const [p] = await ex.select({ userId: programs.userId }).from(programs).where(and(eq(programs.id, programId), livePrograms));
@@ -1009,7 +1010,8 @@ async function sessionOpBody(w: PlanWriteSession, ctx: PlanWriteContext, input: 
       set = { brickParentId: null };
       break;
     case "miss":
-      if (row.date == null || row.date >= today) throw new SessionInputError("Only a session whose day has passed can be marked missed.");
+      // Today counts too: the evening check-in asks before the day is over.
+      if (row.date == null || row.date > today) throw new SessionInputError("Only a session of today or earlier can be marked missed.");
       if (row.status !== "planned") throw new SessionInputError("Only a planned session can be marked missed.");
       set = { status: "missed", missedReason: input.reason ?? null, statusOn: today };
       break;

@@ -17,7 +17,7 @@ function Shown() {
   return <p>{`${s.timeZone ?? "none"} ${s.units.distance} ${s.units.swim}`}</p>;
 }
 
-const signedIn = { timeZone: "Europe/Oslo", units: { distance: "mi", swim: "yd" } } as const;
+const signedIn = { timeZone: "Europe/Oslo", units: { distance: "mi", swim: "yd" }, restAlerts: true } as const;
 
 describe("the user-settings store", () => {
   it("fills from the signed-in user and resets when nobody is signed in", async () => {

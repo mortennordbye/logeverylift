@@ -7,7 +7,7 @@
  * every ride event and deleted when it is sent (src/lib/push.ts).
  */
 
-import { index, integer, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { rides } from "./rides";
 import { users } from "./users";
 
@@ -51,4 +51,45 @@ export const ridePushes = pgTable(
     stepIndex: integer("step_index").notNull(),
   },
   (t) => [index("idx_ride_pushes_send_at").on(t.sendAt), index("idx_ride_pushes_ride").on(t.rideId)],
+);
+
+/**
+ * The kinds of notification, each with its own switch in Settings
+ * (`notify` in src/lib/push.ts). `rest` is sent by the open page; the others are pushes.
+ */
+export const NOTIFICATION_KINDS = ["checkin", "rest", "steps", "coach"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/** A switch the user turned off or on again. A kind with no row is on. */
+export const notificationPrefs = pgTable(
+  "notification_prefs",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    kind: text("kind", { enum: NOTIFICATION_KINDS }).notNull(),
+    enabled: boolean("enabled").notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("uniq_notification_prefs_user_kind").on(t.userId, t.kind)],
+);
+
+/**
+ * A once-a-day push that went out (the evening check-in): the unique key
+ * claims the day, so two pods never send it twice. Kept 30 days.
+ */
+export const notificationSends = pgTable(
+  "notification_sends",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    kind: text("kind", { enum: NOTIFICATION_KINDS }).notNull(),
+    // The user's local date it was for.
+    day: date("day").notNull(),
+    sentAt: timestamp("sent_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("uniq_notification_sends_user_kind_day").on(t.userId, t.kind, t.day)],
 );

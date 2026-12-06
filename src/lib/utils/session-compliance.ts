@@ -426,6 +426,8 @@ export function sessionState(p: {
   date: string;
   today: string;
   status: "planned" | "skipped" | "missed";
+  /** Marked missed on its own day: a workout logged later that day still makes it done. */
+  missedSameDay?: boolean;
   sport: Sport | null;
   endurance: boolean;
   linked: boolean;
@@ -437,7 +439,7 @@ export function sessionState(p: {
   if (p.linked) return { state: "done", matchedBy: "link" };
   if (p.endurance && p.picked) return { state: "done", matchedBy: "pick" };
   if (p.status === "skipped") return { state: "skipped", matchedBy: null };
-  if (p.endurance && p.status === "missed") return { state: "missed", matchedBy: null };
+  if (p.endurance && p.status === "missed" && !(p.missedSameDay && (p.appMatched || p.garminMatched))) return { state: "missed", matchedBy: null };
   if (p.appMatched) return { state: "done", matchedBy: "app" };
   if (p.endurance && p.garminMatched) return { state: "done", matchedBy: "garmin" };
   if (p.endurance && p.inIllness) return { state: p.date < p.today ? "illness" : "sick", matchedBy: null };

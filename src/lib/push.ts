@@ -17,7 +17,8 @@
  */
 
 import { db } from "@/db";
-import { programExercises, pushSubscriptions, ridePushes, rides } from "@/db/schema";
+import { notificationPrefs, programExercises, pushSubscriptions, ridePushes, rides } from "@/db/schema";
+import { NOTIFICATION_KINDS, type NotificationKind } from "@/db/schema/push";
 import type { RideView } from "@/lib/ride-settle";
 import { env } from "@/lib/env";
 import { getUserSettings } from "@/lib/user-settings";
@@ -113,11 +114,35 @@ export async function sendDueRidePushes(now = Date.now()): Promise<{ claimed: nu
       url: ride.programId !== null && ride.programExerciseId !== null ? ridePushUrl(ride.programId, ride.programExerciseId) : "/",
     };
     // A step alert is worth nothing a minute late. No Topic header: it would show the push service the ride id.
-    const sent = await pushToUser(row.userId, payload, { ttl: 60, urgency: "high", log: "ridePush" }, now);
+    const sent = await notify(row.userId, "steps", payload, { ttl: 60, urgency: "high", log: "ridePush" }, now);
     result.sent += sent.sent;
     result.gone += sent.gone;
   }
   return result;
+}
+
+/** The user's switch per kind of notification. A kind with no stored row is on. */
+export async function notificationPrefsFor(userId: string): Promise<Record<NotificationKind, boolean>> {
+  const rows = await db.select({ kind: notificationPrefs.kind, enabled: notificationPrefs.enabled }).from(notificationPrefs).where(eq(notificationPrefs.userId, userId));
+  const prefs = Object.fromEntries(NOTIFICATION_KINDS.map((k) => [k, true])) as Record<NotificationKind, boolean>;
+  for (const r of rows) prefs[r.kind] = r.enabled;
+  return prefs;
+}
+
+/**
+ * The one way the server sends a notification: nothing when the user turned
+ * this kind off, else a push to every device of theirs (`pushToUser`).
+ */
+export async function notify(
+  userId: string,
+  kind: NotificationKind,
+  payload: PushPayload,
+  opts: { ttl: number; urgency: "high" | "normal"; log: string },
+  now = Date.now(),
+): Promise<{ sent: number; gone: number }> {
+  if (!pushKeys()) return { sent: 0, gone: 0 };
+  if (!(await notificationPrefsFor(userId))[kind]) return { sent: 0, gone: 0 };
+  return pushToUser(userId, payload, opts, now);
 }
 
 /**

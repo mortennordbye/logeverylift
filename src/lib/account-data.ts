@@ -55,6 +55,8 @@ import {
   fuelProducts,
   sweatTests,
   racePlans,
+  notificationPrefs,
+  notificationSends,
   pushSubscriptions,
   rideEvents,
   rideGarminFills,
@@ -140,6 +142,8 @@ export async function collectUserData(userId: string) {
       .from(pushSubscriptions)
       .where(eq(pushSubscriptions.userId, userId)),
     ride_pushes: await db.select().from(ridePushes).where(eq(ridePushes.userId, userId)),
+    notification_prefs: await db.select().from(notificationPrefs).where(eq(notificationPrefs.userId, userId)),
+    notification_sends: await db.select().from(notificationSends).where(eq(notificationSends.userId, userId)),
     exercise_prs: await db.select().from(exercisePrs).where(eq(exercisePrs.userId, userId)),
     exercises: await db.select().from(exercises).where(eq(exercises.userId, userId)),
     exercise_notes: await db.select().from(exerciseNotes).where(eq(exerciseNotes.userId, userId)),
