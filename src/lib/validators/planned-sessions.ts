@@ -30,8 +30,10 @@ export const plannedSessionOpSchema = z.discriminatedUnion("op", [
     notes: z.string().max(500).nullable().optional(),
   }),
   // Answers, endurance features only (docs/plans/workouts-and-compliance.md, 7).
-  // The other session operations (bricks, Garmin picks, unmiss) are MCP only until the app has a control for them.
+  // "Change the answer" takes a miss back (docs/plans/coach-chat-and-swap.md, A1).
+  // The other session operations (bricks, Garmin picks) are MCP only until the app has a control for them.
   z.object({ op: z.literal("miss"), id, reason: z.string().trim().max(200).nullable().optional() }),
+  z.object({ op: z.literal("unmiss"), id }),
 ]);
 
 /**

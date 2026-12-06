@@ -1,7 +1,6 @@
 # Coach chat, and a swap for another sport
 
-Status: planned 2026-12-06, after two independent reviews against the code. Nothing is built.
-Waiting for the owner's yes.
+Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1 is built.
 
 The plan page with the before and after pictures (version 3):
 https://claude.ai/artifact/WUWuRFpyLPhcEbAgg4wFDC
@@ -24,7 +23,7 @@ This brief is written to be built in fresh sessions with no conversation history
 
 | Package | What | Status |
 |---|---|---|
-| A1 | One reason sheet, "Did another sport", Change the answer | todo |
+| A1 | One reason sheet, "Did another sport", Change the answer | done |
 | A2 | "Swapped" label on every screen, coach check runs again | todo |
 | B1 | Privacy text and the shared code moves (no chat yet) | todo |
 | B2 | Chat back end: table, limits, streaming route, tools, proposals | todo |
@@ -157,6 +156,7 @@ Critical flow: no (planned sessions, not set logging). Schema change: no.
    (`src/app/planned/[id]/page.tsx`) for a session of today that is still planned. It opens the
    same sheet with "Another sport" chosen.
 7. **Change the answer.** A control where a missed session shows its answer, calling `unmiss`.
+   Built on the planned session page (`MissedAnswer`), the one screen that shows a miss's reason.
 8. **e2e spec** (`e2e/`): answer "Did another sport" on a bike session, check the stored reason
    with `testDb()`, then Change the answer.
 9. `pnpm verify`, the smoke pass, a journey review of the sheet at 390 and 320 px, the PR.

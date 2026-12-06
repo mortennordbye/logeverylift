@@ -3,10 +3,16 @@
  * answer sheet offers. Pure.
  */
 
+import type { Sport } from "@/lib/garmin/analytics/sport";
+import { SPORT_LABEL } from "@/lib/garmin/charts/theme";
+import { formatSessionLength } from "@/lib/utils/format";
 import type { PushPayload } from "@/lib/utils/ride-pushes";
 
-/** The reasons for a missed workout, in the order the sheet shows them. */
-export const MISSED_REASONS = ["Sick", "Pain or injury", "Party or social", "No time", "Tired", "Travel", "Other"] as const;
+/**
+ * The reasons for a missed workout, in the order the sheet shows them.
+ * "Another sport" is a session swapped for another sport (docs/plans/coach-chat-and-swap.md, A1).
+ */
+export const MISSED_REASONS = ["Sick", "Pain or injury", "Party or social", "No time", "Tired", "Travel", "Another sport", "Other"] as const;
 export type MissedReason = (typeof MISSED_REASONS)[number];
 
 /** The longest missed reason the server stores (the `miss` op's limit). */
@@ -21,6 +27,16 @@ export function missedReasonText(reason: MissedReason, note: string): string {
   if (!n) return reason;
   if (reason === "Other") return n.slice(0, MISSED_REASON_MAX);
   return `${reason} · ${n}`.slice(0, MISSED_REASON_MAX);
+}
+
+/** An activity's time in words: "58 min", "1 h 5 min". */
+export function activityLength(seconds: number): string {
+  return seconds < 3600 ? `${Math.round(seconds / 60)} min` : formatSessionLength(seconds);
+}
+
+/** An activity done in place of the session, as the note of "Another sport": "Run 58 min". */
+export function activityNote(a: { sport: Sport; durationS: number }): string {
+  return `${SPORT_LABEL[a.sport]} ${activityLength(a.durationS)}`;
 }
 
 /**

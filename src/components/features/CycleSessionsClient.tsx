@@ -250,7 +250,7 @@ export function CycleWeek({
           </PlanSheetPanel>
         )}
       </BottomSheet>
-      <DidYouDoItSheet key={answering?.id ?? "closed"} session={answering} dayLabel={answering ? shortDay(answering.date) : ""} onClose={() => setAnswering(null)} />
+      <DidYouDoItSheet key={answering?.id ?? "closed"} session={answering} dayLabel={answering ? shortDay(answering.date) : ""} today={today} onClose={() => setAnswering(null)} />
     </>
   );
 }

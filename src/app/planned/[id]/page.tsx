@@ -3,6 +3,8 @@ import { toDateStr } from "@/lib/utils/cycle-position";
 import { DayOnlyButton } from "@/components/features/steps/DayOnlyButton";
 import { SavedRunLink } from "@/components/features/guided/SavedRunLink";
 import { SessionMatchBlock } from "@/components/features/SessionMatchBlock";
+import { AnotherSportButton, MissedAnswer } from "@/components/features/SessionMissAnswer";
+import { answerSession } from "@/components/features/answer-session";
 import { garminAllowedFor } from "@/lib/garmin/access";
 import { sessionMatch } from "@/lib/session-match";
 import { matchBlockView } from "@/lib/utils/session-match";
@@ -38,6 +40,8 @@ export default async function PlannedSessionPage({ params }: { params: Promise<{
   const { session, workout, units, estimate } = v;
   const done = session.state === "done";
   const swim = workout.sport === "swim";
+  // "Did another sport" before the day is over (docs/plans/coach-chat-and-swap.md, A1).
+  const canSwap = session.date === today && session.status === "planned" && session.state === "planned";
 
   return (
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-y-auto">
@@ -73,6 +77,12 @@ export default async function PlannedSessionPage({ params }: { params: Promise<{
         </div>
       )}
 
+      {session.status === "missed" && (
+        <div className="px-4 pb-3">
+          <MissedAnswer sessionId={id} reason={session.missedReason} />
+        </div>
+      )}
+
       <ol className="px-4 flex flex-col gap-1" data-testid="planned-steps">
         {v.rows.map((r) => (
           <li key={r.key} className="flex items-start justify-between gap-3 rounded-xl bg-muted px-3 py-2">
@@ -101,6 +111,7 @@ export default async function PlannedSessionPage({ params }: { params: Promise<{
           </Link>
         )}
         {!done && session.programId != null && session.date >= today && <DayOnlyButton plannedSessionId={id} />}
+        {canSwap && <AnotherSportButton session={answerSession(session)} today={today} />}
         <Link href={`/planned/${id}/results`} className="min-h-12 rounded-2xl border border-border px-4 py-3 text-center text-base font-medium active:opacity-70">
           {v.results ? "Step results" : done ? "Add step results" : "Log results by hand"}
         </Link>

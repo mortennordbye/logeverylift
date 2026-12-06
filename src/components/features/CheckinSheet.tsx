@@ -7,20 +7,16 @@
  *
  * - Yes: an endurance session logs its time here (the fields of the "Did you
  *   do it?" sheet); a lifting session opens its workout to log it.
- * - No: a reason and an optional note, stored as the session's missed
- *   reason, which the coach reads. Sick opens the sick-period sheet for a
- *   user with the endurance add-on.
+ * - No: the shared reason form (MissedReason.tsx), stored as the session's
+ *   missed reason, which the coach reads.
  */
 
 import type { AnswerSession } from "@/components/features/answer-session";
-import { IllnessSheet, type IllnessDraft } from "@/components/features/IllnessSheet";
+import { MissedIllnessSheet, MissedReasonFields, useMissedReason } from "@/components/features/MissedReason";
 import { PlanSheetPanel, SectionLabel } from "@/components/features/PlanSheetPanel";
 import { DoneFields, useConfirmDone } from "@/components/features/SessionAnswers";
-import { ButtonReason, LABEL } from "@/components/features/season-ui";
+import { ButtonReason } from "@/components/features/season-ui";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { updatePlannedSession } from "@/lib/actions/planned-sessions";
-import { MISSED_REASONS, MISSED_REASON_MAX, missedReasonText, type MissedReason } from "@/lib/utils/checkin";
-import { callAction } from "@/lib/utils/stale-bundle";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -33,10 +29,7 @@ export function CheckinSheet({ sessions: given, today, endurance }: { sessions: 
   const [sessions] = useState(given);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState<"yes" | "no" | null>(null);
-  const [why, setWhy] = useState<MissedReason | null>(null);
-  const [note, setNote] = useState("");
-  const [sick, setSick] = useState<IllnessDraft | null>(null);
-  const session = sick ? null : (sessions[index] ?? null);
+  const current = sessions[index] ?? null;
 
   /** Off Home's `?checkin`, so a reload does not open the sheet again. */
   const close = () => {
@@ -47,14 +40,15 @@ export function CheckinSheet({ sessions: given, today, endurance }: { sessions: 
   /** The next open session of today, or close. */
   const next = () => {
     setAnswer(null);
-    setWhy(null);
-    setNote("");
     if (index + 1 < sessions.length) setIndex(index + 1);
     else close();
   };
 
+  const missed = useMissedReason(current, { endurance, onSaved: next });
+  const session = missed.sick ? null : current;
   const form = useConfirmDone(session, next);
-  const { saving, setSaving, error, setError } = form;
+  const saving = answer === "no" ? missed.saving : form.saving;
+  const error = answer === "no" ? missed.error : form.error;
   // Without the endurance add-on a run is logged as a workout too: the time form needs the add-on.
   const strength = session !== null && (session.sport === null || !endurance);
 
@@ -67,35 +61,15 @@ export function CheckinSheet({ sessions: given, today, endurance }: { sessions: 
             ? "Log it from your programs."
             : null
           : form.reason
-        : why === null
-          ? "Pick a reason."
-          : why === "Other" && !note.trim()
-            ? "Type what happened."
-            : null;
+        : missed.reason;
 
   async function save() {
     if (!session || answer === null) return;
-    if (answer === "yes") return form.save();
-    if (why === null) return;
-    if (why === "Sick" && endurance) {
-      setSick({ startedOn: session.date, endedOn: null, severity: null, notes: note.trim() || null });
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    const r = await callAction(updatePlannedSession({ op: "miss", id: session.id, reason: missedReasonText(why, note) }));
-    setSaving(false);
-    if (!r.success) {
-      setError(r.error);
-      return;
-    }
-    next();
+    return answer === "yes" ? form.save() : missed.save();
   }
 
   const choice = (on: boolean) =>
     `h-12 rounded-[14px] text-[15px] font-semibold active:opacity-70 ring-1 ring-inset ${on ? "ring-brand bg-[color-mix(in_oklab,var(--brand)_18%,transparent)]" : "ring-foreground/15"}`;
-  const chip = (on: boolean) =>
-    `min-h-11 rounded-full px-4 text-sm font-medium active:opacity-70 ${on ? "bg-[color-mix(in_oklab,var(--brand)_18%,transparent)] ring-1 ring-inset ring-brand" : "bg-widget-2"}`;
 
   return (
     <>
@@ -118,31 +92,7 @@ export function CheckinSheet({ sessions: given, today, endurance }: { sessions: 
             </div>
             {answer === "yes" && !strength && <DoneFields form={form} />}
             {answer === "yes" && strength && <p className="text-sm text-foreground/80">Log the sets you did, so they count.</p>}
-            {answer === "no" && (
-              <>
-                <fieldset className="flex flex-col gap-1.5">
-                  <legend className={`mb-1.5 ${LABEL}`}>Why not</legend>
-                  <div className="flex flex-wrap gap-2">
-                    {MISSED_REASONS.map((r) => (
-                      <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(r)} className={chip(why === r)}>
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-                <label className="flex flex-col gap-1.5">
-                  <span className={LABEL}>Note for the coach</span>
-                  <textarea
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    maxLength={MISSED_REASON_MAX}
-                    rows={2}
-                    placeholder="Optional"
-                    className="w-full rounded-xl bg-widget-2 px-3 py-2.5 text-base text-foreground outline-none focus:ring-2 ring-brand resize-none"
-                  />
-                </label>
-              </>
-            )}
+            {answer === "no" && <MissedReasonFields form={missed} />}
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}
@@ -176,15 +126,7 @@ export function CheckinSheet({ sessions: given, today, endurance }: { sessions: 
           </PlanSheetPanel>
         )}
       </BottomSheet>
-      <IllnessSheet
-        draft={sick}
-        today={today}
-        onClose={() => setSick(null)}
-        onSaved={() => {
-          setSick(null);
-          next();
-        }}
-      />
+      <MissedIllnessSheet form={missed} today={today} onSaved={next} />
     </>
   );
 }

@@ -102,9 +102,12 @@ test("a missed key session moves to its suggested day; a missed easy one gets no
   const [keyId, easyId] = s.ids;
   await page.goto("/");
 
-  // The easy run is still to answer; Missed stores it and suggests nothing.
+  // The easy run is still to answer; Missed asks the reason, stores it and suggests nothing.
   await page.getByRole("button", { name: "I missed Easy run" }).click();
-  await expect.poll(async () => (await plannedRow(easyId)).status).toBe("missed");
+  const sheet = page.getByTestId("missed-sheet");
+  await sheet.getByRole("button", { name: "No time" }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect.poll(async () => plannedRow(easyId)).toMatchObject({ status: "missed", missedReason: "No time" });
   await expect(page.getByTestId("unconfirmed-session")).toHaveCount(0);
 
   const missed = page.getByTestId("missed-key-session");

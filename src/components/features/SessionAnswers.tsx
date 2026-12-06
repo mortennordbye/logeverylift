@@ -9,11 +9,11 @@
 
 import type { AnswerSession } from "@/components/features/answer-session";
 import { IllnessSheet, type IllnessDraft } from "@/components/features/IllnessSheet";
+import { MissedIllnessSheet, MissedReasonFields, useMissedReason } from "@/components/features/MissedReason";
 import { PlanSheetPanel, SectionLabel } from "@/components/features/PlanSheetPanel";
 import { ButtonReason, LABEL } from "@/components/features/season-ui";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useUnits } from "@/contexts/user-settings-context";
-import { updatePlannedSession } from "@/lib/actions/planned-sessions";
 import { confirmPlannedDone } from "@/lib/actions/workouts-compliance";
 import { normalizeDecimal } from "@/lib/utils/format";
 import type { ComplianceBand, SessionState } from "@/lib/utils/session-compliance";
@@ -76,45 +76,20 @@ export function BandLabel({ band, state }: { band: ComplianceBand | null; state:
 }
 
 /**
- * Yes and Missed for one session. Yes opens the sheet through `onYes`;
- * Missed stores the answer here. A failed answer shows its error and leaves
- * the row as it was.
+ * Yes and Missed for one session. Yes opens the "Yes" sheet through `onYes`;
+ * Missed opens the reason sheet (MissedSheet in MissedReason.tsx) through
+ * `onMissed`. The parent shows both sheets, so neither opens over another.
  */
-export function AnswerButtons({ session, onYes, onAnswered }: { session: AnswerSession; onYes: (s: AnswerSession) => void; onAnswered: (id: number) => void }) {
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function missed() {
-    if (pending) return;
-    setPending(true);
-    setError(null);
-    const r = await callAction(updatePlannedSession({ op: "miss", id: session.id }));
-    setPending(false);
-    if (!r.success) {
-      setError(r.error);
-      return;
-    }
-    onAnswered(session.id);
-    router.refresh();
-  }
-
-  const button = "min-h-[44px] rounded-xl px-4 text-sm font-semibold active:opacity-70 disabled:opacity-50";
+export function AnswerButtons({ session, onYes, onMissed }: { session: AnswerSession; onYes: (s: AnswerSession) => void; onMissed: (s: AnswerSession) => void }) {
+  const button = "min-h-[44px] rounded-xl px-4 text-sm font-semibold active:opacity-70";
   return (
-    <div className="space-y-1">
-      <div className="flex gap-2">
-        <button type="button" disabled={pending} onClick={() => onYes(session)} aria-label={`Yes, I did ${session.name}`} className={`${button} bg-primary text-primary-foreground`}>
-          Yes
-        </button>
-        <button type="button" disabled={pending} onClick={missed} aria-label={`I missed ${session.name}`} className={`${button} bg-muted`}>
-          Missed
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      )}
+    <div className="flex gap-2">
+      <button type="button" onClick={() => onYes(session)} aria-label={`Yes, I did ${session.name}`} className={`${button} bg-primary text-primary-foreground`}>
+        Yes
+      </button>
+      <button type="button" onClick={() => onMissed(session)} aria-label={`I missed ${session.name}`} className={`${button} bg-muted`}>
+        Missed
+      </button>
     </div>
   );
 }
@@ -391,39 +366,33 @@ export function DoneFields({ form }: { form: ReturnType<typeof useConfirmDone> }
 /**
  * "Did you do it?" for one past session, from its row on the cycle detail
  * (docs/design/plan-redesign/J5_DidYouDoIt.dc.html). "Yes, I did it" logs it
- * with the same form and action as the home sheet; "Missed" stores the miss.
- * `session` null keeps it closed.
+ * with the same form and action as the home sheet; "Missed" asks the reason
+ * with the shared form (MissedReason.tsx). `session` null keeps it closed.
  */
-export function DidYouDoItSheet({ session, dayLabel, onClose }: { session: AnswerSession | null; dayLabel: string; onClose: () => void }) {
+export function DidYouDoItSheet({ session, dayLabel, today, onClose }: { session: AnswerSession | null; dayLabel: string; today: string; onClose: () => void }) {
   const router = useRouter();
   // Nothing is chosen until the user answers.
   const [answer, setAnswer] = useState<"yes" | "missed" | null>(null);
-  const form = useConfirmDone(session, () => {
+  const done = () => {
     onClose();
     router.refresh();
-  });
-  const { saving, setSaving, error, setError } = form;
-  const reason = answer === null ? "Pick Yes or Missed." : answer === "yes" ? form.reason : null;
+  };
+  const missed = useMissedReason(session, { endurance: true, onSaved: done });
+  const form = useConfirmDone(session, done);
+  const saving = answer === "missed" ? missed.saving : form.saving;
+  const error = answer === "missed" ? missed.error : form.error;
+  const reason = answer === null ? "Pick Yes or Missed." : answer === "yes" ? form.reason : missed.reason;
 
   async function save() {
     if (!session || answer === null) return;
-    if (answer === "yes") return form.save();
-    setSaving(true);
-    setError(null);
-    const r = await callAction(updatePlannedSession({ op: "miss", id: session.id }));
-    setSaving(false);
-    if (!r.success) {
-      setError(r.error);
-      return;
-    }
-    onClose();
-    router.refresh();
+    return answer === "yes" ? form.save() : missed.save();
   }
 
   const choice = (on: boolean) =>
     `h-12 rounded-[14px] text-[15px] font-semibold active:opacity-70 ring-1 ring-inset ${on ? "ring-brand bg-[color-mix(in_oklab,var(--brand)_18%,transparent)]" : "ring-foreground/15"}`;
   return (
-    <BottomSheet open={session !== null} onClose={onClose}>
+    <>
+    <BottomSheet open={session !== null && missed.sick === null} onClose={onClose}>
       {session && (
         <PlanSheetPanel
           label="Unconfirmed session"
@@ -441,6 +410,7 @@ export function DidYouDoItSheet({ session, dayLabel, onClose }: { session: Answe
             </button>
           </div>
           {answer === "yes" && <DoneFields form={form} />}
+          {answer === "missed" && <MissedReasonFields form={missed} />}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -461,5 +431,7 @@ export function DidYouDoItSheet({ session, dayLabel, onClose }: { session: Answe
         </PlanSheetPanel>
       )}
     </BottomSheet>
+    <MissedIllnessSheet form={missed} today={today} onSaved={done} />
+    </>
   );
 }

@@ -11,6 +11,7 @@
 import { EndIllness } from "@/components/features/IllnessSheet";
 import { shortDay } from "@/lib/utils/seasons";
 import type { AnswerSession } from "@/components/features/answer-session";
+import { MissedSheet } from "@/components/features/MissedReason";
 import { AnswerButtons, AnswerSheets } from "@/components/features/SessionAnswers";
 import { updatePlannedSession } from "@/lib/actions/planned-sessions";
 import { callAction } from "@/lib/utils/stale-bundle";
@@ -21,12 +22,14 @@ export type MissedKeyRow = { session: AnswerSession; moveTo: string | null; reas
 
 /** The "Did you do these?" card and the missed key sessions with their suggested day. */
 export function DidYouDoItCard({ unconfirmed, missedKey, today }: { unconfirmed: AnswerSession[]; missedKey: MissedKeyRow[]; today: string }) {
+  const router = useRouter();
   const [answering, setAnswering] = useState<AnswerSession | null>(null);
+  const [missing, setMissing] = useState<AnswerSession | null>(null);
   const [answered, setAnswered] = useState<Set<number>>(new Set());
   const open = unconfirmed.filter((s) => !answered.has(s.id));
   const markAnswered = (id: number) => setAnswered((prev) => new Set(prev).add(id));
 
-  if (open.length === 0 && missedKey.length === 0 && answering === null) return null;
+  if (open.length === 0 && missedKey.length === 0 && answering === null && missing === null) return null;
   return (
     <>
       {open.length > 0 && (
@@ -43,7 +46,7 @@ export function DidYouDoItCard({ unconfirmed, missedKey, today }: { unconfirmed:
                   </p>
                 </div>
                 <div className="shrink-0">
-                  <AnswerButtons session={s} onYes={setAnswering} onAnswered={markAnswered} />
+                  <AnswerButtons session={s} onYes={setAnswering} onMissed={setMissing} />
                 </div>
               </li>
             ))}
@@ -61,6 +64,17 @@ export function DidYouDoItCard({ unconfirmed, missedKey, today }: { unconfirmed:
         </div>
       )}
       <AnswerSheets session={answering} today={today} onClose={() => setAnswering(null)} onAnswered={markAnswered} />
+      <MissedSheet
+        session={missing}
+        today={today}
+        endurance
+        onClose={() => setMissing(null)}
+        onSaved={(id) => {
+          markAnswered(id);
+          setMissing(null);
+          router.refresh();
+        }}
+      />
     </>
   );
 }
