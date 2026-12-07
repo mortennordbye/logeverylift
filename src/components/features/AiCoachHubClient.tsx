@@ -16,6 +16,8 @@ type Props = {
   assistants: { id: string; name: string; access: McpAccess | null }[];
   lastChange: { clientName: string; when: string; lines: string[] } | null;
   changesThisWeek: number;
+  // The coach chat (docs/plans/coach-chat-and-swap.md, B3): accounts with the coach on.
+  chat: boolean;
 };
 
 const card = "rounded-2xl bg-card";
@@ -39,7 +41,7 @@ function Row({ href, icon: Icon, title, sub }: { href: string; icon: typeof Brai
  * the check-in and their notes. The assistant card draws only once the user
  * has connected their own AI, which is also what changes a running plan.
  */
-export function AiCoachHubClient({ plan, checkin, memoryCount, assistants, lastChange, changesThisWeek }: Props) {
+export function AiCoachHubClient({ plan, checkin, memoryCount, assistants, lastChange, changesThisWeek, chat }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
   const connected = assistants.length > 0;
   const writer = assistants.find((a) => a.access === "write") ?? null;
@@ -47,7 +49,9 @@ export function AiCoachHubClient({ plan, checkin, memoryCount, assistants, lastC
   const notes = memoryCount === 1 ? "1 note" : `${memoryCount} notes`;
 
   return (
-    <div className="flex-1 overflow-y-auto flex flex-col gap-3 px-4 pt-2 pb-8">
+    // shrink-0 on every child: a card with overflow-hidden in a scrolling flex column
+    // otherwise shrinks to a thin bar when the page is taller than the screen.
+    <div className="flex-1 overflow-y-auto flex flex-col gap-3 px-4 pt-2 pb-8 [&>*]:shrink-0">
       {plan ? (
         <Link href={`/cycles/${plan.cycleId}`} className={`${card} p-4 active:opacity-80`} data-testid="coach-plan">
           <div className="flex items-center gap-2">
@@ -93,6 +97,12 @@ export function AiCoachHubClient({ plan, checkin, memoryCount, assistants, lastC
             <Sparkles className="w-4 h-4" />
             Get a plan
           </Link>
+        </div>
+      )}
+
+      {chat && (
+        <div className={`${card} overflow-hidden`}>
+          <Row href="/more/ai-coach/chat" icon={MessageSquare} title="Chat with the coach" sub="Ask about your plan" />
         </div>
       )}
 

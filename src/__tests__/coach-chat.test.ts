@@ -1,5 +1,5 @@
 import { COACH_MODEL_DEFAULT, batchCostUsd, chatCostUsd } from "@/lib/utils/coach";
-import { chatProposalTitle, chatRequestProblem, clipToolResult, sseEvent } from "@/lib/utils/coach-chat";
+import { chatCostLine, chatProposalTitle, chatRequestProblem, chatToolLabel, chatTurnView, clipToolResult, parseSse, sseEvent } from "@/lib/utils/coach-chat";
 import { describe, expect, it } from "vitest";
 
 /** The coach chat's pure rules (docs/plans/coach-chat-and-swap.md, B2). */
@@ -54,5 +54,50 @@ describe("chatProposalTitle", () => {
 describe("sseEvent", () => {
   it("writes one event", () => {
     expect(sseEvent("text", { delta: "Hi" })).toBe('event: text\ndata: {"delta":"Hi"}\n\n');
+  });
+});
+
+describe("parseSse", () => {
+  it("reads whole events, drops pings, and keeps a cut event for the next chunk", () => {
+    const stream = sseEvent("turn", { chatId: 1 }) + ": ping\n\n" + sseEvent("text", { delta: "Hi" }) + "event: done\ndata: {\"turn";
+    const first = parseSse(stream);
+    expect(first.events).toEqual([
+      { event: "turn", data: { chatId: 1 } },
+      { event: "text", data: { delta: "Hi" } },
+    ]);
+    const second = parseSse(first.rest + 'Id":3}\n\n');
+    expect(second.events).toEqual([{ event: "done", data: { turnId: 3 } }]);
+    expect(second.rest).toBe("");
+  });
+  it("skips a broken event", () => {
+    expect(parseSse("event: text\ndata: {oops\n\n").events).toEqual([]);
+  });
+});
+
+describe("chatToolLabel", () => {
+  it("names what the coach reads, and any proposal", () => {
+    expect(chatToolLabel("get_garmin_activities")).toBe("Reading Garmin");
+    expect(chatToolLabel("propose_swap")).toBe("Writing a proposal");
+    expect(chatToolLabel("other")).toBe("Working");
+  });
+});
+
+describe("chatCostLine", () => {
+  it("shows cents spent and a whole limit", () => {
+    expect(chatCostLine(3.2, 20)).toBe("This month $3.20 of $20");
+    expect(chatCostLine(0, 12.5)).toBe("This month $0.00 of $12.50");
+  });
+});
+
+describe("chatTurnView", () => {
+  it("keeps the card text and outcome, never the change", () => {
+    const v = chatTurnView({
+      id: 4,
+      role: "assistant",
+      text: "Rest.",
+      status: "done",
+      proposals: [{ change: { kind: "skip_session", sessionId: 9, expectedVersion: 1, reason: "Load is high." }, title: "Skip Run on Fri", detail: null, outcome: { status: "declined" } }],
+    });
+    expect(v.proposals).toEqual([{ title: "Skip Run on Fri", detail: null, reason: "Load is high.", outcome: { status: "declined" } }]);
   });
 });

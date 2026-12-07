@@ -86,6 +86,7 @@ export default async function AiCoachPage() {
               }
             : null
         }
+        chat={coachAllowed(auth.user.role)}
         changesThisWeek={changes.filter((c) => now - c.firstAt.getTime() < WEEK_MS).length}
       />
     </div>

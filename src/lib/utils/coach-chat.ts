@@ -80,3 +80,64 @@ export function chatRequestProblem(p: { loggedIn: boolean; allowed: boolean; ori
 export function sseEvent(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
+
+/** What the screen says while a tool runs. */
+const TOOL_LABELS: Record<string, string> = {
+  get_sessions: "Reading your plan",
+  get_compliance: "Reading your weeks",
+  get_cycle: "Reading your cycle",
+  get_garmin_activities: "Reading Garmin",
+  get_memory: "Reading coach memory",
+  get_athlete: "Reading your profile",
+};
+export function chatToolLabel(name: string): string {
+  return TOOL_LABELS[name] ?? (name.startsWith("propose_") ? "Writing a proposal" : "Working");
+}
+
+/** A server-sent event read back on the screen. */
+export type SseMessage = { event: string; data: unknown };
+
+/**
+ * Split a stream's text into whole events. Returns the events and the text
+ * left over, which is the start of an event still coming. Comments (the
+ * keep-alive pings) are dropped.
+ */
+export function parseSse(buffer: string): { events: SseMessage[]; rest: string } {
+  const parts = buffer.split("\n\n");
+  const rest = parts.pop() ?? "";
+  const events: SseMessage[] = [];
+  for (const part of parts) {
+    let event = "message";
+    const data: string[] = [];
+    for (const line of part.split("\n")) {
+      if (line.startsWith("event: ")) event = line.slice(7);
+      else if (line.startsWith("data: ")) data.push(line.slice(6));
+    }
+    if (!data.length) continue;
+    try {
+      events.push({ event, data: JSON.parse(data.join("\n")) });
+    } catch {
+      // A broken event is skipped; the saved answer is reloaded at the end.
+    }
+  }
+  return { events, rest };
+}
+
+/** The month's cost line under the input. */
+export function chatCostLine(spent: number, limit: number): string {
+  return `This month $${spent.toFixed(2)} of $${limit % 1 === 0 ? limit : limit.toFixed(2)}`;
+}
+
+/** One turn as the screen shows it: the change itself stays on the server. */
+export type ChatTurnView = {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  status: "pending" | "done" | "failed";
+  proposals: { title: string; detail: string | null; reason: string; outcome: ChatProposal["outcome"] | null }[];
+};
+
+export function chatTurnView(t: { id: number; role: "user" | "assistant"; text: string; status: "pending" | "done" | "failed"; proposals: unknown }): ChatTurnView {
+  const proposals = ((t.proposals ?? []) as ChatProposal[]).map((p) => ({ title: p.title, detail: p.detail, reason: p.change.reason, outcome: p.outcome ?? null }));
+  return { id: t.id, role: t.role, text: t.text, status: t.status, proposals };
+}
