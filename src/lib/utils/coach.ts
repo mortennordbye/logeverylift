@@ -280,13 +280,14 @@ export function modelLabel(model: string | null): string | null {
   return null;
 }
 
-/** "After Tuesday's Bike intervals", "Missed today's Tempo run". */
+/** "After Tuesday's Bike intervals", "Missed today's Tempo run", "Swapped Saturday's Long ride". */
 export function coachHeadline(trigger: string, day: string, names: string[], today?: string): string {
   const when = day === today ? "today's" : day === (today && addDaysStr(today, -1)) ? "yesterday's" : `${weekday(day)}'s`;
   if (trigger === "workout") return names.length ? `After ${when} ${names.join(" and ")}` : `After ${when} workout`;
-  if (names.length === 0) return `Missed a session on ${weekday(day)}`;
-  if (names.length === 1) return `Missed ${when} ${names[0]}`;
-  return `Missed ${names.length} sessions on ${weekday(day)}`;
+  const verb = trigger === "swap" ? "Swapped" : "Missed";
+  if (names.length === 0) return `${verb} a session on ${weekday(day)}`;
+  if (names.length === 1) return `${verb} ${when} ${names[0]}`;
+  return `${verb} ${names.length} sessions on ${weekday(day)}`;
 }
 
 /** One line per change, as the sheet shows it. No colons (UI copy rule). */

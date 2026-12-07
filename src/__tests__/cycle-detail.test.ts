@@ -103,6 +103,11 @@ describe("rowAction and sessionSub", () => {
     expect(sessionSub({ ...base, status: "missed", touched: true, templateDate: "2026-11-17" })).toBe("Missed · Moved from Tue · Squat, Row");
   });
 
+  it("calls a miss swapped for another sport Swapped (A2)", () => {
+    expect(sessionSub({ ...base, summary: "2 h", status: "missed", touched: true, missedReason: "Another sport · Run 58 min" })).toBe("Swapped · 2 h");
+    expect(sessionSub({ ...base, summary: "2 h", status: "missed", missedReason: "No time" })).toBe("Missed · 2 h");
+  });
+
   it("marks a session moved from its template day, or changed on its own day", () => {
     expect(sessionSub({ ...base, status: "planned", touched: true, templateDate: "2026-11-17" })).toBe("Moved from Tue · Squat, Row");
     expect(sessionSub({ ...base, status: "planned", touched: true })).toBe("Changed · Squat, Row");

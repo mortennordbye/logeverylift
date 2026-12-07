@@ -80,6 +80,7 @@ describe("MissedAnswer", () => {
   it("shows the reason, and Change the answer takes the miss back", async () => {
     render(<MissedAnswer sessionId={41} reason="Another sport · Run 58 min" />);
     expect(screen.getByText("Another sport · Run 58 min")).toBeTruthy();
+    expect(screen.getByText("Swapped")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Change the answer" })));
     expect(updatePlannedSession).toHaveBeenCalledWith({ op: "unmiss", id: 41 });
     expect(refresh).toHaveBeenCalled();
@@ -88,6 +89,7 @@ describe("MissedAnswer", () => {
   it("shows a failed change", async () => {
     updatePlannedSession.mockResolvedValue({ success: false, error: "This session is not marked missed." });
     render(<MissedAnswer sessionId={41} reason={null} />);
+    expect(screen.getByText("Missed")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Change the answer" })));
     expect(screen.getByRole("alert").textContent).toBe("This session is not marked missed.");
   });

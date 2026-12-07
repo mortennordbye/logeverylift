@@ -352,6 +352,8 @@ export type PlannedView = {
   autoComplete: boolean;
   status: "planned" | "done" | "missed" | "skipped";
   skipReason: string | null;
+  /** Why a session answered as missed was missed: "Another sport · Run 58 min" is a swap (A2). */
+  missedReason: string | null;
   loggedSessionId: number | null;
   touched: boolean;
   templateDate: string | null;
@@ -416,6 +418,7 @@ export async function listPlanned(userId: string, from: string, to: string, cycl
     status:
       row.status === "skipped" ? "skipped" : done.has(row.id) ? "done" : row.status === "missed" || row.date! < today ? "missed" : "planned",
     skipReason: row.skipReason,
+    missedReason: row.status === "missed" ? row.missedReason : null,
     loggedSessionId: done.get(row.id) ?? null,
     touched: row.touchedAt != null,
     templateDate: row.templateDate,
@@ -481,6 +484,7 @@ async function rotationView(userId: string, c: typeof trainingCycles.$inferSelec
         autoComplete: slots.find((s) => s.id === d.slotId)?.autoComplete ?? false,
         status: d.status,
         skipReason: o?.skipReason ?? null,
+        missedReason: d.status === "missed" ? (o?.missedReason ?? null) : null,
         loggedSessionId: null,
         touched: o != null,
         templateDate: null,

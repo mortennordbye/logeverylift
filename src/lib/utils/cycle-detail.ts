@@ -6,6 +6,7 @@
 
 import type { AnswerSession } from "@/components/features/answer-session";
 import { dayMonth } from "@/lib/home/labels";
+import { isSwap } from "@/lib/utils/checkin";
 import { dateLabel } from "@/lib/utils/date-label";
 import { addDaysStr, dowOf } from "@/lib/utils/planned-sessions";
 import type { MoveSuggestion } from "@/lib/utils/session-compliance";
@@ -29,6 +30,8 @@ export type DetailSession = {
   status: "planned" | "done" | "missed" | "skipped";
   /** Why the session was skipped, when the skip gave a reason ("Work trip"). */
   skipReason?: string | null;
+  /** Why it was missed: a swap for another sport reads "Swapped" (A2). */
+  missedReason?: string | null;
   touched: boolean;
   templateDate: string | null;
   /** Endurance only: a key session, and a run linked to the ride before it. */
@@ -83,9 +86,10 @@ export function canBackToTemplate(s: Pick<DetailSession, "status" | "date" | "to
  * plain planned session. The row and the session sheet's header line both
  * show it.
  */
-export function sessionState(s: Pick<DetailSession, "status" | "answer" | "date" | "touched" | "templateDate" | "skipReason">): string | null {
+export function sessionState(s: Pick<DetailSession, "status" | "answer" | "date" | "touched" | "templateDate" | "skipReason" | "missedReason">): string | null {
   const reason = s.status === "skipped" && !s.answer ? s.skipReason?.trim() || null : null;
-  const state = s.answer ? "Did you do it?" : s.status === "done" ? "Done" : s.status === "skipped" ? "Skipped" : s.status === "missed" ? "Missed" : null;
+  const missed = isSwap(s.missedReason) ? "Swapped" : "Missed";
+  const state = s.answer ? "Did you do it?" : s.status === "done" ? "Done" : s.status === "skipped" ? "Skipped" : s.status === "missed" ? missed : null;
   const change =
     s.status === "skipped"
       ? null
@@ -98,7 +102,7 @@ export function sessionState(s: Pick<DetailSession, "status" | "answer" | "date"
 }
 
 /** The words under a session's name: its state (sessionState), then what it holds. */
-export function sessionSub(s: Pick<DetailSession, "status" | "summary" | "exercises" | "answer" | "date" | "touched" | "templateDate" | "skipReason">): string {
+export function sessionSub(s: Pick<DetailSession, "status" | "summary" | "exercises" | "answer" | "date" | "touched" | "templateDate" | "skipReason" | "missedReason">): string {
   return [sessionState(s), s.summary ?? s.exercises ?? ""].filter(Boolean).join(" · ");
 }
 

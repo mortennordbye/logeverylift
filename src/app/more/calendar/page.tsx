@@ -10,6 +10,7 @@ import { withPlannedStarts } from "@/lib/utils/calendar-cycles";
 import { sessionCompliance } from "@/lib/session-compliance";
 import { heavyLegsNotes } from "@/lib/training-limits";
 import { heavyLegsLines } from "@/lib/utils/training-limits";
+import { isSwap } from "@/lib/utils/checkin";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { cycleLengthDays } from "@/lib/utils/cycle-position";
 import { requireSession } from "@/lib/utils/session";
@@ -63,7 +64,7 @@ export default async function CalendarPage() {
   const endurance = range != null && (await enduranceEnabledFor(session.user.id));
   const compliance = endurance ? await sessionCompliance(session.user.id, range.from, range.to) : [];
   const complianceById: Record<number, CalendarCompliance> | undefined = endurance
-    ? Object.fromEntries(compliance.map((c) => [c.id, { ...answerSession(c), state: c.state, band: c.band }]))
+    ? Object.fromEntries(compliance.map((c) => [c.id, { ...answerSession(c), state: c.state, band: c.band, swapped: isSwap(c.missedReason) }]))
     : undefined;
   // D3: heavy leg work 1-2 days before a key bike or run, by the limits' own rule.
   const heavyLegs = endurance && range ? heavyLegsLines(await heavyLegsNotes(session.user.id, range.from, range.to)) : undefined;

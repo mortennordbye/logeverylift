@@ -62,10 +62,13 @@ const STATE_TEXT: Partial<Record<SessionState, string>> = {
   sick: "Sick",
 };
 
-/** A session's band as a dot with a text label, so the colour is never the only sign. */
-export function BandLabel({ band, state }: { band: ComplianceBand | null; state: SessionState }) {
+/**
+ * A session's band as a dot with a text label, so the colour is never the
+ * only sign. A miss swapped for another sport reads "Swapped" (A2).
+ */
+export function BandLabel({ band, state, swapped = false }: { band: ComplianceBand | null; state: SessionState; swapped?: boolean }) {
   const b = band ? BAND[band] : null;
-  const text = b?.text ?? STATE_TEXT[state] ?? null;
+  const text = band === "red" && swapped ? "Swapped" : (b?.text ?? STATE_TEXT[state] ?? null);
   if (!text) return null;
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="session-band">

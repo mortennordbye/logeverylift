@@ -31,12 +31,13 @@ const set: JourneySet = {
     { id: 2, title: "Missed on Home", summary: "Did you do these, Missed, the reason sheet, Another sport." },
     { id: 3, title: "No Garmin", summary: "Did another sport shows the text field only; the evening check-in has Another sport too." },
     { id: 4, title: "From Home", summary: "Did another sport under today's open sessions in Endurance today opens the same sheet." },
+    { id: 5, title: "Swapped everywhere", summary: "A swapped session reads Swapped on the session page, the week, the calendar, the cycle and Home (A2)." },
   ],
   flows: [
     {
       name: "owner",
       account: "owner",
-      journeys: [1, 2, 4],
+      journeys: [1, 2, 4, 5],
       async run(ctx: Ctx) {
         const { page, step, go, shot, settle } = ctx;
         await step("J4 home", async () => {
@@ -97,6 +98,52 @@ const set: JourneySet = {
           await page.getByPlaceholder("For example Ski 1 h").waitFor();
           await settle();
           await shot(2, 3, "another-sport", "Another sport with no other sport that day: the text field");
+        });
+        await step("J5 yesterday saved", async () => {
+          await page.getByPlaceholder("For example Ski 1 h").fill("Run 40 min");
+          await page.getByTestId("missed-sheet").getByRole("button", { name: "Save" }).click();
+          await page.getByTestId("missed-sheet").waitFor({ state: "detached" });
+          await go("/");
+          await page.getByTestId("week-strip").waitFor();
+          await settle();
+          await shot(5, 1, "home", "Yesterday's ride answered as another sport. The strip and the missed key card show this week only, so on a Monday they show nothing of it");
+        });
+        await step("J5 last week", async () => {
+          await go("/week");
+          await page.getByRole("link", { name: "Previous week" }).click();
+          await page.getByText("swapped").first().waitFor();
+          await settle();
+          await shot(5, 6, "last-week", "Yesterday's ride reads swapped on its week page");
+        });
+        await step("J5 session", async () => {
+          await go(bike);
+          await page.getByRole("button", { name: "Did another sport" }).click();
+          await page.getByText("Run · 07:42").click();
+          await page.getByTestId("missed-sheet").getByRole("button", { name: "Save" }).click();
+          await page.getByTestId("missed-answer").waitFor();
+          await settle();
+          await shot(5, 2, "session", "Today's bike leg swapped: the header and the answer read Swapped");
+        });
+        await step("J5 week", async () => {
+          await go("/week");
+          await page.getByTestId("week-day").first().waitFor();
+          await settle();
+          await shot(5, 3, "week", "The week page reads swapped for both rides");
+        });
+        await step("J5 calendar", async () => {
+          await go("/more/calendar");
+          await page.getByTestId(`day-${new Date().toLocaleDateString("sv-SE")}`).click();
+          await page.getByTestId("session-band").first().waitFor();
+          await settle();
+          await shot(5, 4, "calendar", "The calendar's day sheet reads Swapped");
+          await page.keyboard.press("Escape");
+        });
+        await step("J5 cycle", async () => {
+          await go("/cycles");
+          await page.locator('a[href^="/cycles/"]').first().click();
+          await page.getByText(/Swapped/).first().waitFor();
+          await settle();
+          await shot(5, 5, "cycle", "The cycle's sessions read Swapped");
         });
       },
     },

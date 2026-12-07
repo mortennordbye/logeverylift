@@ -35,7 +35,7 @@ const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** One dated session's state and band, for endurance users (docs/plans/workouts-and-compliance.md, 7). */
-export type CalendarCompliance = AnswerSession & { state: SessionState; band: ComplianceBand | null };
+export type CalendarCompliance = AnswerSession & { state: SessionState; band: ComplianceBand | null; swapped: boolean };
 
 type Props = {
   cycles: TrainingCycleWithSlots[];
@@ -422,7 +422,7 @@ export function CycleCalendarClient({ cycles, completedDates, programsMap, plann
                         {c && (
                           <div className="px-4 pt-3 pb-1 space-y-2">
                             {c.summary && <p className="text-xs text-muted-foreground">{c.summary}</p>}
-                            <BandLabel band={c.band} state={c.state} />
+                            <BandLabel band={c.band} state={c.state} swapped={c.swapped} />
                             {c.state === "unconfirmed" && (
                               <AnswerButtons
                                 session={c}

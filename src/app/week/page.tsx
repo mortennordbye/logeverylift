@@ -5,6 +5,7 @@ import { sessionCompliance, thresholdValues } from "@/lib/session-compliance";
 import { appSessionLoads, getTrainingLoad } from "@/lib/training-load";
 import { getUserSettings, userToday } from "@/lib/user-settings";
 import { toDateStr } from "@/lib/utils/cycle-position";
+import { isSwap } from "@/lib/utils/checkin";
 import { formatTime } from "@/lib/utils/format";
 import { addDaysStr, shortDay } from "@/lib/utils/seasons";
 import { mondayOf } from "@/lib/utils/session-compliance";
@@ -211,7 +212,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
                         <p className="shrink-0 text-xs text-right">
                           {s.priority}
                           <br />
-                          {s.band ? BAND_TEXT[s.band] : STATE_TEXT[s.state]}
+                          {s.band === "red" && isSwap(s.missedReason) ? "swapped" : s.band ? BAND_TEXT[s.band] : STATE_TEXT[s.state]}
                         </p>
                       </>
                     );

@@ -137,6 +137,7 @@ export default async function CycleDetailPage({ params }: { params: Promise<{ id
       programId: p.programId,
       status: p.status,
       skipReason: p.skipReason,
+      missedReason: p.missedReason,
       touched: p.touched,
       templateDate: p.templateDate,
       key: c?.priority === "key",

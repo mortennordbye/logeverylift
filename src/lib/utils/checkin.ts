@@ -29,6 +29,18 @@ export function missedReasonText(reason: MissedReason, note: string): string {
   return `${reason} · ${n}`.slice(0, MISSED_REASON_MAX);
 }
 
+const SWAP: MissedReason = "Another sport";
+
+/**
+ * True when a stored missed reason says the session was swapped for another
+ * sport (docs/plans/coach-chat-and-swap.md, A2): "Another sport" alone or
+ * with its note. "Other" stores its note alone, so a note such as "Another
+ * sporty day" is not a swap.
+ */
+export function isSwap(reason: string | null | undefined): boolean {
+  return reason === SWAP || !!reason?.startsWith(`${SWAP} · `);
+}
+
 /** An activity's time in words: "58 min", "1 h 5 min". */
 export function activityLength(seconds: number): string {
   return seconds < 3600 ? `${Math.round(seconds / 60)} min` : formatSessionLength(seconds);

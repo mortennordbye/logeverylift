@@ -237,5 +237,6 @@ describe("card labels", () => {
     expect(coachHeadline("missed", "2026-12-02", [])).toBe("Missed a session on Wednesday");
     expect(coachHeadline("missed", "2026-12-02", ["Tempo run"], "2026-12-02")).toBe("Missed today's Tempo run");
     expect(coachHeadline("workout", "2026-12-01", ["Bike intervals"], "2026-12-02")).toBe("After yesterday's Bike intervals");
+    expect(coachHeadline("swap", "2026-12-05", ["Long ride"], "2026-12-06")).toBe("Swapped yesterday's Long ride");
   });
 });
