@@ -6,6 +6,7 @@
  * Garmin feature is enabled.
  */
 
+import { garminActivityList } from "@/lib/coach/reads";
 import { rankInsights } from "@/lib/garmin/analytics/insights";
 import { RACE_LABEL } from "@/lib/garmin/analytics/overview";
 import { projectionSentence } from "@/lib/garmin/analytics/projection";
@@ -15,7 +16,6 @@ import { lapCadence, summaryCadence } from "@/lib/garmin/cadence";
 import { addDays } from "@/lib/garmin/dates";
 import {
   garminToday,
-  getActivitiesData,
   getActivityDetail,
   getLoadSeries,
   getOverviewData,
@@ -120,20 +120,7 @@ export function registerGarminTools(server: McpServer, userId: string) {
     },
     async ({ limit }) => {
       try {
-        const a = await getActivitiesData(userId, limit ?? 20);
-        return ok(
-          a.list.map((x) => ({
-            id: x.id,
-            date: new Date(x.start).toISOString().slice(0, 10),
-            sport: x.sport,
-            name: x.name,
-            durationMin: x.durationS ? Math.round(x.durationS / 60) : null,
-            distanceKm: x.distanceM ? r1(x.distanceM / 1000) : null,
-            load: r1(x.load),
-            avgHr: x.avgHr,
-            avgCadence: x.avgCadence,
-          })),
-        );
+        return ok(await garminActivityList(userId, limit ?? 20));
       } catch (e) {
         return failInternal("garmin_list", e);
       }

@@ -6,12 +6,13 @@
  */
 
 import { db } from "@/db";
+import { trainingCycleDetail } from "@/lib/coach/reads";
 import { programs, trainingCycles } from "@/db/schema";
 import { audit, fail, failInternal, ok } from "@/lib/mcp/result";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import { LIMITS_TEXT, limitRefusal, limitSummary, overrideArgs, overrideFrom } from "@/lib/mcp/limits";
 import { REVISION_RULES, assistantContext, expectedVersionArg, planErrorResult, reasonArg } from "@/lib/mcp/revisions";
-import { liveCycles, livePrograms, liveSlotProgram } from "@/lib/plan-live";
+import { liveCycles, livePrograms } from "@/lib/plan-live";
 import {
   activateCycle,
   deleteCycles,
@@ -27,13 +28,12 @@ import {
   NO_FACTS,
   cycleScope,
   evaluateLimits,
-  syncLimitWarnings,
   limitContext,
   planFacts,
   withLimits,
 } from "@/lib/training-limits";
 import { userToday } from "@/lib/user-settings";
-import { countTouchedFuture, removeSlotInTx, upsertSlotInTx } from "@/lib/planned-sessions";
+import { removeSlotInTx, upsertSlotInTx } from "@/lib/planned-sessions";
 import { raceForCycle } from "@/lib/seasons";
 import { SEASON_CYCLE_LENGTH, SEASON_CYCLE_RACE } from "@/lib/utils/seasons";
 import { cycleWeek, parseDateStr, toDateStr } from "@/lib/utils/cycle-position";
@@ -106,24 +106,9 @@ export function registerCycleTools(server: McpServer, userId: string, clientId?:
     },
     async ({ cycleId }) => {
       try {
-        await startDueScheduledCycle(userId);
-        const cycle = await db.query.trainingCycles.findFirst({
-          where: and(
-            eq(trainingCycles.id, cycleId),
-            eq(trainingCycles.userId, userId),
-            liveCycles,
-          ),
-          with: { slots: { with: { program: true } } },
-        });
+        const cycle = await trainingCycleDetail(userId, cycleId);
         if (!cycle) return fail("Training cycle not found");
-        // The race the cycle reads: its season's A race, or its own (D8).
-        const race = await raceForCycle(userId, cycle);
-        // Dated sessions from today on that the user or an assistant changed:
-        // a template edit leaves these alone (docs/plans/sessions.md, T7).
-        const touchedFutureSessions = await countTouchedFuture(userId, cycle.id);
-        // T4: what this week's sync broke, stored on its revision (docs/plans/limits-strength-readiness.md, 6).
-        const limitWarnings = cycle.status === "active" ? await syncLimitWarnings(userId, cycle.id, cycle.lastSyncedWeek) : [];
-        return ok({ ...cycle, race, slots: cycle.slots.map(liveSlotProgram), touchedFutureSessions, ...(limitWarnings.length && { limitWarnings }) });
+        return ok(cycle);
       } catch (e) {
         return failInternal("cycles", e);
       }

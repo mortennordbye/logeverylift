@@ -23,6 +23,7 @@ import { listCycleSessionRevisions,
   type RevisionEntry,
 } from "@/lib/plan-revisions";
 import { requireSession } from "@/lib/utils/session";
+import { COACH_CLIENT_NAMES } from "@/lib/utils/coach";
 import type { ActionResult } from "@/types/workout";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -42,12 +43,15 @@ export type PlanHistory = {
 
 async function clientNames(ids: (string | null)[]): Promise<Map<string, string>> {
   const wanted = [...new Set(ids.filter((id): id is string => !!id))];
-  if (wanted.length === 0) return new Map();
+  // The app's own coach writers are named here; OAuth clients by their row (B1).
+  const own = new Map(wanted.flatMap((id) => (COACH_CLIENT_NAMES[id] ? [[id, COACH_CLIENT_NAMES[id]] as const] : [])));
+  const others = wanted.filter((id) => !own.has(id));
+  if (others.length === 0) return own;
   const rows = await db
     .select({ clientId: oauthClients.clientId, name: oauthClients.name })
     .from(oauthClients)
-    .where(inArray(oauthClients.clientId, wanted));
-  return new Map(rows.map((r) => [r.clientId, r.name ?? "An assistant"]));
+    .where(inArray(oauthClients.clientId, others));
+  return new Map([...own, ...rows.map((r) => [r.clientId, r.name ?? "An assistant"] as const)]);
 }
 
 function revalidateObject(type: PlanObjectType, id: number) {

@@ -9,26 +9,19 @@
 
 import { db } from "@/db";
 import { coachProposals, plannedSessions, programs, workoutSessions } from "@/db/schema";
-import { addCoachMemory } from "@/lib/coach-memory";
-import { setCycleVolume } from "@/lib/cycle-volume";
-import { assistantContext } from "@/lib/mcp/revisions";
-import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
-import { applySessionOp } from "@/lib/planned-sessions";
-import { LimitRefusedError, NO_OVERRIDE, limitContext, type LimitContext } from "@/lib/training-limits";
+import { applyCoachChange, refusalText } from "@/lib/coach/apply";
+import { limitContext, type LimitContext } from "@/lib/training-limits";
 import {
   coachChangeTitle,
   coachHeadline,
   modelLabel,
+  COACH_CLIENT_ID,
   type ChangeOutcome,
   type CoachCardView,
-  type CoachChange,
   type SessionName,
   type StoredChange,
 } from "@/lib/utils/coach";
 import { and, desc, eq, inArray } from "drizzle-orm";
-
-/** The client id on the coach's revisions. */
-export const COACH_CLIENT_ID = "adaptive-coach";
 
 async function sessionNames(userId: string, ids: number[]): Promise<Map<number, SessionName>> {
   if (!ids.length) return new Map();
@@ -92,41 +85,6 @@ export async function openCoachProposal(userId: string, today: string): Promise<
   };
 }
 
-/** The text a refused change shows in the sheet. Null: not a refusal the user can act on. */
-function refusal(e: unknown): string | null {
-  if (e instanceof LimitRefusedError) return e.blocking.map((b) => b.message).join(" ");
-  if (e instanceof PlanConflictError) return "This changed after the coach read it.";
-  if (e instanceof PlanNotFoundError) return "This is no longer in your plan.";
-  if (e instanceof PlanStateError) return e.message;
-  return null;
-}
-
-async function applyChange(userId: string, c: CoachChange, lc: LimitContext): Promise<void> {
-  const ctx = assistantContext(userId, COACH_CLIENT_ID, c.reason);
-  const limits = { lc, override: NO_OVERRIDE };
-  switch (c.kind) {
-    case "move_session":
-      await applySessionOp(ctx, { op: "move", id: c.sessionId, date: c.date, position: c.position ?? undefined, expectedVersion: c.expectedVersion }, limits);
-      return;
-    case "skip_session":
-      await applySessionOp(ctx, { op: "skip", id: c.sessionId, expectedVersion: c.expectedVersion });
-      return;
-    case "change_session":
-      await applySessionOp(
-        ctx,
-        { op: "change", id: c.sessionId, programId: c.programId ?? undefined, label: c.label ?? undefined, notes: c.notes ?? undefined, expectedVersion: c.expectedVersion },
-        limits,
-      );
-      return;
-    case "set_volume":
-      await setCycleVolume(ctx, { cycleId: c.cycleId, pct: c.pct, expectedVersion: c.expectedVersion, note: `Set by the coach: ${c.reason}` }, NO_OVERRIDE);
-      return;
-    case "add_memory":
-      await addCoachMemory(ctx, { kind: c.memoryKind, text: c.text });
-      return;
-  }
-}
-
 export class ProposalClosedError extends Error {}
 
 /**
@@ -156,10 +114,10 @@ export async function acceptProposal(userId: string, id: number, picks: number[]
       continue;
     }
     try {
-      await applyChange(userId, c, lc);
+      await applyCoachChange(userId, COACH_CLIENT_ID, c, lc);
       outcomes.push({ status: "applied" });
     } catch (e) {
-      const why = refusal(e);
+      const why = refusalText(e);
       if (why === null) console.error("[acceptProposal] change_failed", { id, index: i, kind: c.kind, error: e instanceof Error ? e.name : "unknown" });
       outcomes.push({ status: "refused", why: why ?? "This change could not be saved." });
     }

@@ -1,6 +1,6 @@
 # Coach chat, and a swap for another sport
 
-Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1 and A2 are built.
+Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1, A2 and B1 are built.
 
 The plan page with the before and after pictures (version 3):
 https://claude.ai/artifact/WUWuRFpyLPhcEbAgg4wFDC
@@ -25,7 +25,7 @@ This brief is written to be built in fresh sessions with no conversation history
 |---|---|---|
 | A1 | One reason sheet, "Did another sport", Change the answer | done |
 | A2 | "Swapped" label on every screen, coach check runs again | done |
-| B1 | Privacy text and the shared code moves (no chat yet) | todo |
+| B1 | Privacy text and the shared code moves (no chat yet) | done |
 | B2 | Chat back end: table, limits, streaming route, tools, proposals | todo |
 | B3 | Chat screen, entry points, tests, journey review | todo |
 
@@ -99,8 +99,8 @@ on only where `garminAllowedFor` says so.
 
 The adaptive coach's proposals. `coach_proposals` has a unique index on user, trigger and day
 (`src/db/schema/coach-proposals.ts:68`), and `COACH_TRIGGERS` holds only workout and missed
-(`src/db/schema/coach-proposals.ts:16`). `acceptProposal` (`src/lib/coach/proposals.ts:137`)
-reads that table and calls `applyChange` (`src/lib/coach/proposals.ts:104`). The change kinds are
+(`src/db/schema/coach-proposals.ts:18`). `acceptProposal` (`src/lib/coach/proposals.ts:95`)
+reads that table and calls `applyCoachChange` (`src/lib/coach/apply.ts:33`, moved there in B1). The change kinds are
 `COACH_CHANGE_KINDS` (`src/lib/utils/coach.ts:142`). `monthSpendUsd` sums the cost of all
 proposals of all users (`src/lib/coach/jobs.ts:117`). `batchCostUsd` is the half-price batch
 cost (`src/lib/utils/coach.ts:251`). `purgeOldProposals` runs from `coachTick`
@@ -203,12 +203,29 @@ No chat yet. No visible change. Schema change: no.
    sessions, the week's compliance, the active cycle, Garmin activities, coach memory, athlete
    profile) into plain functions that MCP and the chat both call. MCP tests green before and
    after, with no change in output.
-3. **Apply out of `acceptProposal`.** Move `applyChange` so that the chat can apply a change
+3. **Apply out of `acceptProposal`.** Move the apply code so that the chat can apply a change
    without a `coach_proposals` row. Add a `miss` case for the swap from A. `COACH_CHANGE_KINDS`
    and the batch coach's schema stay as they are.
 4. **Writer names in Changes.** Today both the adaptive coach and the chat would show
    "An assistant". Name the client ids "Coach check" and "Coach chat".
 5. `pnpm verify`, the PR.
+
+**Built (B1):**
+- Garmin: Garmin's public Personal API pages say it is for personal use of your own data and say
+  nothing on sending it to an AI service; the binding terms are on the logged-in key page. The
+  owner decided on 2026-12-07 that the chat reads Garmin activities, since only the owner's own
+  Garmin data is in the app.
+- Reads: `plannedSessionsDetail`, `complianceSummary`, `trainingCycleDetail` and
+  `garminActivityList` in `src/lib/coach/reads.ts`; the MCP tools call them. Coach memory and the
+  athlete profile were already plain functions (`listCoachMemory`, `getAthleteProfile`,
+  `listInjuries`, as `coachFacts` uses them), so nothing moved for those.
+- Apply: `applyCoachChange` and `refusalText` in `src/lib/coach/apply.ts`, with the client id as
+  an argument and a `miss_session` kind (`ApplyChange`) the batch schema does not have.
+- Names: `COACH_CLIENT_NAMES` in `src/lib/utils/coach.ts`; `clientNames` in
+  `src/lib/actions/plan-revisions.ts` uses them before the OAuth client table.
+- Privacy: `LEGAL_VERSION` 2026-12-07.1. `CONSENT_VERSION` stays: the chat is for admin accounts
+  only, on the operator's own explicit choice (Art. 49(1)(a)), so no other user must accept again.
+  The chat's own table gets its inventory row in B2.
 
 ### B2. Chat back end
 

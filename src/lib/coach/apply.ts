@@ -1,0 +1,60 @@
+/**
+ * Applies one coach change to the plan (docs/plans/coach-chat-and-swap.md,
+ * B1). The adaptive coach's Accept and the coach chat's Apply both call this,
+ * so a change from either is written, checked and refused the same way.
+ * Server-only.
+ */
+
+import { addCoachMemory } from "@/lib/coach-memory";
+import { setCycleVolume } from "@/lib/cycle-volume";
+import { assistantContext } from "@/lib/mcp/revisions";
+import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
+import { applySessionOp } from "@/lib/planned-sessions";
+import { LimitRefusedError, NO_OVERRIDE, type LimitContext } from "@/lib/training-limits";
+import type { CoachChange } from "@/lib/utils/coach";
+
+/**
+ * A change the chat may also apply: the adaptive coach's kinds, plus a miss
+ * with its reason, such as the swap for another sport ("Another sport · Run
+ * 58 min"). The batch coach's schema (`coachChangeSchema`) stays without it.
+ */
+export type ApplyChange = CoachChange | { kind: "miss_session"; sessionId: number; expectedVersion: number; missedReason: string; reason: string };
+
+/** The text a refused change shows. Null: not a refusal the user can act on. */
+export function refusalText(e: unknown): string | null {
+  if (e instanceof LimitRefusedError) return e.blocking.map((b) => b.message).join(" ");
+  if (e instanceof PlanConflictError) return "This changed after the coach read it.";
+  if (e instanceof PlanNotFoundError) return "This is no longer in your plan.";
+  if (e instanceof PlanStateError) return e.message;
+  return null;
+}
+
+/** Write one change as the assistant `clientId`, with the training limits in `lc`. Throws what the write throws. */
+export async function applyCoachChange(userId: string, clientId: string, c: ApplyChange, lc: LimitContext): Promise<void> {
+  const ctx = assistantContext(userId, clientId, c.reason);
+  const limits = { lc, override: NO_OVERRIDE };
+  switch (c.kind) {
+    case "move_session":
+      await applySessionOp(ctx, { op: "move", id: c.sessionId, date: c.date, position: c.position ?? undefined, expectedVersion: c.expectedVersion }, limits);
+      return;
+    case "skip_session":
+      await applySessionOp(ctx, { op: "skip", id: c.sessionId, expectedVersion: c.expectedVersion });
+      return;
+    case "change_session":
+      await applySessionOp(
+        ctx,
+        { op: "change", id: c.sessionId, programId: c.programId ?? undefined, label: c.label ?? undefined, notes: c.notes ?? undefined, expectedVersion: c.expectedVersion },
+        limits,
+      );
+      return;
+    case "miss_session":
+      await applySessionOp(ctx, { op: "miss", id: c.sessionId, reason: c.missedReason, expectedVersion: c.expectedVersion });
+      return;
+    case "set_volume":
+      await setCycleVolume(ctx, { cycleId: c.cycleId, pct: c.pct, expectedVersion: c.expectedVersion, note: `Set by the coach: ${c.reason}` }, NO_OVERRIDE);
+      return;
+    case "add_memory":
+      await addCoachMemory(ctx, { kind: c.memoryKind, text: c.text });
+      return;
+  }
+}

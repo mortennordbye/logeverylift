@@ -6,8 +6,8 @@
  * grouped with the rest of the assistant's review.
  *
  * Not checked by the training limits: memory is context, not a plan change.
- * Not sent to the in-app AI (AI Setup, the check-in): only the user's own
- * connected assistant reads it.
+ * Not sent to AI Setup or the check-in: the user's own connected assistant
+ * reads it, and for admins the adaptive coach and the coach chat send it to Anthropic.
  */
 
 import { db } from "@/db";
