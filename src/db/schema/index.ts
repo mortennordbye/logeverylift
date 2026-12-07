@@ -28,6 +28,7 @@ export * from "./nudges";
 export * from "./plan-revisions";
 export * from "./coach-memory";
 export * from "./coach-proposals";
+export * from "./coach-chat";
 export * from "./athlete-profile";
 export * from "./program-shares";
 export * from "./invite-tokens";

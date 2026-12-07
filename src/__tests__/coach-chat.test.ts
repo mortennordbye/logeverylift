@@ -1,0 +1,58 @@
+import { COACH_MODEL_DEFAULT, batchCostUsd, chatCostUsd } from "@/lib/utils/coach";
+import { chatProposalTitle, chatRequestProblem, clipToolResult, sseEvent } from "@/lib/utils/coach-chat";
+import { describe, expect, it } from "vitest";
+
+/** The coach chat's pure rules (docs/plans/coach-chat-and-swap.md, B2). */
+
+describe("chatRequestProblem", () => {
+  const ok = { loggedIn: true, allowed: true, origin: "https://app.example", host: "app.example" };
+  it("passes a logged-in coach user posting from the app's own page", () => {
+    expect(chatRequestProblem(ok)).toBeNull();
+  });
+  it("answers 401 logged out and 403 without the coach", () => {
+    expect(chatRequestProblem({ ...ok, loggedIn: false })?.status).toBe(401);
+    expect(chatRequestProblem({ ...ok, allowed: false })?.status).toBe(403);
+  });
+  it("refuses another site, a missing origin and a bad one", () => {
+    expect(chatRequestProblem({ ...ok, origin: "https://evil.example" })?.status).toBe(403);
+    expect(chatRequestProblem({ ...ok, origin: null })?.status).toBe(403);
+    expect(chatRequestProblem({ ...ok, origin: "not a url" })?.status).toBe(403);
+    expect(chatRequestProblem({ ...ok, origin: "https://app.example.evil.example" })?.status).toBe(403);
+  });
+});
+
+describe("clipToolResult", () => {
+  it("drops nulls and keeps a short result whole", () => {
+    expect(clipToolResult({ a: 1, b: null })).toBe('{"a":1}');
+  });
+  it("cuts a long result and says so", () => {
+    const out = clipToolResult({ s: "x".repeat(5_000) }, 1_000);
+    expect(out.length).toBeLessThanOrEqual(1_000);
+    expect(JSON.parse(out)).toMatchObject({ truncated: true });
+  });
+});
+
+describe("chatCostUsd", () => {
+  it("is twice the batch price for the same tokens", () => {
+    const u = { input_tokens: 10_000, output_tokens: 3_000, cache_read_input_tokens: 15_000, cache_creation_input_tokens: 1_000 };
+    expect(chatCostUsd(COACH_MODEL_DEFAULT, u)).toBeCloseTo(batchCostUsd(COACH_MODEL_DEFAULT, u) * 2, 3);
+  });
+});
+
+describe("chatProposalTitle", () => {
+  it("names a swap from the session, not from the model's words", () => {
+    const t = chatProposalTitle(
+      { kind: "miss_session", sessionId: 7, expectedVersion: 1, missedReason: "Another sport · Run 58 min", reason: "x" },
+      new Map([[7, { name: "Endurance ride", date: "2026-11-05" }]]),
+      new Map(),
+    );
+    expect(t.title).toMatch(/^Endurance ride on .+ as swapped$/);
+    expect(t.detail).toBe("Another sport · Run 58 min");
+  });
+});
+
+describe("sseEvent", () => {
+  it("writes one event", () => {
+    expect(sseEvent("text", { delta: "Hi" })).toBe('event: text\ndata: {"delta":"Hi"}\n\n');
+  });
+});

@@ -15,6 +15,7 @@
 import { db } from "@/db";
 import { coachProposals, users } from "@/db/schema";
 import { coachAllowedFor } from "@/lib/coach/access";
+import { failStaleChatTurns, purgeOldChatTurns } from "@/lib/coach/chat";
 import { coachClient, coachRequest, coachSystem, requestHash, type CoachBatchClient } from "@/lib/coach/claude";
 import { coachFacts } from "@/lib/coach/facts";
 import { env } from "@/lib/env";
@@ -436,6 +437,8 @@ export async function coachTick(client: CoachBatchClient | null = coachClient(),
     await collectResults(client, now);
     await expireProposals(now);
     await purgeOldProposals(now);
+    await failStaleChatTurns(now);
+    await purgeOldChatTurns(now);
   } catch (e) {
     console.error("[coachTick] failed", e instanceof Error ? e.message : "unknown");
   }

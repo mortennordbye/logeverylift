@@ -18,6 +18,9 @@ const PUBLIC_PATHS = [
   "/api/mcp",
   "/.well-known/oauth-authorization-server",
   "/.well-known/oauth-protected-resource",
+  // The coach chat streams its answer; a redirect to /login would break the
+  // stream, so the route answers 401 itself (src/app/api/coach/chat/route.ts).
+  "/api/coach/chat",
 ];
 
 // Static PWA assets that must be publicly accessible (e.g. iOS home-screen icon fetch)

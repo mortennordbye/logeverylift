@@ -11,14 +11,14 @@ import { assistantContext } from "@/lib/mcp/revisions";
 import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
 import { applySessionOp } from "@/lib/planned-sessions";
 import { LimitRefusedError, NO_OVERRIDE, type LimitContext } from "@/lib/training-limits";
-import type { CoachChange } from "@/lib/utils/coach";
+import type { ChatChange } from "@/lib/utils/coach-chat";
 
 /**
  * A change the chat may also apply: the adaptive coach's kinds, plus a miss
  * with its reason, such as the swap for another sport ("Another sport · Run
  * 58 min"). The batch coach's schema (`coachChangeSchema`) stays without it.
  */
-export type ApplyChange = CoachChange | { kind: "miss_session"; sessionId: number; expectedVersion: number; missedReason: string; reason: string };
+export type ApplyChange = ChatChange;
 
 /** The text a refused change shows. Null: not a refusal the user can act on. */
 export function refusalText(e: unknown): string | null {
