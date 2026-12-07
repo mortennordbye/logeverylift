@@ -19,7 +19,7 @@ import { env } from "@/lib/env";
 import { livePlannedSessions } from "@/lib/plan-live";
 import { limitContext } from "@/lib/training-limits";
 import { getUserSettings } from "@/lib/user-settings";
-import { COACH_CHAT_CLIENT_ID, chatCostUsd } from "@/lib/utils/coach";
+import { COACH_CHAT_CLIENT_ID, chatCostUsd, weekday } from "@/lib/utils/coach";
 import {
   CHAT_DAILY_MESSAGES,
   CHAT_ESTIMATE_USD,
@@ -90,6 +90,29 @@ async function messagesToday(userId: string, now: Date): Promise<number> {
 
 // ── A message ────────────────────────────────────────────────────────────────
 
+const DAILY_CAP_TEXT = `That is ${CHAT_DAILY_MESSAGES} messages today. The coach answers again tomorrow.`;
+const MONTHLY_LIMIT_TEXT = "The coach chat has used this month's budget. It opens again next month.";
+
+/** This month's cost of every chat, with an estimate for each answer still in progress. */
+async function monthSpend(q: Pick<typeof db, "select">, now: Date): Promise<number> {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [spend] = await q
+    .select({
+      cost: sql<string | null>`sum(${coachChatTurns.costUsd})`,
+      pending: sql<string | null>`sum(case when ${coachChatTurns.status} = 'pending' then ${coachChatTurns.estimateUsd} else 0 end)`,
+    })
+    .from(coachChatTurns)
+    .where(gte(coachChatTurns.createdAt, start));
+  return Number(spend?.cost ?? 0) + Number(spend?.pending ?? 0);
+}
+
+/** Why the user cannot send now (the daily cap or the monthly limit), or null. For the screen. */
+export async function chatBlocked(userId: string, now: Date = new Date()): Promise<string | null> {
+  if ((await messagesToday(userId, now)) >= CHAT_DAILY_MESSAGES) return DAILY_CAP_TEXT;
+  if ((await monthSpend(db, now)) + CHAT_ESTIMATE_USD > env.COACH_CHAT_MONTHLY_USD) return MONTHLY_LIMIT_TEXT;
+  return null;
+}
+
 export type StartedTurn = { chatId: number; userTurnId: number; turnId: number; userId: string };
 export type StartRefusal = { refused: "daily_cap" | "monthly_limit" | "not_found"; message: string };
 
@@ -101,20 +124,12 @@ export type StartRefusal = { refused: "daily_cap" | "monthly_limit" | "not_found
 export async function startChatTurn(p: { userId: string; text: string; chatId?: number; plannedSessionId?: number; now?: Date }): Promise<StartedTurn | StartRefusal> {
   const now = p.now ?? new Date();
   if ((await messagesToday(p.userId, now)) >= CHAT_DAILY_MESSAGES) {
-    return { refused: "daily_cap", message: `That is ${CHAT_DAILY_MESSAGES} messages today. The coach answers again tomorrow.` };
+    return { refused: "daily_cap", message: DAILY_CAP_TEXT };
   }
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('coach_chat_spend'))`);
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const [spend] = await tx
-      .select({
-        cost: sql<string | null>`sum(${coachChatTurns.costUsd})`,
-        pending: sql<string | null>`sum(case when ${coachChatTurns.status} = 'pending' then ${coachChatTurns.estimateUsd} else 0 end)`,
-      })
-      .from(coachChatTurns)
-      .where(gte(coachChatTurns.createdAt, start));
-    if (Number(spend?.cost ?? 0) + Number(spend?.pending ?? 0) + CHAT_ESTIMATE_USD > env.COACH_CHAT_MONTHLY_USD) {
-      return { refused: "monthly_limit", message: "The coach chat has used this month's budget. It opens again next month." } satisfies StartRefusal;
+    if ((await monthSpend(tx, now)) + CHAT_ESTIMATE_USD > env.COACH_CHAT_MONTHLY_USD) {
+      return { refused: "monthly_limit", message: MONTHLY_LIMIT_TEXT } satisfies StartRefusal;
     }
     let chatId = p.chatId;
     if (chatId != null) {
@@ -331,6 +346,18 @@ export async function latestChat(userId: string): Promise<{ id: number; turns: (
     .where(and(eq(coachChatTurns.chatId, chat.id), eq(coachChatTurns.userId, userId)))
     .orderBy(asc(coachChatTurns.id));
   return { id: chat.id, turns };
+}
+
+/** "About Endurance ride · Mon" for a chat opened from a session; null when it is not the user's. */
+export async function chatSessionLabel(userId: string, sessionId: number): Promise<string | null> {
+  const [row] = await db
+    .select({ date: plannedSessions.date, label: plannedSessions.label, program: programs.name })
+    .from(plannedSessions)
+    // plan-read: includes deleted programs, only for the session's name.
+    .leftJoin(programs, eq(programs.id, plannedSessions.programId))
+    .where(and(eq(plannedSessions.id, sessionId), eq(plannedSessions.userId, userId), livePlannedSessions));
+  if (!row) return null;
+  return `About ${row.label ?? row.program ?? "this session"}${row.date ? ` · ${weekday(row.date, true)}` : ""}`;
 }
 
 /** This month's chat cost, for the coach page. */

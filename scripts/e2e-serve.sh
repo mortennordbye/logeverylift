@@ -14,5 +14,8 @@ pnpm exec next build
 rm -rf .next/standalone/.next/static .next/standalone/public
 cp -R .next/static .next/standalone/.next/static
 cp -R public .next/standalone/public
+# The coach chat's fake model (scripts/e2e-fake-model.mjs). It exits when the
+# app server, which this shell becomes below, goes.
+node scripts/e2e-fake-model.mjs &
 cd .next/standalone
 exec node server.js

@@ -75,6 +75,9 @@ export default defineConfig({
       // A fake key, and a closed local port, so the coach loop never reaches Anthropic.
       ANTHROPIC_API_KEY: "sk-ant-e2e-fake",
       ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
+      // The coach chat talks to a fake model instead (scripts/e2e-fake-model.mjs, started by e2e-serve.sh).
+      E2E_MODEL_PORT: String(PORT + 1000),
+      COACH_CHAT_BASE_URL: `http://127.0.0.1:${PORT + 1000}`,
     },
   },
   projects: [

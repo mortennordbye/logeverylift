@@ -18,6 +18,7 @@ import { THRESHOLD_LABEL } from "@/lib/utils/thresholds";
 import { requireSession } from "@/lib/utils/session";
 import type { ThresholdKind } from "@/db/schema/athlete-profile";
 
+import { coachAllowed } from "@/lib/coach/access";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { BackLink } from "@/components/ui/BackLink";
@@ -113,6 +114,11 @@ export default async function PlannedSessionPage({ params }: { params: Promise<{
         )}
         {!done && session.programId != null && session.date >= today && <DayOnlyButton plannedSessionId={id} />}
         {canSwap && <AnotherSportButton session={answerSession(session)} today={today} />}
+        {coachAllowed(user.role) && (
+          <Link href={`/more/ai-coach/chat?session=${id}`} className="min-h-12 rounded-2xl border border-border px-4 py-3 text-center text-base font-medium active:opacity-70">
+            Ask the coach
+          </Link>
+        )}
         <Link href={`/planned/${id}/results`} className="min-h-12 rounded-2xl border border-border px-4 py-3 text-center text-base font-medium active:opacity-70">
           {v.results ? "Step results" : done ? "Add step results" : "Log results by hand"}
         </Link>

@@ -15,6 +15,7 @@ import {
   thresholdProposals,
   coachMemory,
   coachProposals,
+  coachChats,
   notificationPrefs,
   notificationSends,
   customWeightUsage,
@@ -117,6 +118,7 @@ export async function resetE2EUser(email: string): Promise<void> {
     await tx.delete(planRevisions).where(eq(planRevisions.userId, userId));
     await tx.delete(coachMemory).where(eq(coachMemory.userId, userId));
     await tx.delete(coachProposals).where(eq(coachProposals.userId, userId));
+    await tx.delete(coachChats).where(eq(coachChats.userId, userId));
     await tx.delete(notificationPrefs).where(eq(notificationPrefs.userId, userId));
     await tx.delete(notificationSends).where(eq(notificationSends.userId, userId));
     await tx.delete(athleteProfiles).where(eq(athleteProfiles.userId, userId));

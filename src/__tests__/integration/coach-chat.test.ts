@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { db } from "@/db";
 import { coachChats, coachChatTurns, planRevisions, plannedSessions, trainingCycleSlots, trainingCycles } from "@/db/schema";
-import { applyChatProposal, declineChatProposal } from "@/lib/actions/coach-chat";
+import { applyChatProposal, declineChatProposal, loadCoachChat } from "@/lib/actions/coach-chat";
 import { getAssistantChanges, restorePlanRevision } from "@/lib/actions/plan-revisions";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { failStaleChatTurns, purgeOldChatTurns, runChatTurn, startChatTurn, type ChatClient, type StartedTurn } from "@/lib/coach/chat";
@@ -225,6 +225,8 @@ describe("startChatTurn limits", () => {
     const [chat] = await db.insert(coachChats).values({ userId: me }).returning();
     await db.insert(coachChatTurns).values(Array.from({ length: CHAT_DAILY_MESSAGES }, () => ({ chatId: chat.id, userId: me, role: "user" as const, text: "x" })));
     expect(await startChatTurn({ userId: me, text: "One more" })).toMatchObject({ refused: "daily_cap" });
+    // The screen shows the cap in place of the input from the start.
+    expect(await loadCoachChat({})).toMatchObject({ success: true, data: { blocked: expect.stringContaining("50 messages today") } });
   });
 
   it("refuses when this month's cost and the answers in progress reach the limit", async () => {
@@ -256,5 +258,35 @@ describe("housekeeping", () => {
     await purgeOldChatTurns();
     expect(await db.select().from(coachChats).where(eq(coachChats.id, old.id))).toEqual([]);
     expect(await db.select().from(coachChats).where(eq(coachChats.id, started.chatId))).toHaveLength(1);
+  });
+});
+
+describe("loadCoachChat", () => {
+  it("returns the latest chat without the stored changes, the month's cost, and a session's label", async () => {
+    const { fri } = await week();
+    const { started } = await send("Rest tomorrow?", [{ tools: [{ name: "propose_skip", input: { sessionId: fri.id, reason: "Rest." } }] }, { text: "Yes." }]);
+    const r = await loadCoachChat({});
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(r.data.chatId).toBe(started.chatId);
+    expect(r.data.turns.map((t) => [t.role, t.text])).toEqual([
+      ["user", "Rest tomorrow?"],
+      ["assistant", "Yes."],
+    ]);
+    expect(r.data.turns[1].proposals[0]).toEqual({ title: expect.stringContaining("Skip"), detail: null, reason: "Rest.", outcome: null });
+    expect(JSON.stringify(r.data)).not.toContain("expectedVersion");
+    expect(r.data.cost.spent).toBeGreaterThan(0);
+
+    const s = await loadCoachChat({ sessionId: fri.id });
+    expect(s.success && s.data).toMatchObject({ chatId: null, turns: [], session: { id: fri.id, label: expect.stringMatching(/^About .+ · Fri$/) } });
+  });
+
+  it("gives no other user's session label and refuses an account without the coach", async () => {
+    const other = (await createUser({ role: "admin", timeZone: "UTC", enduranceEnabled: true })).id;
+    const theirs = await week(other);
+    const r = await loadCoachChat({ sessionId: theirs.fri.id });
+    expect(r.success && r.data.session).toBeNull();
+    asUser(me, "user");
+    expect(await loadCoachChat({})).toMatchObject({ success: false });
   });
 });
