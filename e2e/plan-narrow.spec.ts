@@ -225,13 +225,14 @@ test("at 320 px the race distance select is a 44 px tap target, on New season an
   await page.goto("/seasons/new");
   const onForm = page.getByRole("combobox", { name: "Distance" });
   await expect(onForm).toBeVisible();
-  expect((await onForm.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Layout height: the sheet slides in with a transform, which makes the screen box 43.99997 px (CI, 2026-12-07).
+  expect(await onForm.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
 
   await page.goto(`/seasons/${seasonId}`);
   await page.getByRole("button", { name: "+ Add race" }).click();
   const inSheet = page.getByRole("region", { name: "New race" }).getByRole("combobox", { name: "Distance" });
   await expect(inSheet).toBeVisible();
-  expect((await inSheet.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await inSheet.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: testInfo.outputPath("race-sheet-320.png") });
 });
 
