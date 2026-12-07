@@ -79,7 +79,7 @@ test("the owner asks, applies the coach's card, and undoes it in Changes", async
   expect(before.status).toBe("planned");
 
   await card.getByRole("button", { name: "Apply" }).click();
-  await expect(card).toContainText("Done");
+  await expect(card).toContainText("Applied");
   await expect.poll(async () => (await testDb().select().from(plannedSessions).where(eq(plannedSessions.id, a.id)))[0].status).toBe("skipped");
 
   // The answer was saved: a reload shows it with the card answered.
@@ -102,7 +102,7 @@ test("a chat opened from a session shows it on top and starts new", async ({ pag
   const { a } = await week(userId);
 
   await page.goto(`/more/ai-coach/chat?session=${a.id}`);
-  await expect(page.getByTestId("coach-chat-context")).toHaveText(/^About Easy run · \w{3}$/);
+  await expect(page.getByTestId("coach-chat-context")).toHaveText(/^About Easy run · \w{3} \d{1,2} \w{3}$/);
   await page.getByRole("button", { name: "What is on today?" }).click();
   await expect(page.getByTestId("coach-chat-answer")).toContainText("Nothing is planned today.");
   await expect(page.getByTestId("coach-chat-cost")).toHaveText(/^This month \$\d+\.\d\d of/);

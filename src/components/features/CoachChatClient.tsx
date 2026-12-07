@@ -147,7 +147,7 @@ export function CoachChatClient({ sessionId }: Props) {
         </div>
         <h1 className="text-[17px] font-semibold">Coach</h1>
         <div className="flex flex-1 justify-end">
-          <button type="button" onClick={newChat} disabled={!!live || !!blocked} className="-mr-2 min-h-11 px-2 text-sm font-medium text-primary active:opacity-60 disabled:opacity-40">
+          <button type="button" onClick={newChat} disabled={!!live || !!blocked || (turns.length === 0 && !failed)} className="-mr-2 min-h-11 px-2 text-sm font-medium text-primary active:opacity-60 disabled:opacity-40">
             New chat
           </button>
         </div>
@@ -156,7 +156,7 @@ export function CoachChatClient({ sessionId }: Props) {
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4" data-testid="coach-chat-log">
         <div className="mt-auto flex flex-col gap-4">
           {context && (
-            <span className="self-start rounded-2xl bg-muted px-3 py-1.5 text-sm" data-testid="coach-chat-context">
+            <span className="text-sm font-medium text-muted-foreground" data-testid="coach-chat-context">
               {context.label}
             </span>
           )}
@@ -301,8 +301,9 @@ function ProposalCard({ p, busy, onDecide }: { p: ChatTurnView["proposals"][numb
   const caption = !o ? "Proposed change" : o.status === "applied" ? "Applied" : o.status === "refused" ? "Could not apply" : "Not applied";
   return (
     <div className="rounded-widget bg-widget p-3.5 ring-1 ring-inset ring-hairline" data-testid="coach-chat-card">
-      <span className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+      <span className={`flex items-center gap-1.5 text-[13px] font-semibold ${o?.status === "applied" ? "text-pos" : "text-muted-foreground"}`}>
         {!o && <ArrowLeftRight className="h-[15px] w-[15px]" aria-hidden />}
+        {o?.status === "applied" && <Check className="h-[15px] w-[15px]" aria-hidden />}
         {caption}
       </span>
       <p className={`mt-1.5 text-[15px] font-semibold ${o && o.status !== "applied" && o.status !== "refused" ? "text-muted-foreground" : ""}`}>{p.title}</p>
@@ -314,11 +315,7 @@ function ProposalCard({ p, busy, onDecide }: { p: ChatTurnView["proposals"][numb
         </p>
       )}
       {o?.status === "applied" && (
-        <div className="mt-1.5 flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-pos">
-            <Check className="h-[18px] w-[18px]" aria-hidden />
-            Done
-          </span>
+        <div className="mt-0.5 flex justify-end">
           <Link href="/more/assistants/changes" className="flex min-h-11 items-center text-sm text-primary active:opacity-60">
             Undo in Changes
           </Link>

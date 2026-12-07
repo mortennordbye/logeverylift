@@ -19,7 +19,8 @@ import { env } from "@/lib/env";
 import { livePlannedSessions } from "@/lib/plan-live";
 import { limitContext } from "@/lib/training-limits";
 import { getUserSettings } from "@/lib/user-settings";
-import { COACH_CHAT_CLIENT_ID, chatCostUsd, weekday } from "@/lib/utils/coach";
+import { COACH_CHAT_CLIENT_ID, chatCostUsd } from "@/lib/utils/coach";
+import { dateLabel } from "@/lib/utils/date-label";
 import {
   CHAT_DAILY_MESSAGES,
   CHAT_ESTIMATE_USD,
@@ -357,7 +358,7 @@ export async function chatSessionLabel(userId: string, sessionId: number): Promi
     .leftJoin(programs, eq(programs.id, plannedSessions.programId))
     .where(and(eq(plannedSessions.id, sessionId), eq(plannedSessions.userId, userId), livePlannedSessions));
   if (!row) return null;
-  return `About ${row.label ?? row.program ?? "this session"}${row.date ? ` · ${weekday(row.date, true)}` : ""}`;
+  return `About ${row.label ?? row.program ?? "this session"}${row.date ? ` · ${dateLabel(row.date, "EEE d MMM")}` : ""}`;
 }
 
 /** This month's chat cost, for the coach page. */

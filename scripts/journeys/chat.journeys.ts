@@ -64,7 +64,7 @@ const set: JourneySet = {
         });
         await step("J2 applied", async () => {
           await page.getByTestId("coach-chat-card").getByRole("button", { name: "Apply" }).click();
-          await page.getByTestId("coach-chat-card").getByText("Done").waitFor();
+          await page.getByRole("link", { name: "Undo in Changes" }).waitFor();
           await settle();
           await shot(2, 2, "applied", "The card after Apply, with Undo in Changes");
         });

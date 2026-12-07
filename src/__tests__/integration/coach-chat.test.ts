@@ -278,7 +278,7 @@ describe("loadCoachChat", () => {
     expect(r.data.cost.spent).toBeGreaterThan(0);
 
     const s = await loadCoachChat({ sessionId: fri.id });
-    expect(s.success && s.data).toMatchObject({ chatId: null, turns: [], session: { id: fri.id, label: expect.stringMatching(/^About .+ · Fri$/) } });
+    expect(s.success && s.data).toMatchObject({ chatId: null, turns: [], session: { id: fri.id, label: expect.stringMatching(/^About .+ · Fri \d{1,2} [A-Z][a-z]{2}$/) } });
   });
 
   it("gives no other user's session label and refuses an account without the coach", async () => {
