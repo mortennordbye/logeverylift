@@ -81,6 +81,41 @@ export async function queueWorkoutCheck(userId: string, workoutSessionId: number
   }
 }
 
+/**
+ * Queue a check of a session swapped for another sport, when the day's miss
+ * check already ran without the swap (docs/plans/coach-chat-and-swap.md, A2).
+ * Before 23:00, or while that check is still queued, it reads the swap
+ * itself, so nothing is queued. A miss check has one row per day, so the
+ * swap gets a row of its own; a second swap that day joins it. Never throws:
+ * the answer must not fail because of the coach.
+ */
+export async function queueSwapCheck(userId: string, plannedSessionId: number, day: string, now: Date = new Date()): Promise<void> {
+  try {
+    if (!(await coachAllowedFor(userId))) return;
+    const [missCheck] = await db
+      .select({ status: coachProposals.status })
+      .from(coachProposals)
+      .where(and(eq(coachProposals.userId, userId), eq(coachProposals.trigger, "missed"), eq(coachProposals.day, day)));
+    if (!missCheck || missCheck.status === "queued") return;
+    await db
+      .insert(coachProposals)
+      .values({ userId, trigger: "swap", triggerRefs: [plannedSessionId], day, dueAt: now })
+      .onConflictDoUpdate({
+        target: [coachProposals.userId, coachProposals.trigger, coachProposals.day],
+        set: {
+          triggerRefs: sql`array_append(array_remove(${coachProposals.triggerRefs}, ${plannedSessionId}), ${plannedSessionId})`,
+          dueAt: now,
+          status: "queued",
+          note: null,
+          decidedAt: null,
+        },
+        setWhere: inArray(coachProposals.status, ["queued", "skipped"]),
+      });
+  } catch (e) {
+    console.error("[queueSwapCheck] failed", { userId, plannedSessionId, error: e instanceof Error ? e.message : "unknown" });
+  }
+}
+
 /** The planned sessions of a day that are still not done, skipped or excused. */
 async function openSessionsOn(userId: string, day: string): Promise<number[]> {
   const rows = await sessionCompliance(userId, day, day);
@@ -367,7 +402,7 @@ export async function expireProposals(now: Date = new Date()): Promise<void> {
     // to see it: a Sunday night check would otherwise expire at midnight.
     const lastDay = [addDaysStr(mondayOf(p.day), 6), addDaysStr(p.day, 1)].sort()[1];
     if (lastDay < today) note = "week_over";
-    else if (p.trigger === "missed" && p.triggerRefs.length) {
+    else if (p.trigger !== "workout" && p.triggerRefs.length) {
       const still = await openSessionsOn(p.userId, p.day);
       if (!p.triggerRefs.some((id) => still.includes(id))) note = "done_after_all";
     }

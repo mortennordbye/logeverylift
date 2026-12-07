@@ -18,7 +18,8 @@ import { callAction } from "@/lib/utils/stale-bundle";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export type MissedKeyRow = { session: AnswerSession; moveTo: string | null; reason: string | null };
+/** `swapped`: the miss was a swap for another sport, and the row says so (A2). */
+export type MissedKeyRow = { session: AnswerSession; moveTo: string | null; reason: string | null; swapped: boolean };
 
 /** The "Did you do these?" card and the missed key sessions with their suggested day. */
 export function DidYouDoItCard({ unconfirmed, missedKey, today }: { unconfirmed: AnswerSession[]; missedKey: MissedKeyRow[]; today: string }) {
@@ -102,6 +103,7 @@ function MissedKeyItem({ row }: { row: MissedKeyRow }) {
       <p className="text-sm">
         <span className="text-muted-foreground">{shortDay(row.session.date)}: </span>
         <span className="font-medium">{row.session.name}</span>
+        {row.swapped && <span className="text-muted-foreground"> · Swapped</span>}
       </p>
       {row.moveTo ? (
         <button

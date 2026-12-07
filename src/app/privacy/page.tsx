@@ -91,8 +91,8 @@ export default function PrivacyPage() {
           assistant read them.
         </li>
         <li>
-          <strong>Adaptive coach checks, admin accounts only:</strong> after a workout, and at 23:00 on a day with a
-          missed session, the app asks Anthropic&apos;s Claude for proposed changes to the plan. It keeps the proposal
+          <strong>Adaptive coach checks, admin accounts only:</strong> after a workout, at 23:00 on a day with a
+          missed session, and when you later answer that you did another sport that day, the app asks Anthropic&apos;s Claude for proposed changes to the plan. It keeps the proposal
           (a summary and the changes with their reasons), what you did with it, and the cost of the check. Nothing in
           your plan changes until you accept. Closed checks are deleted after 180 days.
         </li>

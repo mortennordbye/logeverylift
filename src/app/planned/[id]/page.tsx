@@ -12,6 +12,7 @@ import { STEP_WORD } from "@/components/features/guided/types";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import { distanceLabel, plannedSessionView } from "@/lib/planned-view";
 import { formatSessionLength } from "@/lib/utils/format";
+import { isSwap } from "@/lib/utils/checkin";
 import { shortDay } from "@/lib/utils/seasons";
 import { THRESHOLD_LABEL } from "@/lib/utils/thresholds";
 import { requireSession } from "@/lib/utils/session";
@@ -51,7 +52,7 @@ export default async function PlannedSessionPage({ params }: { params: Promise<{
       <div className="px-4 pt-2 pb-3">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {shortDay(session.date)} · {session.priority}
-          {session.band ? ` · ${BAND_TEXT[session.band]}` : ""}
+          {session.band ? ` · ${session.band === "red" && isSwap(session.missedReason) ? "Swapped" : BAND_TEXT[session.band]}` : ""}
         </p>
         <h1 className="text-2xl font-bold tracking-tight" data-testid="planned-name">
           {workout.name}

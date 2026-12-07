@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { garminActivities, plannedSessions, trainingCycleSlots, trainingCycles } from "@/db/schema";
+import { coachProposals, garminActivities, plannedSessions, trainingCycleSlots, trainingCycles } from "@/db/schema";
 import { updatePlannedSession } from "@/lib/actions/planned-sessions";
 import { anotherSportActivities } from "@/lib/actions/session-match";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
@@ -22,7 +22,7 @@ import { asUser } from "./setup";
 // Garmin is on for admins only when the key is set (src/lib/garmin/access.ts).
 vi.mock("@/lib/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/env")>();
-  return { ...actual, env: new Proxy(actual.env, { get: (t, k) => (k === "GARMIN_KEY_ENCRYPTION_KEY" ? "k" : Reflect.get(t, k)) }) };
+  return { ...actual, env: new Proxy(actual.env, { get: (t, k) => (k === "GARMIN_KEY_ENCRYPTION_KEY" ? "k" : k === "ANTHROPIC_API_KEY" ? "sk-ant-test" : Reflect.get(t, k)) }) };
 });
 
 const TODAY = "2026-11-05";
@@ -113,5 +113,34 @@ describe("Did another sport on a brick's bike leg", () => {
     expect(back).toMatchObject({ success: true, data: { status: "planned" } });
     const [row] = await db.select().from(plannedSessions).where(eq(plannedSessions.id, bikeLeg.id));
     expect(row).toMatchObject({ status: "planned", missedReason: null, statusOn: null });
+  });
+});
+
+/** Package A2: a swap answered after the day's 23:00 check ran starts a new check. */
+describe("the coach check after a swap", () => {
+  async function checks() {
+    return db.select().from(coachProposals).where(eq(coachProposals.userId, me)).orderBy(asc(coachProposals.id));
+  }
+
+  it("a swap answered the next morning queues a swap check for the day", async () => {
+    const { bikeLeg } = await brick();
+    await db.insert(coachProposals).values({ userId: me, trigger: "missed", triggerRefs: [bikeLeg.id], day: TODAY, dueAt: new Date(), status: "open" });
+    vi.setSystemTime(new Date("2026-11-06T07:00:00Z"));
+
+    const reason = missedReasonText("Another sport", activityNote({ sport: "run", durationS: 58 * 60 }));
+    expect(await updatePlannedSession({ op: "miss", id: bikeLeg.id, reason })).toMatchObject({ success: true });
+
+    const r = await checks();
+    expect(r).toHaveLength(2);
+    expect(r[1]).toMatchObject({ trigger: "swap", day: TODAY, status: "queued", triggerRefs: [bikeLeg.id] });
+  });
+
+  it("another reason queues no swap check", async () => {
+    const { bikeLeg } = await brick();
+    await db.insert(coachProposals).values({ userId: me, trigger: "missed", triggerRefs: [], day: TODAY, dueAt: new Date(), status: "skipped" });
+    vi.setSystemTime(new Date("2026-11-06T07:00:00Z"));
+
+    expect(await updatePlannedSession({ op: "miss", id: bikeLeg.id, reason: missedReasonText("No time", "") })).toMatchObject({ success: true });
+    expect(await checks()).toHaveLength(1);
   });
 });

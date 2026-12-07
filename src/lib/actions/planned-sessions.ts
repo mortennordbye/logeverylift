@@ -8,10 +8,12 @@
 
 import { db } from "@/db";
 import { plannedSessions } from "@/db/schema";
+import { queueSwapCheck } from "@/lib/coach/jobs";
 import { livePlannedSessions } from "@/lib/plan-live";
 import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
 import { checkSuggestedMove } from "@/lib/session-answers";
 import { applyRotationOp,applySessionOp, listPlanned, type PlannedView } from "@/lib/planned-sessions";
+import { isSwap } from "@/lib/utils/checkin";
 import { addDaysStr, PLANNED_RANGE_MAX_DAYS } from "@/lib/utils/planned-sessions";
 import { requireSession } from "@/lib/utils/session";
 import { plannedRangeSchema, plannedSessionOpSchema, rotationSessionOpSchema } from "@/lib/validators/planned-sessions";
@@ -47,6 +49,8 @@ export async function updatePlannedSession(data: unknown): Promise<ActionResult<
     const input = parsed.data;
     if (input.op === "move" && input.suggested) await checkSuggestedMove(auth.user.id, input.id, input.date);
     const { row } = await applySessionOp({ userId: auth.user.id, writer: "user" }, input);
+    // A swap answered after the day's coach check ran gets a check of its own (A2).
+    if (input.op === "miss" && isSwap(input.reason) && row.date) await queueSwapCheck(auth.user.id, row.id, row.date);
     revalidatePath("/");
     revalidatePath("/more/calendar");
     return { success: true, data: { id: row.id, date: row.date, status: row.status } };

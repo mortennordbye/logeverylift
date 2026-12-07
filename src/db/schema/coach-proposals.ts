@@ -13,7 +13,9 @@
 import { index, integer, jsonb, numeric, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { users } from "./users";
 
-export const COACH_TRIGGERS = ["workout", "missed"] as const;
+// "swap": a session answered as swapped for another sport after the day's miss
+// check ran (docs/plans/coach-chat-and-swap.md, A2). It runs as a miss check.
+export const COACH_TRIGGERS = ["workout", "missed", "swap"] as const;
 export type CoachTriggerKind = (typeof COACH_TRIGGERS)[number];
 
 export const COACH_PROPOSAL_STATUSES = [

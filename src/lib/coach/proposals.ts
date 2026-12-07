@@ -73,7 +73,7 @@ export async function openCoachProposal(userId: string, today: string): Promise<
   if (!p) return null;
   const changes = (p.changes ?? []) as StoredChange[];
   const sessionIds = changes.flatMap((c) => ("sessionId" in c ? [c.sessionId] : []));
-  if (p.trigger === "missed") sessionIds.push(...p.triggerRefs);
+  if (p.trigger !== "workout") sessionIds.push(...p.triggerRefs);
   const programIds = changes.flatMap((c) => (c.kind === "change_session" && c.programId != null ? [c.programId] : []));
   const [sessions, progs, workouts] = await Promise.all([
     sessionNames(userId, [...new Set(sessionIds)]),

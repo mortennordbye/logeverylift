@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { coachProposals, notificationPrefs, pushSubscriptions } from "@/db/schema";
 import type { CoachBatchClient } from "@/lib/coach/claude";
-import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, purgeOldProposals, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
+import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, purgeOldProposals, queueSwapCheck, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
 import type { SessionCompliance } from "@/lib/session-compliance";
 import type { CoachFacts } from "@/lib/utils/coach";
 import { eq } from "drizzle-orm";
@@ -186,6 +186,60 @@ describe("queueMissChecks", () => {
     stub.sessions = [session({ id: 2, state: "done", band: "green" })];
     await queueMissChecks(new Date("2026-12-02T23:10:00Z"));
     expect((await rows(u.id))[0]).toMatchObject({ status: "skipped", note: "no_miss" });
+  });
+});
+
+/** docs/plans/coach-chat-and-swap.md, A2: a swap saved after the day's check ran starts a new check. */
+describe("queueSwapCheck", () => {
+  it("before the day's check, it queues nothing: the 23:00 check reads the swap", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    await queueSwapCheck(u.id, 1, "2026-12-02", new Date("2026-12-02T18:00:00Z"));
+    expect(await rows(u.id)).toHaveLength(0);
+  });
+
+  it("while the day's check is still queued, it queues nothing more", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    await queueSwapCheck(u.id, 1, "2026-12-02", new Date("2026-12-02T23:05:00Z"));
+    expect(await rows(u.id)).toHaveLength(1);
+  });
+
+  it("after a day stored as skipped, it queues a swap check for that day", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [];
+    await queueMissChecks(new Date("2026-12-02T23:10:00Z"));
+    const now = new Date("2026-12-03T07:00:00Z");
+    await queueSwapCheck(u.id, 1, "2026-12-02", now);
+    const r = await rows(u.id);
+    expect(r).toHaveLength(2);
+    expect(r[1]).toMatchObject({ trigger: "swap", day: "2026-12-02", status: "queued", triggerRefs: [1], dueAt: now });
+  });
+
+  it("after the day's check was sent, the swap check goes out as a miss check of that session", async () => {
+    const u = await createUser({ role: "admin", timeZone: "UTC" });
+    stub.sessions = [session({ id: 1 })];
+    await queueMissChecks(new Date("2026-12-02T23:00:00Z"));
+    const client = fakeClient();
+    await submitDueChecks(client, new Date("2026-12-02T23:01:00Z"));
+
+    stub.sessions = [session({ id: 1, state: "missed", status: "missed", band: "red", missedReason: "Another sport · Run 58 min" }), session({ id: 2 })];
+    await queueSwapCheck(u.id, 1, "2026-12-02", new Date("2026-12-03T07:00:00Z"));
+    await queueSwapCheck(u.id, 2, "2026-12-02", new Date("2026-12-03T07:01:00Z"));
+    const swap = (await rows(u.id))[1];
+    expect(swap).toMatchObject({ trigger: "swap", status: "queued", triggerRefs: [1, 2] });
+
+    await submitDueChecks(client, new Date("2026-12-03T07:02:00Z"));
+    expect(client.created).toHaveLength(2);
+    expect(JSON.stringify(client.created[1])).toContain("Another sport · Run 58 min");
+    expect((await rows(u.id))[1].status).toBe("submitted");
+  });
+
+  it("does nothing for a user who is not an admin", async () => {
+    const u = await createUser({ role: "user", timeZone: "UTC" });
+    await db.insert(coachProposals).values({ userId: u.id, trigger: "missed", triggerRefs: [], day: "2026-12-02", dueAt: new Date(), status: "skipped" });
+    await queueSwapCheck(u.id, 1, "2026-12-02", new Date("2026-12-03T07:00:00Z"));
+    expect(await rows(u.id)).toHaveLength(1);
   });
 });
 

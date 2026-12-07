@@ -10,6 +10,7 @@
 import type { AnswerSession } from "@/components/features/answer-session";
 import { MissedSheet } from "@/components/features/MissedReason";
 import { updatePlannedSession } from "@/lib/actions/planned-sessions";
+import { isSwap } from "@/lib/utils/checkin";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -72,7 +73,7 @@ export function MissedAnswer({ sessionId, reason }: { sessionId: number; reason:
   return (
     <section className="rounded-2xl bg-muted" data-testid="missed-answer">
       <div className="px-3 py-2">
-        <p className="text-sm font-semibold">Missed</p>
+        <p className="text-sm font-semibold">{isSwap(reason) ? "Swapped" : "Missed"}</p>
         {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
       </div>
       <button

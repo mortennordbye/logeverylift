@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { AnswerSession } from "@/components/features/answer-session";
 import { DidYouDoItCard } from "@/components/features/DidYouDoIt";
-import { parseDuration } from "@/components/features/SessionAnswers";
+import { BandLabel, parseDuration } from "@/components/features/SessionAnswers";
 import type { Units } from "@/lib/utils/units";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -153,8 +153,8 @@ describe("DidYouDoItCard", () => {
       <DidYouDoItCard
         unconfirmed={[]}
         missedKey={[
-          { session: { ...run, id: 11, name: "Long run" }, moveTo: "2026-11-14", reason: null },
-          { session: { ...run, id: 12, name: "Long ride" }, moveTo: null, reason: "No free day this week. Skip it and go on." },
+          { session: { ...run, id: 11, name: "Long run" }, moveTo: "2026-11-14", reason: null, swapped: false },
+          { session: { ...run, id: 12, name: "Long ride" }, moveTo: null, reason: "No free day this week. Skip it and go on.", swapped: false },
         ]}
         today="2026-11-13"
       />,
@@ -167,6 +167,13 @@ describe("DidYouDoItCard", () => {
     });
     expect(updatePlannedSession).toHaveBeenCalledWith({ op: "move", id: 11, date: "2026-11-14", suggested: true });
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("a swapped key session says Swapped and still offers Move to (A2, D7)", () => {
+    render(<DidYouDoItCard unconfirmed={[]} missedKey={[{ session: { ...run, id: 11, name: "Long ride" }, moveTo: "2026-11-14", reason: null, swapped: true }]} today="2026-11-13" />);
+    const row = screen.getByTestId("missed-key-session");
+    expect(row.textContent).toContain("Long ride · Swapped");
+    expect(within(row).getByRole("button", { name: "Move to Sat 14 Nov" })).toBeTruthy();
   });
 
   it("renders nothing with no sessions to answer", () => {
@@ -187,5 +194,16 @@ describe("parseDuration", () => {
     expect(parseDuration("1:75")).toBeNull();
     expect(parseDuration("45 min")).toBeNull();
     expect(parseDuration("1441")).toBeNull();
+  });
+});
+
+describe("BandLabel", () => {
+  it("reads Swapped for a miss swapped for another sport, Missed otherwise (A2)", () => {
+    const { rerender } = render(<BandLabel band="red" state="missed" swapped />);
+    expect(screen.getByTestId("session-band").textContent).toBe("Swapped");
+    rerender(<BandLabel band="red" state="missed" />);
+    expect(screen.getByTestId("session-band").textContent).toBe("Missed");
+    rerender(<BandLabel band="green" state="done" swapped />);
+    expect(screen.getByTestId("session-band").textContent).toBe("On plan");
   });
 });

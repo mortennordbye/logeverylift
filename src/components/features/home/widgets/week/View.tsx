@@ -2,8 +2,9 @@ import { defineWidget, type Renderer } from "@/components/features/home/define-w
 import { SAMPLE_WEEK_CORE } from "@/components/features/home/samples";
 import { Card, Label, PreviewBox } from "@/components/features/home/widget-ui";
 import type { HomeCore } from "@/lib/home/core";
+import { isSwap } from "@/lib/utils/checkin";
 import { weekDayMarks } from "@/lib/utils/planned-sessions";
-import { CalendarDays, Check, X } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, Check, X } from "lucide-react";
 import { GoalLeft, GoalRing } from "./GoalRing";
 
 /**
@@ -17,9 +18,9 @@ const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 const DAY_LABELS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 type WeekData = { core: HomeCore };
-type DayState = "done" | "missed" | "today" | "planned" | "rest";
+type DayState = "done" | "missed" | "swapped" | "today" | "planned" | "rest";
 
-const STATE_TEXT: Record<DayState, string> = { done: "done", missed: "missed", today: "today", planned: "planned", rest: "rest" };
+const STATE_TEXT: Record<DayState, string> = { done: "done", missed: "missed", swapped: "swapped", today: "today", planned: "planned", rest: "rest" };
 
 function Dot({ state, label, inner }: { state: DayState; label: string; inner?: string }) {
   // 24 px under 360 px: a day's column is about 26 px wide on a 320 px phone.
@@ -27,6 +28,7 @@ function Dot({ state, label, inner }: { state: DayState; label: string; inner?: 
   const look: Record<DayState, string> = {
     done: "bg-brand-fill text-white",
     missed: "bg-widget-2 text-muted-foreground",
+    swapped: "bg-widget-2 text-muted-foreground",
     today: "home-today-dot text-brand ring-2 ring-inset ring-brand",
     planned: "text-muted-foreground ring-[1.5px] ring-inset ring-muted-foreground/55",
     rest: "",
@@ -35,6 +37,7 @@ function Dot({ state, label, inner }: { state: DayState; label: string; inner?: 
     <span className={`${base} ${look[state]}`} role="img" aria-label={label}>
       {state === "done" && <Check className="h-[15px] w-[15px]" strokeWidth={3} aria-hidden />}
       {state === "missed" && <X className="h-[15px] w-[15px]" strokeWidth={3} aria-hidden />}
+      {state === "swapped" && <ArrowLeftRight className="h-[15px] w-[15px]" strokeWidth={3} aria-hidden />}
       {(state === "today" || state === "planned") && inner}
       {state === "rest" && <span className="h-[5px] w-[5px] rounded-full bg-muted-foreground/45" aria-hidden />}
     </span>
@@ -82,7 +85,11 @@ function Legend() {
   );
 }
 
-/** Each day's state: done, missed (a past planned day not done), today, planned, or rest. */
+/**
+ * Each day's state: done, missed (a past planned day not done), swapped (each
+ * missed session of the day was swapped for another sport, A2), today,
+ * planned, or rest.
+ */
 function dayStates(core: HomeCore): { date: string; state: DayState; count: number }[] {
   const { info, weekDates, todayStr, completedDates, weekPlanned } = core;
   const dow = info?.cycle.scheduleType === "day_of_week" ? info : null;
@@ -102,12 +109,20 @@ function dayStates(core: HomeCore): { date: string; state: DayState; count: numb
       : date === todayStr
         ? "today"
         : hasProgram && date < todayStr
-          ? "missed"
+          ? swappedDay(weekPlanned?.filter((p) => p.date === date) ?? null)
+            ? "swapped"
+            : "missed"
           : hasProgram
             ? "planned"
             : "rest";
     return { date, state, count };
   });
+}
+
+/** True when the day has a missed session and every missed one is a swap. */
+function swappedDay(planned: { status: string; missedReason: string | null }[] | null): boolean {
+  const missed = planned?.filter((p) => p.status === "missed") ?? [];
+  return missed.length > 0 && missed.every((p) => isSwap(p.missedReason));
 }
 
 function WeekView({ core, ring }: { core: HomeCore; ring: boolean }) {

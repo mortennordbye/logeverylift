@@ -41,6 +41,7 @@ import { liveProgramExercises, livePrograms, liveProgramSets } from "@/lib/plan-
 import { and, asc, eq } from "drizzle-orm";
 import { cache } from "react";
 import { dateLabel } from "@/lib/utils/date-label";
+import { isSwap } from "@/lib/utils/checkin";
 
 type Session = Awaited<ReturnType<typeof requireSession>>;
 type CycleResult = Awaited<ReturnType<typeof getActiveCycleForUser>>;
@@ -123,6 +124,7 @@ async function enduranceHome(userId: string, today: string) {
           session: answerSession(m.session),
           moveTo: m.suggestion.date,
           reason: m.suggestion.date === null ? m.suggestion.reason : null,
+          swapped: isSwap(m.session.missedReason),
         })),
         sick: sick ? { id: sick.id, startedOn: sick.startedOn } : null,
         returning: info?.phase === "returning" ? info.rule : null,

@@ -1,6 +1,6 @@
 # Coach chat, and a swap for another sport
 
-Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1 is built.
+Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1 and A2 are built.
 
 The plan page with the before and after pictures (version 3):
 https://claude.ai/artifact/WUWuRFpyLPhcEbAgg4wFDC
@@ -24,7 +24,7 @@ This brief is written to be built in fresh sessions with no conversation history
 | Package | What | Status |
 |---|---|---|
 | A1 | One reason sheet, "Did another sport", Change the answer | done |
-| A2 | "Swapped" label on every screen, coach check runs again | todo |
+| A2 | "Swapped" label on every screen, coach check runs again | done |
 | B1 | Privacy text and the shared code moves (no chat yet) | todo |
 | B2 | Chat back end: table, limits, streaming route, tools, proposals | todo |
 | B3 | Chat screen, entry points, tests, journey review | todo |
@@ -179,6 +179,11 @@ Critical flow: no. Schema change: no.
    stored as skipped (no miss at the time) or done, queue a new check for that day. The unique
    index allows one row per user, trigger and day, so reopen the skipped row, or add a trigger
    kind; pick the smaller change and write it here. Integration test.
+   **Built:** a trigger kind `swap` (`COACH_TRIGGERS`, a text column, so no migration).
+   Reopening covered only a skipped row; a check that was sent may hold an open proposal, which
+   a reopen would lose. `queueSwapCheck` (`src/lib/coach/jobs.ts`) queues it only when the day's
+   miss check exists and is not still queued; it runs as a miss check of the swapped sessions,
+   and its proposal replaces the older open one.
 4. Journey capture of the screens that changed, `pnpm verify`, the PR.
 
 Done when: every screen that shows the bike leg says "Swapped", and the next coach check reads

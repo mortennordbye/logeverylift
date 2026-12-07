@@ -1,4 +1,4 @@
-import { MISSED_REASONS, MISSED_REASON_MAX, activityNote, missedReasonText } from "@/lib/utils/checkin";
+import { MISSED_REASONS, MISSED_REASON_MAX, activityNote, isSwap, missedReasonText } from "@/lib/utils/checkin";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -32,5 +32,24 @@ describe("missed reasons", () => {
 
   it("has no colon", () => {
     expect(missedReasonText("Another sport", activityNote({ sport: "run", durationS: 600 }))).not.toContain(":");
+  });
+});
+
+/** Package A2: a stored reason that says the session was swapped for another sport. */
+describe("isSwap", () => {
+  it("is true for Another sport, with or without a note", () => {
+    expect(isSwap(missedReasonText("Another sport", ""))).toBe(true);
+    expect(isSwap(missedReasonText("Another sport", "Run 58 min"))).toBe(true);
+  });
+
+  it("is false for the other reasons and for no reason", () => {
+    expect(isSwap(missedReasonText("No time", "Late meeting"))).toBe(false);
+    expect(isSwap(null)).toBe(false);
+    expect(isSwap("")).toBe(false);
+  });
+
+  it("is false for Other with a note that starts with the same words", () => {
+    expect(isSwap(missedReasonText("Other", "Another sporty day"))).toBe(false);
+    expect(isSwap(missedReasonText("Other", "Another sports club"))).toBe(false);
   });
 });
