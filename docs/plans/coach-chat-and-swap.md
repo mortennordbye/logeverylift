@@ -1,6 +1,6 @@
 # Coach chat, and a swap for another sport
 
-Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1, A2 and B1 are built.
+Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1, A2, B1 and B2 are built.
 
 The plan page with the before and after pictures (version 3):
 https://claude.ai/artifact/WUWuRFpyLPhcEbAgg4wFDC
@@ -26,7 +26,7 @@ This brief is written to be built in fresh sessions with no conversation history
 | A1 | One reason sheet, "Did another sport", Change the answer | done |
 | A2 | "Swapped" label on every screen, coach check runs again | done |
 | B1 | Privacy text and the shared code moves (no chat yet) | done |
-| B2 | Chat back end: table, limits, streaming route, tools, proposals | todo |
+| B2 | Chat back end: table, limits, streaming route, tools, proposals | done |
 | B3 | Chat screen, entry points, tests, journey review | todo |
 
 ## 1. Goal
@@ -256,6 +256,23 @@ Schema change: yes (migration, see `CLAUDE.md`). No screen yet.
    reverts it; the limit and the daily cap stop a message; a cut turn is marked failed. Model
    faked through a client passed in, as the coach's batch client is.
 7. `pnpm verify`, the PR.
+
+**Built (B2):**
+- Tables `coach_chats` and `coach_chat_turns` (`src/db/schema/coach-chat.ts`, migration
+  `drizzle/0111_tearful_iceman.sql`), in `collectUserData` and the inventory. `purgeOldChatTurns`
+  and `failStaleChatTurns` (a pending answer older than 10 minutes) run in `coachTick`.
+- Limits: `COACH_CHAT_MONTHLY_USD` (default 20) in `src/lib/env.ts`; the repo has no
+  `.env.example`. `chatCostUsd` next to `batchCostUsd`. `startChatTurn` checks the daily cap
+  (`CHAT_DAILY_MESSAGES`) and the month under one advisory lock, with `CHAT_ESTIMATE_USD` for each
+  answer in progress. The chat always uses Sonnet 5.5 (`CHAT_MODEL`).
+- Route `src/app/api/coach/chat/route.ts`: events `turn`, `text`, `tool`, `done`, `error`, and a
+  `: ping` comment every 5 s. The answer is saved even when the user leaves. `COACH_CHAT_BASE_URL`
+  points the SDK at a fake model server for e2e (B3); unset in prod.
+- Loop `runChatTurn` in `src/lib/coach/chat.ts`; tools in `src/lib/coach/chat-tools.ts` (six reads,
+  six proposals). The card text comes from `chatProposalTitle`, never from the model.
+- Apply and No: `applyChatProposal` and `declineChatProposal` in `src/lib/actions/coach-chat.ts`,
+  through `decideChatProposal`, which locks the turn so a double tap applies once. For B3:
+  `latestChat` and `chatMonthCostUsd` read the screen's data.
 
 ### B3. Chat screen and entry points
 

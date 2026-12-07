@@ -13,6 +13,8 @@ import {
   thresholdProposals,
   coachMemory,
   coachProposals,
+  coachChats,
+  coachChatTurns,
   exerciseNotes,
   exercisePrs,
   exercises,
@@ -177,6 +179,9 @@ export async function collectUserData(userId: string) {
     plan_revisions: await db.select().from(planRevisions).where(eq(planRevisions.userId, userId)),
     coach_memory: await db.select().from(coachMemory).where(eq(coachMemory.userId, userId)),
     coach_proposals: await db.select().from(coachProposals).where(eq(coachProposals.userId, userId)),
+    // The coach chat (docs/plans/coach-chat-and-swap.md, B2).
+    coach_chats: await db.select().from(coachChats).where(eq(coachChats.userId, userId)),
+    coach_chat_turns: await db.select().from(coachChatTurns).where(eq(coachChatTurns.userId, userId)),
     // The athlete profile (docs/plans/athlete-profile.md, 4).
     athlete_profiles: await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId)),
     athlete_thresholds: await db.select().from(athleteThresholds).where(eq(athleteThresholds.userId, userId)),

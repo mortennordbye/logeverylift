@@ -254,12 +254,22 @@ export type CoachUsage = {
   cache_creation_input_tokens?: number | null;
 };
 
-/** The cost of one batch result in US dollars, rounded to 4 decimals. */
-export function batchCostUsd(model: string, u: CoachUsage): number {
+/** Standard-rate cost in US dollars, not rounded. An unknown model is priced as the dearest. */
+function fullCostUsd(model: string, u: CoachUsage): number {
   const p = PRICES[model as CoachModel] ?? PRICES[COACH_MODEL_HARD];
   const full =
     u.input_tokens * p.input + u.output_tokens * p.output + (u.cache_read_input_tokens ?? 0) * p.cacheRead + (u.cache_creation_input_tokens ?? 0) * p.cacheWrite;
-  return Math.round((full / 1_000_000 / 2) * 10_000) / 10_000;
+  return full / 1_000_000;
+}
+
+/** The cost of one batch result in US dollars, rounded to 4 decimals. */
+export function batchCostUsd(model: string, u: CoachUsage): number {
+  return Math.round((fullCostUsd(model, u) / 2) * 10_000) / 10_000;
+}
+
+/** The cost of one chat model call at full price (the chat streams, no batch), rounded to 4 decimals. */
+export function chatCostUsd(model: string, u: CoachUsage): number {
+  return Math.round(fullCostUsd(model, u) * 10_000) / 10_000;
 }
 
 // ── The Home card and review sheet (section 5, step 5) ───────────────────────

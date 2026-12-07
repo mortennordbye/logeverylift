@@ -42,6 +42,11 @@ const envSchema = z.object({
   // limit in US dollars. Admin accounts only (src/lib/coach/access.ts).
   ANTHROPIC_API_KEY: unsetIfEmpty(z.string().optional()),
   COACH_MONTHLY_USD: unsetIfEmpty(z.coerce.number().positive().max(1000).default(50)),
+  // The coach chat's own monthly limit in US dollars, apart from the checks'
+  // (docs/plans/coach-chat-and-swap.md, D4), and the model address for tests
+  // (e2e points it at a fake model server; unset in prod: Anthropic's API).
+  COACH_CHAT_MONTHLY_USD: unsetIfEmpty(z.coerce.number().positive().max(1000).default(20)),
+  COACH_CHAT_BASE_URL: unsetIfEmpty(z.string().url().optional()),
   // Web push for ride step alerts (src/lib/push.ts). All three or none: unset,
   // push is off and the bike screen says "Step alerts are off". Make a pair
   // with `npx web-push generate-vapid-keys`.
@@ -96,6 +101,8 @@ function loadEnv(): Env {
       VAPID_SUBJECT: process.env.VAPID_SUBJECT,
       ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
       COACH_MONTHLY_USD: process.env.COACH_MONTHLY_USD,
+      COACH_CHAT_MONTHLY_USD: process.env.COACH_CHAT_MONTHLY_USD,
+      COACH_CHAT_BASE_URL: process.env.COACH_CHAT_BASE_URL,
     });
   }
 

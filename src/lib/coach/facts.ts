@@ -17,7 +17,8 @@ import { cycleWeek, parseDateStr, toDateStr } from "@/lib/utils/cycle-position";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
-async function activeCycle(userId: string, today: string): Promise<CoachFacts["cycle"]> {
+/** The active cycle as the coach reads it, with the version a volume change must quote. */
+export async function activeCycle(userId: string, today: string): Promise<CoachFacts["cycle"]> {
   const [c] = await db
     .select({
       id: trainingCycles.id,
