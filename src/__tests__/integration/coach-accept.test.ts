@@ -1,9 +1,12 @@
 import { db } from "@/db";
 import { coachMemory, coachProposals, planRevisions, plannedSessions, trainingCycleSlots, trainingCycles } from "@/db/schema";
 import { acceptCoachProposal, dismissCoachProposal } from "@/lib/actions/coach-proposals";
+import { getAssistantChanges } from "@/lib/actions/plan-revisions";
+import { applyCoachChange } from "@/lib/coach/apply";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { openCoachProposal } from "@/lib/coach/proposals";
-import type { StoredChange } from "@/lib/utils/coach";
+import { limitContext } from "@/lib/training-limits";
+import { COACH_CHAT_CLIENT_ID, type StoredChange } from "@/lib/utils/coach";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createProgram, createUser } from "./factories";
@@ -165,5 +168,22 @@ describe("openCoachProposal", () => {
         { index: 1, title: `Skip ${program.name} on Fri`, detail: null, reason: "Easy day." },
       ],
     });
+  });
+});
+
+/** docs/plans/coach-chat-and-swap.md, B1: the apply code out of Accept, a miss for the chat, and the writers' names. */
+describe("applyCoachChange", () => {
+  it("writes a miss with its reason as the coach chat, and Changes names both coach writers", async () => {
+    const { thu, fri } = await week();
+    const p = await proposal([{ kind: "skip_session", sessionId: fri.id, expectedVersion: fri.version, reason: "Easy day." }]);
+    await acceptCoachProposal({ id: p.id, picks: [0] });
+
+    await applyCoachChange(me, COACH_CHAT_CLIENT_ID, { kind: "miss_session", sessionId: thu.id, expectedVersion: thu.version, missedReason: "Another sport · Run 58 min", reason: "You ran instead." }, await limitContext(me));
+
+    const [row] = await db.select().from(plannedSessions).where(eq(plannedSessions.id, thu.id));
+    expect(row).toMatchObject({ status: "missed", missedReason: "Another sport · Run 58 min" });
+
+    const changes = await getAssistantChanges();
+    expect(changes.success && changes.data.map((c) => c.clientName).sort()).toEqual(["Coach chat", "Coach check"]);
   });
 });

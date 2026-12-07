@@ -9,8 +9,8 @@
  * (object type `memory`), so every change can be seen and undone.
  *
  * Health-adjacent free text: covered like workout notes in
- * docs/privacy/data-inventory.md. Never shown to friends, never sent to the
- * in-app AI.
+ * docs/privacy/data-inventory.md. Never shown to friends, never sent to AI
+ * Setup or the check-in; for admins, the adaptive coach and the coach chat send it to Anthropic.
  */
 
 import { boolean, date, index, integer, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";

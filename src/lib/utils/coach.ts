@@ -23,6 +23,13 @@ export const COACH_AHEAD_DAYS = 7;
 /** A race this close makes every check a hard one (D5). */
 export const COACH_RACE_SOON_DAYS = 28;
 
+/** The client id on the adaptive coach's revisions. */
+export const COACH_CLIENT_ID = "adaptive-coach";
+/** The client id on the coach chat's revisions (docs/plans/coach-chat-and-swap.md, B). */
+export const COACH_CHAT_CLIENT_ID = "coach-chat";
+/** Their names in Changes. They are the app's own writers, so they have no OAuth client row. */
+export const COACH_CLIENT_NAMES: Record<string, string> = { [COACH_CLIENT_ID]: "Coach check", [COACH_CHAT_CLIENT_ID]: "Coach chat" };
+
 export type CoachTrigger =
   | { kind: "workout"; workoutSessionIds: number[] }
   | { kind: "missed"; plannedSessionIds: number[] };

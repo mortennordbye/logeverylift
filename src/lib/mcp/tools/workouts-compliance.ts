@@ -5,6 +5,7 @@
  * get_compliance is for every user (decision 13).
  */
 
+import { complianceSummary } from "@/lib/coach/reads";
 import { addIllness, deleteIllness, listIllness, updateIllness } from "@/lib/illness";
 import { audit, fail, failInternal, ok } from "@/lib/mcp/result";
 import { REVISION_RULES, assistantContext, planErrorResult, reasonArg } from "@/lib/mcp/revisions";
@@ -15,7 +16,7 @@ import { DuplicateSession } from "@/lib/logged-sessions";
 import { userToday } from "@/lib/user-settings";
 import { toDateStr } from "@/lib/utils/cycle-position";
 import { addDaysStr } from "@/lib/utils/seasons";
-import { CONSISTENCY_WEEKS, RETURN_RULE, SEE_DOCTOR_RULE, consistency, mondayOf, returnInfo } from "@/lib/utils/session-compliance";
+import { CONSISTENCY_WEEKS, RETURN_RULE, SEE_DOCTOR_RULE, returnInfo } from "@/lib/utils/session-compliance";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
@@ -155,25 +156,7 @@ export function registerComplianceTools(server: McpServer, userId: string) {
     },
     async ({ weeks = CONSISTENCY_WEEKS }) => {
       try {
-        const today = toDateStr(await userToday(userId));
-        const from = addDaysStr(mondayOf(today), -7 * weeks);
-        const sessions = await sessionCompliance(userId, from, addDaysStr(mondayOf(today), 6));
-        const c = consistency(
-          sessions.map((s) => ({ date: s.date, done: s.state === "done", skipped: s.status === "skipped", statusOn: s.statusOn })),
-          today,
-          weeks,
-        );
-        const bands: Record<string, number> = {};
-        for (const s of sessions) if (s.band) bands[s.band] = (bands[s.band] ?? 0) + 1;
-        const bySport: Record<string, { planned: number; done: number }> = {};
-        for (const s of sessions) {
-          if (s.date >= today && s.state !== "done") continue;
-          const k = s.sport ?? "strength";
-          bySport[k] ??= { planned: 0, done: 0 };
-          bySport[k].planned++;
-          if (s.state === "done") bySport[k].done++;
-        }
-        return ok({ ...c, bands, bySport, evidence: "IOC 2022 (study) for the 80% predictor; per-week counting is inference" });
+        return ok(await complianceSummary(userId, weeks));
       } catch (e) {
         return failInternal("get_compliance", e);
       }

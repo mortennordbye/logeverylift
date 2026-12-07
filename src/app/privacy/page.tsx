@@ -88,13 +88,18 @@ export default function PrivacyPage() {
           <strong>Coach memory:</strong> short notes that you or an AI assistant you connected keep about your
           training (preferences, limits in your life, observations and decisions), so the assistant knows your
           context next time. You see and edit them in More → AI coach → Memory. Only you and your own connected
-          assistant read them.
+          assistant read them, and for admin accounts the adaptive coach and the coach chat.
         </li>
         <li>
           <strong>Adaptive coach checks, admin accounts only:</strong> after a workout, at 23:00 on a day with a
           missed session, and when you later answer that you did another sport that day, the app asks Anthropic&apos;s Claude for proposed changes to the plan. It keeps the proposal
           (a summary and the changes with their reasons), what you did with it, and the cost of the check. Nothing in
           your plan changes until you accept. Closed checks are deleted after 180 days.
+        </li>
+        <li>
+          <strong>Coach chat, admin accounts only:</strong> a chat with the coach inside the app. It keeps your
+          messages, the coach&apos;s answers, the changes it proposed and what you did with them, and the cost of each
+          answer. Nothing in your plan changes until you tap Apply. Conversations are deleted after 90 days.
         </li>
         <li>
           <strong>Thresholds:</strong> values you enter or get from a field test, such as your FTP, threshold heart
@@ -218,7 +223,11 @@ export default function PrivacyPage() {
           only the operator&apos;s own training data is sent, and no other user&apos;s. For each adaptive coach check
           our server sends the athlete profile, current injuries, coach memory, the active cycle and its race, today&apos;s
           Garmin readiness, and the planned sessions of the last 14 days and the next 7 with what was done and why a
-          session was missed. Your name, email, birth year, body weight and notes are not sent.
+          session was missed. For each message in the coach chat it sends what you wrote in that conversation and
+          what the coach reads to answer: your planned sessions with what was done, your weekly compliance, the active
+          cycle, your recent Garmin activities (sport, date, name, time, distance, load, heart rate and cadence), coach
+          memory, the athlete profile and current injuries. Your name, email, birth year, body weight, body
+          measurements, workout notes, fueling and sick-period notes are not sent.
         </li>
         <li>
           <strong>Google Drive</strong> stores an off-site copy of the backups. The backups are encrypted before they
@@ -288,6 +297,7 @@ export default function PrivacyPage() {
           Programs, cycles and seasons you delete can be restored for 90 days, then they are deleted for good.
         </li>
         <li>Adaptive coach checks (admins only): 180 days after the check, or until it is closed if later.</li>
+        <li>Coach chat conversations (admins only): 90 days after each message.</li>
         <li>
           Coach memory: until you delete an entry. A deleted entry can be restored for 90 days, then it is deleted
           for good.
