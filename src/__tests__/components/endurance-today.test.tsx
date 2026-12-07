@@ -1,15 +1,29 @@
 // @vitest-environment jsdom
 import { EnduranceTodayCard, type EnduranceTodayRow } from "@/components/features/guided/EnduranceTodayCard";
 import { PLAYER_STORAGE_KEY } from "@/lib/utils/workout-player";
-import { act, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Today's structured sessions on home (docs/plans/endurance-app.md, 4.1). */
+/**
+ * Today's structured sessions on home (docs/plans/endurance-app.md, 4.1), with
+ * "Did another sport" on an open one (docs/plans/coach-chat-and-swap.md, A1).
+ */
 
-const ride: EnduranceTodayRow = { id: 41, name: "Sweet spot", sport: "bike", summary: "3 × 10 min 88-93% FTP", amount: "60 min", done: false };
+vi.mock("@/lib/actions/planned-sessions", () => ({ updatePlannedSession: vi.fn() }));
+const anotherSportActivities = vi.fn();
+vi.mock("@/lib/actions/session-match", () => ({ anotherSportActivities: (...a: unknown[]) => anotherSportActivities(...a) }));
+vi.mock("@/lib/actions/workouts-compliance", () => ({ manageIllness: vi.fn() }));
+vi.mock("@/lib/utils/stale-bundle", () => ({ callAction: (p: Promise<unknown>) => p }));
+vi.mock("@/contexts/user-settings-context", () => ({ useUnits: () => ({ distance: "km", swim: "m" }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+const ride: EnduranceTodayRow = { id: 41, date: "2026-12-06", name: "Sweet spot", sport: "bike", summary: "3 × 10 min 88-93% FTP", amount: "60 min", done: false };
 const swim: EnduranceTodayRow = { id: 42, name: "10 × 100", sport: "swim", summary: null, amount: "2.4 km", done: false };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  anotherSportActivities.mockReset().mockResolvedValue({ success: true, data: [] });
+});
 
 describe("EnduranceTodayCard", () => {
   it("renders nothing with no sessions, so a lifter's home does not change", () => {
@@ -29,6 +43,15 @@ describe("EnduranceTodayCard", () => {
     render(<EnduranceTodayCard rows={[{ ...ride, done: true }]} />);
     expect(screen.getByRole("link", { name: "Results" }).getAttribute("href")).toBe("/planned/41/results");
     expect(screen.queryByRole("link", { name: "Start guided" })).toBeNull();
+  });
+
+  it("an open session offers Did another sport, which opens the swap sheet; a done one does not", async () => {
+    render(<EnduranceTodayCard rows={[ride, { ...ride, id: 43, done: true }]} />);
+    const [open, done] = screen.getAllByTestId("endurance-today-row");
+    expect(within(done).queryByRole("button", { name: "Did another sport" })).toBeNull();
+    await act(async () => fireEvent.click(within(open).getByRole("button", { name: "Did another sport" })));
+    expect(anotherSportActivities).toHaveBeenCalledWith({ plannedSessionId: 41 });
+    expect(screen.getByTestId("missed-sheet")).toBeTruthy();
   });
 
   // Review fix 9: an unfinished run expires after 24 h; a finished, unsaved one never does.

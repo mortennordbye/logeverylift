@@ -31,6 +31,8 @@ vi.mock("@/components/features/home/widgets/weekly-sets/load", () => ({ loadWeek
 vi.mock("@/components/features/home/widgets/race-countdown/load", () => ({ loadRaceCountdown: loads.raceCountdown }));
 vi.mock("@/components/features/home/widgets/last-session/load", () => ({ loadLastSession: loads.lastSession }));
 vi.mock("@/components/ui/theme-provider", () => ({ useTheme: () => ({ weeklyGoal: 4 }) }));
+// "Did another sport" calls a Server Action; endurance-today.test.tsx covers it.
+vi.mock("@/components/features/SessionMissAnswer", () => ({ AnotherSportButton: () => null }));
 vi.mock("@/components/features/SkipAutoDayButton", () => ({ SkipAutoDayButton: () => null }));
 vi.mock("@/components/features/guided/SavedRunLink", () => ({ SavedRunLink: () => null }));
 

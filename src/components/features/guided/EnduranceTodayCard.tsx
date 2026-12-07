@@ -2,14 +2,18 @@
  * Today's structured endurance sessions on home (docs/plans/endurance-app.md,
  * 4.1). Only with the endurance switch on and only for sessions with a
  * workout, which C2's home read leaves out (they have no program). The
- * strength card above it does not change.
+ * strength card above it does not change. An open session offers "Did
+ * another sport" (docs/plans/coach-chat-and-swap.md, A1).
  */
 
 import { SavedRunLink } from "@/components/features/guided/SavedRunLink";
+import { AnotherSportButton } from "@/components/features/SessionMissAnswer";
 import Link from "next/link";
 
 export type EnduranceTodayRow = {
   id: number;
+  /** The session's day (today). Absent in the edit-mode sample, which offers no answer. */
+  date?: string;
   name: string;
   sport: "swim" | "bike" | "run";
   summary: string | null;
@@ -33,10 +37,19 @@ export function EnduranceTodayCard({ rows }: { rows: EnduranceTodayRow[] }) {
       <ul className="flex flex-col divide-y divide-border/40">
         {rows.map((r) => (
           <li key={r.id} className="flex items-center justify-between gap-2 py-2" data-testid="endurance-today-row">
-            <Link href={`/planned/${r.id}`} className="min-w-0 flex-1 active:opacity-70">
-              <p className="text-sm font-medium truncate">{r.name}</p>
-              <p className="text-xs text-muted-foreground truncate">{[r.summary, r.amount].filter(Boolean).join(" · ")}</p>
-            </Link>
+            <div className="min-w-0 flex-1">
+              <Link href={`/planned/${r.id}`} className="block active:opacity-70">
+                <p className="text-sm font-medium truncate">{r.name}</p>
+                <p className="text-xs text-muted-foreground truncate">{[r.summary, r.amount].filter(Boolean).join(" · ")}</p>
+              </Link>
+              {!r.done && r.date && (
+                <AnotherSportButton
+                  session={{ id: r.id, date: r.date, name: r.name, summary: r.summary, sport: r.sport }}
+                  today={r.date}
+                  variant="link"
+                />
+              )}
+            </div>
             <div className="shrink-0 flex items-center gap-2">
               {r.done ? (
                 <Link href={`/planned/${r.id}/results`} className="min-h-11 inline-flex items-center rounded-xl border border-border px-3 text-sm font-medium active:opacity-70">

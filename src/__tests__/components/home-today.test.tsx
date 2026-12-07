@@ -12,6 +12,8 @@ vi.mock("@/components/features/SkipAutoDayButton", () => ({
   SkipAutoDayButton: ({ sessionId }: { sessionId: number }) => <button data-skip={sessionId}>I skipped it</button>,
 }));
 vi.mock("@/components/features/WorkoutInsightBanner", () => ({ WorkoutInsightBanner: () => null }));
+// "Did another sport" calls a Server Action; endurance-today.test.tsx covers it.
+vi.mock("@/components/features/SessionMissAnswer", () => ({ AnotherSportButton: () => null }));
 
 const { todayWidget, TodayError } = await import("@/components/features/home/widgets/today/View");
 const { enduranceTodayWidget } = await import("@/components/features/home/widgets/endurance-today/View");
