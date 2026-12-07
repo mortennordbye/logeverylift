@@ -18,9 +18,6 @@ import { CHAT_KEEPALIVE_MS, CHAT_TEXT_MAX, chatRequestProblem, sseEvent } from "
 import { getOptionalSession } from "@/lib/utils/session";
 import { z } from "zod";
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
-
 const bodySchema = z.object({
   text: z.string().trim().min(1).max(CHAT_TEXT_MAX),
   chatId: z.number().int().positive().optional(),
