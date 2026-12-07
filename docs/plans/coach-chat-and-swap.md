@@ -1,6 +1,6 @@
 # Coach chat, and a swap for another sport
 
-Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. A1, A2, B1 and B2 are built.
+Status: the owner said yes on 2026-12-06 with the recommended decisions D1 to D8. All five packages are built.
 
 The plan page with the before and after pictures (version 3):
 https://claude.ai/artifact/WUWuRFpyLPhcEbAgg4wFDC
@@ -27,7 +27,7 @@ This brief is written to be built in fresh sessions with no conversation history
 | A2 | "Swapped" label on every screen, coach check runs again | done |
 | B1 | Privacy text and the shared code moves (no chat yet) | done |
 | B2 | Chat back end: table, limits, streaming route, tools, proposals | done |
-| B3 | Chat screen, entry points, tests, journey review | todo |
+| B3 | Chat screen, entry points, tests, journey review | done |
 
 ## 1. Goal
 
@@ -291,6 +291,19 @@ Schema change: yes (migration, see `CLAUDE.md`). No screen yet.
 6. `pnpm verify`, `make e2e`, the PR.
 
 Done when: the owner's checks in section 6 pass.
+
+**Built (B3):**
+- Screen `src/app/more/ai-coach/chat/page.tsx` with `CoachChatClient`. It reads the chat by POST
+  (`loadCoachChat`), which also returns the daily cap or monthly limit text, so a limit replaces
+  the input on open. New chat starts a fresh conversation; `?session=<id>` starts one about that
+  session, with the session on top.
+- Entry points: a row on the hub (`AiCoachHubClient`, `chat` prop) and an "Ask the coach" button
+  on the planned session page.
+- e2e: `scripts/e2e-fake-model.mjs`, started by `scripts/e2e-serve.sh` on `E2E_MODEL_PORT`
+  (`COACH_CHAT_BASE_URL` in `playwright.config.ts`); spec `e2e/coach-chat.spec.ts`.
+- Journeys: `scripts/journeys/chat.journeys.ts` with `scripts/seed-chat-demo.ts`, three captures
+  and two fresh QA passes. The review found that the hub's cards shrank to thin bars when the
+  page was taller than the screen (there before this work); fixed with `shrink-0`.
 
 ## 5. Not in scope
 
