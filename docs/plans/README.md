@@ -39,6 +39,7 @@ when the brief was written.
 | 21 | [Coach rules in the MCP instructions](coach-rules.md) (coach rules first, whole text under the 4,096 characters Claude Code shows) | done | no | no |
 | 22 | [Adaptive coach](adaptive-coach.md) (after each workout and each missed session, Claude proposes plan changes; the owner taps Accept; Home card and push) | built, on branch, PR open | yes | no |
 | 23 | [Coach chat, and a swap for another sport](coach-chat-and-swap.md) ("Did another sport" records a swapped session; a chat with the coach in the app; five packages A1, A2, B1, B2, B3, one per session) | done | yes (B2) | no |
+| 24 | [Coach gaps](coach-gaps.md) (stable Garmin thresholds; the coach reports off-plan training; chat reads; a one-day workout card and a strength correction card with guards in code; packages 1, 1b, 2, 3, 4a, 4b, 5, one per session) | paused; package 1 built on its branch, not merged | no (expected) | no |
 
 Why this order:
 - 1 is small, has no schema change, and clears two BACKLOG items.
