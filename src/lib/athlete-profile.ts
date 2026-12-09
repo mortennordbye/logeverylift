@@ -218,7 +218,7 @@ export type ThresholdSuggestion = { kind: ThresholdKind; value: number; weekStar
 export async function garminSuggestions(userId: string, stored?: ThresholdRow[]): Promise<ThresholdSuggestion[]> {
   if (!(await garminAllowedFor(userId))) return [];
   const { getTrendsData } = await import("@/lib/garmin/queries");
-  const { thresholdHistory } = await import("@/lib/garmin/analytics/trends");
+  const { thresholdHistory, watchMaxHr } = await import("@/lib/garmin/analytics/trends");
   const { addDays } = await import("@/lib/garmin/dates");
   const trends = await getTrendsData(userId);
   if (trends.acts.length === 0) return [];
@@ -232,12 +232,11 @@ export async function garminSuggestions(userId: string, stored?: ThresholdRow[])
   };
   if (th) {
     push("ftp", th.ftp, "your rides, last 90 days");
-    push("lthr_bike", th.lthrBike ?? th.watchLthr, th.lthrBike ? "your rides, last 90 days" : "your watch");
+    push("lthr_bike", th.lthrBike ?? th.watchLthrBike, th.lthrBike ? "your rides, last 90 days" : "your watch");
     push("lthr_run", th.lthrRun ?? th.watchLthr, th.lthrRun ? "your runs, last 90 days" : "your watch");
     push("run_threshold_pace", th.cs != null ? Math.round(th.cs * 1000) / 1000 : null, "critical speed from your runs, last 90 days");
   }
-  const maxHr = [...trends.acts].reverse().find((a) => a.watchMaxHr)?.watchMaxHr;
-  push("max_hr", maxHr, "your watch");
+  push("max_hr", watchMaxHr(trends.acts), "your watch");
 
   const current = currentThresholds(stored ?? (await listThresholds(userId)));
   return out.filter((s) => {

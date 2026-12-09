@@ -93,7 +93,7 @@ export function registerGarminTools(server: McpServer, userId: string) {
           return vs.length ? r1(Math.max(...vs)) : null;
         };
         return ok({
-          thresholdsByWeek: weeks.map((w) => ({ weekStart: w.weekStart, ftpW: w.ftp, cpW: r1(w.cp), criticalSpeedMps: r1(w.cs), lthrRun: w.lthrRun, lthrBike: w.lthrBike, watchLthr: w.watchLthr })),
+          thresholdsByWeek: weeks.map((w) => ({ weekStart: w.weekStart, ftpW: w.ftp, cpW: r1(w.cp), criticalSpeedMps: r1(w.cs), lthrRun: w.lthrRun, lthrBike: w.lthrBike, watchLthr: w.watchLthr, watchLthrBike: w.watchLthrBike })),
           vo2max: {
             app: vo2.trend.at(-1) ?? null,
             garminRunning: t.garminVo2.filter((g) => g.sport === "run").at(-1) ?? null,

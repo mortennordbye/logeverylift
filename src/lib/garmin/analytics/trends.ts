@@ -89,8 +89,39 @@ export type ThresholdWeek = {
   cs: number | null;
   lthrRun: number | null;
   lthrBike: number | null;
+  /** The run LTHR the watch uses: from its default zone profile, never from a ride. */
   watchLthr: number | null;
+  /** The bike LTHR the watch uses: from its cycling zone profile. */
+  watchLthrBike: number | null;
 };
+
+/**
+ * The watch keeps a cycling zone profile and a default one for the other
+ * sports, and each activity carries its own profile's values. Taking the
+ * newest activity of any sport made a value flip after each ride. The default
+ * profile: the newest run of the last THRESHOLD_DAYS, else the newest activity
+ * that is not a ride or a swim (a swim can have a profile of its own). Acts are
+ * in date order.
+ */
+function newestWatch(acts: TrendActivity[], profile: "default" | "cycling" | "swim", pick: (a: TrendActivity) => number | null | undefined): number | null {
+  const newest = (ok: (a: TrendActivity) => boolean) => {
+    for (let i = acts.length - 1; i >= 0; i--) {
+      const v = pick(acts[i]);
+      if (v && ok(acts[i])) return v;
+    }
+    return null;
+  };
+  if (profile === "cycling") return newest((a) => a.sport === "bike");
+  if (profile === "swim") return newest((a) => a.sport === "swim");
+  const since = acts.length ? addDays(acts[acts.length - 1].day, -(THRESHOLD_DAYS - 1)) : "";
+  return newest((a) => a.sport === "run" && a.day >= since) ?? newest((a) => a.sport !== "bike" && a.sport !== "swim");
+}
+
+/** The max HR the watch uses, from its default profile; from the cycling or swim profile only when there is nothing else. */
+export function watchMaxHr(acts: TrendActivity[]): number | null {
+  const pick = (a: TrendActivity) => a.watchMaxHr;
+  return newestWatch(acts, "default", pick) ?? newestWatch(acts, "cycling", pick) ?? newestWatch(acts, "swim", pick);
+}
 
 /** Thresholds at the end of each week, each from the 90 days before it. */
 export function thresholdHistory(acts: TrendActivity[], from: string, to: string): ThresholdWeek[] {
@@ -110,7 +141,6 @@ export function thresholdHistory(acts: TrendActivity[], from: string, to: string
         .map((a) => a.efforts.hr30!);
       return v.length ? Math.max(...v) : null;
     };
-    const watch = [...window].reverse().find((a) => a.watchLthr !== null)?.watchLthr ?? null;
     out.push({
       weekStart: w,
       ftp: p20 !== null ? Math.round(p20 * FTP_FACTOR) : null,
@@ -118,7 +148,8 @@ export function thresholdHistory(acts: TrendActivity[], from: string, to: string
       cs: criticalFit(speed)?.cp ?? null,
       lthrRun: maxHr30(run),
       lthrBike: maxHr30(bike),
-      watchLthr: watch,
+      watchLthr: newestWatch(window, "default", (a) => a.watchLthr),
+      watchLthrBike: newestWatch(window, "cycling", (a) => a.watchLthr),
     });
   }
   return out;
