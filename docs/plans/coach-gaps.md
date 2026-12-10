@@ -34,8 +34,8 @@ This brief is written to be built in fresh sessions with no conversation history
 |---|---|---|
 | 1 | Stable Garmin thresholds | done (#321) |
 | 1b | Close two live gaps: another session's day copy, single restore | done (#322) |
-| 2 | The coach sees planned against done, and reports off-plan training | todo |
-| 3 | The chat can read what it needs (no notes) | todo |
+| 2 | The coach sees planned against done, and reports off-plan training | done (#323) |
+| 3 | The chat can read what it needs (no notes) | done (#324) |
 | 4a | Guard library and the one-day workout card ("Today only") | todo |
 | 4b | MCP `day_steps` and the threshold card | todo |
 | 5 | Strength correction card (a program change) | todo |
@@ -197,6 +197,24 @@ Both exist today, without any new card.
 - Privacy: step results and thresholds now go to Anthropic. Update
   `docs/privacy/data-inventory.md`, the privacy policy and its version.
 
+As built (`offPlanPatterns` in `src/lib/utils/off-plan.ts`, `currentPatterns` and `toldPatterns` in
+`src/lib/coach/facts.ts`, `queueGarminChecks` in `src/lib/coach/jobs.ts`):
+
+- "One kind" is one sport, as the plan page's test reads ("power over on 2 of 3 rides"). The last
+  3 rides or runs of the last 42 days that judged the metric count. Power, heart rate and pace are
+  judged; cadence is not, since both ways out are about a threshold.
+- A session is out one way when at least half of its judged work time is. The anchor is FTP, the
+  sport's LTHR (else max HR) or threshold pace; a fixed target with no stored threshold takes 5% of
+  the target itself.
+- The 5% rule also decides when a threshold counts as changed: a session judged at a threshold 5%
+  or more away from the newest one drops out, and a pattern told at a threshold less than 5% away
+  counts as told.
+- "Report once" needs a store, so this package has a migration after all: `coach_proposals.patterns`
+  (jsonb) keeps when the check read the patterns, the keys that held (sport, metric, way, threshold
+  value) and the keys it told. A check that failed or was skipped told nothing.
+- The Garmin path is a new trigger `garmin` with planned session ids: a done bike or run session
+  with no logged workout, once its activity has `files_fetched_at`, from the Garmin worker.
+
 ### 3. The chat can read
 
 - New chat tools in `src/lib/coach/chat-tools.ts`: thresholds (value, source, date, stale flag),
@@ -208,6 +226,22 @@ Both exist today, without any new card.
   propose tools read thresholds and history on the server and return the data lines themselves.
 - The chat prompt: thresholds only from the thresholds tool, never from memory text.
 - Tool results are not cached; measure the turn cost again against `CHAT_ESTIMATE_USD`.
+
+As built (`src/lib/utils/coach-reads.ts`, the chat tools in `src/lib/coach/chat-tools.ts`):
+
+- Seven tools: `get_thresholds`, `get_program` (by program or session), `get_session_check`,
+  `get_garmin_activity`, `get_training_load` (7 to 28 days), `get_readiness` and
+  `get_exercise_history`. Each result is built by a whitelist shaper; the unit test feeds them rows
+  full of notes. `programWorkouts` copies the exercise notes into the workout `description`, so
+  that field is left out too, and the fuel log of a Garmin activity is dropped.
+- The MCP reads they share moved to `src/lib/coach/reads.ts` (`programDetail`, `exerciseHistory`,
+  `garminActivityDetail`); `exerciseHistory` reads notes only for MCP.
+- `resolveWorkout` names a missing threshold only for the main target, so the program read checks
+  every target, cap and outdoor target with `workoutAnchorKinds`.
+- `propose_change` with a program returns its step lines and the thresholds they use.
+- Turn cost, measured from result sizes: a typical turn of 3 rounds about $0.04 warm and $0.08 cold,
+  a heavy turn of 5 rounds about $0.14 cold, the worst case with clipped results about $0.29.
+  `CHAT_ESTIMATE_USD` stays $0.15.
 
 ### 4a. Guard library and the one-day workout card
 

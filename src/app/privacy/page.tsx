@@ -231,7 +231,13 @@ export default function PrivacyPage() {
           against (FTP, threshold heart rate, max heart rate or threshold run pace). For each message in the coach chat it sends what you wrote in that conversation and
           what the coach reads to answer: your planned sessions with what was done, your weekly compliance, the active
           cycle, your recent Garmin activities (sport, date, name, time, distance, load, heart rate and cadence), coach
-          memory, the athlete profile and current injuries. Your name, email, birth year, body weight, body
+          memory, the athlete profile and current injuries.
+          The coach can also read your current thresholds with their date, a program with its sets and its steps
+          in watts, heart rate or pace, how a done ride or run went against its targets, one Garmin activity with
+          its laps, heart rate and power, your training load and form, today&apos;s Garmin readiness with the sleep,
+          HRV, resting heart rate and body battery behind it, and the sets you logged for one exercise (reps,
+          weight, RIR and RPE). No notes go with them.
+          Your name, email, birth year, body weight, body
           measurements, workout notes, fueling and sick-period notes are not sent.
         </li>
         <li>

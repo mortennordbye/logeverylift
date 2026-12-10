@@ -6,17 +6,14 @@
  * Garmin feature is enabled.
  */
 
-import { garminActivityList } from "@/lib/coach/reads";
+import { garminActivityDetail, garminActivityList } from "@/lib/coach/reads";
 import { rankInsights } from "@/lib/garmin/analytics/insights";
 import { RACE_LABEL } from "@/lib/garmin/analytics/overview";
 import { projectionSentence } from "@/lib/garmin/analytics/projection";
 import { thresholdHistory, vo2Series } from "@/lib/garmin/analytics/trends";
-import { verdict } from "@/lib/garmin/charts/activity";
-import { lapCadence, summaryCadence } from "@/lib/garmin/cadence";
 import { addDays } from "@/lib/garmin/dates";
 import {
   garminToday,
-  getActivityDetail,
   getLoadSeries,
   getOverviewData,
   getRaceProjection,
@@ -26,6 +23,7 @@ import {
 } from "@/lib/garmin/queries";
 import { fail, failInternal, ok } from "@/lib/mcp/result";
 import { readinessSwapFor } from "@/lib/readiness-swap";
+import { garminStatusParts } from "@/lib/utils/coach-reads";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
@@ -46,12 +44,8 @@ export function registerGarminTools(server: McpServer, userId: string) {
         const today = await garminToday(userId);
         const [o, volume, series] = await Promise.all([getOverviewData(userId, today), getVolumeData(userId, today), getLoadSeries(userId)]);
         const [session, race, swap] = await Promise.all([getSessionInsights(userId, volume, today), getRaceProjection(userId, series.series, today), readinessSwapFor(userId)]);
-        const last = o.pmc.dates.length - 1;
         return ok({
-          date: o.date,
-          readiness: o.readiness ? { score: o.readiness.score, band: o.readiness.band, contributors: o.readiness.contributors } : null,
-          body: Object.fromEntries(Object.entries(o.body).map(([k, s]) => [k, { value: r1(s.value), date: s.date, normal: s.normal?.map((v) => r1(v)) ?? null, state: s.state }])),
-          fitness: last >= 0 ? { fitness: r1(o.pmc.ctl[last]), fatigue: r1(o.pmc.atl[last]), form: r1(o.pmc.tsb[last]), calibrating: o.pmc.calibrating } : null,
+          ...garminStatusParts(o),
           thisWeek: volume.weeks.at(-1) ? { hours: Object.fromEntries(Object.entries(volume.weeks.at(-1)!.hours).map(([k, v]) => [k, r1(v)])), plannedHours: volume.planned } : null,
           race: race
             ? {
@@ -137,33 +131,9 @@ export function registerGarminTools(server: McpServer, userId: string) {
     },
     async ({ id }) => {
       try {
-        const d = await getActivityDetail(userId, id);
+        const d = await garminActivityDetail(userId, id);
         if (!d) return fail("Activity not found");
-        const m = d.metrics;
-        return ok({
-          id: d.id,
-          date: new Date(d.start).toISOString().slice(0, 10),
-          sport: d.sport,
-          name: d.name,
-          verdict: verdict(d),
-          durationMin: typeof d.summary.duration === "number" ? Math.round(d.summary.duration / 60) : null,
-          distanceKm: typeof d.summary.distance === "number" ? r1(d.summary.distance / 1000) : null,
-          avgHr: d.summary.averageHR ?? null,
-          avgCadence: summaryCadence(d.sport, d.summary),
-          load: m ? { value: m.load, method: m.loadMethod } : null,
-          intensitySeconds: m?.bands ?? null,
-          decoupling: m?.decoupling ?? null,
-          bestEfforts: m?.efforts ? { powerW: m.efforts.power, runSpeedMps: m.efforts.speed, vo2Estimate: m.efforts.vo2?.value ?? null } : null,
-          laps: d.laps.map((l, i) => ({
-            n: i + 1,
-            timeS: l.totalTimerTime ?? null,
-            distanceM: l.totalDistance ?? null,
-            avgHr: l.avgHeartRate ?? null,
-            avgPower: l.avgPower ?? null,
-            avgCadence: lapCadence(d.sport, l),
-          })),
-          fuel: d.fuel,
-        });
+        return ok(d);
       } catch (e) {
         return failInternal("garmin_activity", e);
       }

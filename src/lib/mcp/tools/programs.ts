@@ -8,6 +8,7 @@
 
 import { db } from "@/db";
 import { exercises, programExercises, programSets, programs, workoutSessions, workoutSets } from "@/db/schema";
+import { programDetail } from "@/lib/coach/reads";
 import { audit, fail, failInternal, ok } from "@/lib/mcp/result";
 import {
   REVISION_RULES,
@@ -279,19 +280,7 @@ export function registerProgramTools(server: McpServer, userId: string, clientId
     },
     async ({ programId }) => {
       try {
-        const program = await db.query.programs.findFirst({
-          where: and(eq(programs.id, programId), eq(programs.userId, userId), livePrograms),
-          with: {
-            programExercises: {
-              where: liveProgramExercises,
-              orderBy: (pe, { asc }) => [asc(pe.orderIndex)],
-              with: {
-                exercise: true,
-                programSets: { where: liveProgramSets, orderBy: (ps, { asc }) => [asc(ps.setNumber)] },
-              },
-            },
-          },
-        });
+        const program = await programDetail(userId, programId);
         if (!program) return fail("Program not found");
         return ok(program);
       } catch (e) {

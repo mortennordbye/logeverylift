@@ -30,32 +30,21 @@ import { fail, failInternal, ok } from "@/lib/mcp/result";
 import { REVISION_RULES, assistantContext, expectedVersionArg, planErrorResult, reasonArg } from "@/lib/mcp/revisions";
 import { userToday } from "@/lib/user-settings";
 import { toDateStr } from "@/lib/utils/cycle-position";
-import { paceSeconds, paceText } from "@/lib/utils/run-numbers";
+import { thresholdValueOut } from "@/lib/utils/coach-reads";
 import { strengthDefault, strengthTable } from "@/lib/utils/strength-goal";
 import { PROPOSAL_REASON_MAX, listOpenProposals, proposeThreshold, type ProposalRow } from "@/lib/threshold-proposals";
 import { beltHeartRates } from "@/lib/utils/belt-heart-rates";
-import { THRESHOLD_MEASURE, currentThresholds, isCount, isStale, minSec, protocolsFor, thresholdWarnings, weeksSince } from "@/lib/utils/thresholds";
+import { THRESHOLD_MEASURE, currentThresholds, isStale, protocolsFor, thresholdWarnings, weeksSince } from "@/lib/utils/thresholds";
 import { dateStr, dayOfWeek, proposalEvidence, testData } from "@/lib/validators/athlete-profile";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-
-/** A value as the model reads it: metric with its unit, plus the pace in seconds. */
-function valueOut(kind: ThresholdKind, value: number) {
-  const m = THRESHOLD_MEASURE[kind];
-  return {
-    value: Math.round(value * 1000) / 1000,
-    unit: m === "watts" ? "W" : isCount(m) ? m : "m/s",
-    ...(m === "runPace" ? { paceSecondsPerKm: paceSeconds(1000 / value), pace: paceText(1000 / value) } : {}),
-    ...(m === "swimPace" ? { paceSecondsPer100m: Math.round(100 / value), pace: `${minSec(100 / value)} /100m` } : {}),
-  };
-}
 
 /** A stored threshold as the model reads it. */
 function thresholdOut(t: ThresholdRow, today: string) {
   return {
     id: t.id,
     kind: t.kind,
-    ...valueOut(t.kind, t.value),
+    ...thresholdValueOut(t.kind, t.value),
     measuredOn: t.measuredOn,
     source: t.source,
     protocol: t.protocol,
@@ -69,7 +58,7 @@ function thresholdOut(t: ThresholdRow, today: string) {
 
 /** A proposal as the model reads it. */
 function proposalOut(p: ProposalRow) {
-  return { id: p.id, kind: p.kind, ...valueOut(p.kind, p.value), reason: p.reason, evidence: p.evidence, proposedAt: p.createdAt.toISOString() };
+  return { id: p.id, kind: p.kind, ...thresholdValueOut(p.kind, p.value), reason: p.reason, evidence: p.evidence, proposedAt: p.createdAt.toISOString() };
 }
 
 type ValueArgs = { watts?: number; bpm?: number; paceSecondsPerKm?: number; paceSecondsPer100m?: number; cadence?: number };
