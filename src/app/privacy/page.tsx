@@ -91,9 +91,11 @@ export default function PrivacyPage() {
           assistant read them, and for admin accounts the adaptive coach and the coach chat.
         </li>
         <li>
-          <strong>Adaptive coach checks, admin accounts only:</strong> after a workout, at 23:00 on a day with a
+          <strong>Adaptive coach checks, admin accounts only:</strong> after a workout, after a ride or run done on
+          the watch alone once Garmin has it, at 23:00 on a day with a
           missed session, and when you later answer that you did another sport that day, the app asks Anthropic&apos;s Claude for proposed changes to the plan. It keeps the proposal
-          (a summary and the changes with their reasons), what you did with it, and the cost of the check. Nothing in
+          (a summary and the changes with their reasons), what you did with it, the cost of the check, and which
+          off-plan patterns it told you, so each one is told once. Nothing in
           your plan changes until you accept. Closed checks are deleted after 180 days.
         </li>
         <li>
@@ -223,7 +225,10 @@ export default function PrivacyPage() {
           only the operator&apos;s own training data is sent, and no other user&apos;s. For each adaptive coach check
           our server sends the athlete profile, current injuries, coach memory, the active cycle and its race, today&apos;s
           Garmin readiness, and the planned sessions of the last 14 days and the next 7 with what was done and why a
-          session was missed. For each message in the coach chat it sends what you wrote in that conversation and
+          session was missed. After a ride or run it also sends the step check of that session (your average power,
+          heart rate, cadence, pace and time on the work steps against the plan) and, when your last rides or runs
+          went off plan the same way, those averages with your heart rate zone and the threshold they are judged
+          against (FTP, threshold heart rate, max heart rate or threshold run pace). For each message in the coach chat it sends what you wrote in that conversation and
           what the coach reads to answer: your planned sessions with what was done, your weekly compliance, the active
           cycle, your recent Garmin activities (sport, date, name, time, distance, load, heart rate and cadence), coach
           memory, the athlete profile and current injuries. Your name, email, birth year, body weight, body

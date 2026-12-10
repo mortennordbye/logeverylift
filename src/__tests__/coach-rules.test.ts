@@ -61,9 +61,26 @@ function facts(p: Partial<CoachFacts>): CoachFacts {
     race: null,
     sessions: [],
     readiness: null,
+    check: [],
+    offPlan: [],
+    patternKeys: null,
     ...p,
   };
 }
+
+const PATTERN: CoachFacts["offPlan"][number] = {
+  key: "bike:power:over:ftp=200",
+  sport: "bike",
+  metric: "power",
+  way: "over",
+  out: 2,
+  of: 3,
+  anchor: { kind: "ftp", value: 200 },
+  marginPct: 5,
+  unit: "W",
+  sessions: [{ id: 1, date: TODAY, actual: 165, plan: "110-148", way: "over", outPct: 100, hr: 125, hrZone: 1 }],
+  lead: "ftp_may_be_low",
+};
 
 const doneGreen = s({ id: 1, date: TODAY, state: "done", band: "green", loggedSessionId: 500, ratio: 1 });
 const doneShort = s({ id: 1, date: TODAY, state: "done", band: "orange", loggedSessionId: 500, ratio: 0.6 });
@@ -104,6 +121,19 @@ describe("needsCall", () => {
   it("a miss check with the session still not done: call", () => {
     const trigger = { kind: "missed" as const, plannedSessionIds: [3] };
     expect(needsCall(facts({ trigger, sessions: [s({ id: 3, date: TODAY })] }))).toBe(true);
+  });
+
+  it("an off-plan pattern not told yet: call, even after a workout as planned (docs/plans/coach-gaps.md, package 2)", () => {
+    expect(needsCall(facts({ sessions: [doneGreen], offPlan: [PATTERN] }))).toBe(true);
+    // Patterns already told are kept, not sent: no call for them alone.
+    expect(needsCall(facts({ sessions: [doneGreen], patternKeys: [PATTERN.key] }))).toBe(false);
+  });
+
+  it("a ride done on the watch alone: as planned no call, short a call; it is never extra load", () => {
+    const trigger = { kind: "garmin" as const, plannedSessionIds: [1] };
+    expect(needsCall(facts({ trigger, sessions: [{ ...doneGreen, loggedSessionId: null }] }))).toBe(false);
+    expect(needsCall(facts({ trigger, sessions: [{ ...doneShort, loggedSessionId: null }] }))).toBe(true);
+    expect(triggerSessions(facts({ trigger, sessions: [{ ...doneGreen, loggedSessionId: null }] })).map((x) => x.id)).toEqual([1]);
   });
 });
 
@@ -158,6 +188,16 @@ describe("coachUserMessage", () => {
     expect("athlete" in msg).toBe(false);
     expect("label" in msg.sessions[0]).toBe(false);
     expect(msg.sessions[1]).toMatchObject({ id: 1, version: 1, state: "done", band: "orange", ratio: 0.6 });
+  });
+
+  it("sends the step check and the patterns not told yet, without the app's keys; leaves them out when empty", () => {
+    const check = [{ sessionId: 1, name: "Long ride", sport: "bike" as const, metrics: [{ metric: "Power", value: "165 W", plan: "plan 110-148", mark: "over" as const }], time: null }];
+    const msg = JSON.parse(coachUserMessage(facts({ sessions: [doneGreen], check, offPlan: [PATTERN], patternKeys: [PATTERN.key] })));
+    expect(msg.check).toEqual([{ sessionId: 1, name: "Long ride", sport: "bike", metrics: [{ metric: "Power", value: "165 W", plan: "plan 110-148", mark: "over" }] }]);
+    expect(msg.offPlan).toEqual([{ ...PATTERN, key: undefined }].map((p) => JSON.parse(JSON.stringify(p))));
+    expect(JSON.stringify(msg)).not.toContain(PATTERN.key);
+    expect("check" in JSON.parse(coachUserMessage(facts({})))).toBe(false);
+    expect("offPlan" in JSON.parse(coachUserMessage(facts({})))).toBe(false);
   });
 
   it("stays short: three weeks of daily sessions fit in about 10,000 characters", () => {
@@ -238,5 +278,6 @@ describe("card labels", () => {
     expect(coachHeadline("missed", "2026-12-02", ["Tempo run"], "2026-12-02")).toBe("Missed today's Tempo run");
     expect(coachHeadline("workout", "2026-12-01", ["Bike intervals"], "2026-12-02")).toBe("After yesterday's Bike intervals");
     expect(coachHeadline("swap", "2026-12-05", ["Long ride"], "2026-12-06")).toBe("Swapped yesterday's Long ride");
+    expect(coachHeadline("garmin", "2026-12-02", ["Long ride"], "2026-12-02")).toBe("After today's Long ride");
   });
 });

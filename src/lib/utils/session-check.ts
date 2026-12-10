@@ -36,9 +36,10 @@ export const TIME_SHARE = 0.1;
  * Judge one average against its target. Pace is in seconds per km (a lower
  * number is faster), so over is faster than the range. Time takes the
  * planned seconds as its band. `seconds` is the step's length (heart rate is
- * not judged under 3 min, nor with no length); `outdoor` leaves pace unjudged.
+ * not judged under 3 min, nor with no length); `outdoor` leaves pace unjudged;
+ * `margin` replaces the metric's MARGIN (the off-plan pattern's wider one).
  */
-export function judge(metric: CheckMetric, actual: number | null, target: Band | null, opts: { seconds?: number | null; outdoor?: boolean } = {}): Mark {
+export function judge(metric: CheckMetric, actual: number | null, target: Band | null, opts: { seconds?: number | null; outdoor?: boolean; margin?: number } = {}): Mark {
   if (actual === null || !target || (target.low === null && target.high === null)) return "none";
   if (metric === "time") {
     const planned = target.high ?? target.low!;
@@ -48,7 +49,7 @@ export function judge(metric: CheckMetric, actual: number | null, target: Band |
   }
   if (metric === "hr" && (opts.seconds == null || opts.seconds < HR_JUDGED_FROM_S)) return "none";
   if (metric === "pace" && opts.outdoor) return "none";
-  const m = MARGIN[metric];
+  const m = opts.margin ?? MARGIN[metric];
   const lo = target.low !== null && target.high !== null ? Math.min(target.low, target.high) : target.low;
   const hi = target.low !== null && target.high !== null ? Math.max(target.low, target.high) : target.high;
   if (metric === "pace") {
@@ -102,6 +103,8 @@ export type CheckRow = {
   mark: Mark;
   /** The average judged, in the metric's unit (pace in s/km); null with none. */
   actual: number | null;
+  /** The range it was judged against, in the same unit. */
+  band: Band | null;
 };
 
 export type StepCheck = {
@@ -112,6 +115,8 @@ export type StepCheck = {
   type: WorkoutStep["type"];
   /** A work step: the session's verdict reads only these. */
   work: boolean;
+  /** A ramp: its target moves over the step, so the off-plan pattern leaves it out. */
+  ramp: boolean;
   /** done, partial or skipped as logged; null when the step was not done. */
   status: StepLog["status"] | null;
   seconds: number | null;
@@ -197,7 +202,7 @@ export function checkStep(plan: RidePlan, i: number, log: StepLog | null): StepC
   const length = s.seconds ?? seconds;
   const rows: CheckRow[] = [];
   const add = (metric: CheckRow["metric"], band: Band | null, actual: number | null, value: string, plan: string, opts: { outdoor?: boolean } = {}) => {
-    rows.push({ metric, label: LABEL[metric], value: actual === null ? "–" : value, plan, mark: ok ? judge(metric, actual, band, { seconds: length, ...opts }) : "none", actual });
+    rows.push({ metric, label: LABEL[metric], value: actual === null ? "–" : value, plan, mark: ok ? judge(metric, actual, band, { seconds: length, ...opts }) : "none", actual, band });
   };
   const n = (v: number | null | undefined) => (ok && v != null ? v : null);
 
@@ -236,6 +241,7 @@ export function checkStep(plan: RidePlan, i: number, log: StepLog | null): StepC
     title: run ? runStepTitle(s, plan.thresholds) : `${STEP_WORD[s.step.type]}${s.round && s.step.type !== "recovery" && s.step.type !== "rest" ? ` · ${s.round.index} of ${s.round.of}` : ""}`,
     type: s.step.type,
     work,
+    ramp: !!s.step.ramp,
     status: log && (log.durationSeconds ?? 0) > 0 ? log.status : null,
     seconds,
     plannedSeconds: s.seconds,
@@ -261,6 +267,20 @@ export function stepMarks(c: StepCheck, sport: "bike" | "run") {
   };
   const time = c.time.mark === "none" ? null : c.time.mark;
   return sport === "run" ? { pace: of("pace"), hr: of("hr"), cadence: of("cadence"), time } : { power: of("power"), hr: of("hr"), cadence: of("cadence"), time };
+}
+
+const METRIC_OF_UNIT: Partial<Record<ResolvedTarget["unit"], CheckRow["metric"]>> = { W: "power", bpm: "hr", "m/s": "pace", rpm: "cadence" };
+
+/**
+ * A step's main target judged by the check, in get_step_results' words
+ * (docs/plans/coach-gaps.md, package 2): Garmin fills a step's averages, not
+ * the measured value `compareStep` reads. Pace over is faster, so above in
+ * speed. Null when the check did not judge that target.
+ */
+export function checkHit(c: StepCheck, unit: ResolvedTarget["unit"] | undefined): "in" | "below" | "above" | null {
+  const metric = unit ? METRIC_OF_UNIT[unit] : undefined;
+  const mark = metric ? c.rows.find((r) => r.metric === metric)?.mark : undefined;
+  return mark === "in" ? "in" : mark === "over" ? "above" : mark === "under" ? "below" : null;
 }
 
 /** Every step of a plan, judged. */

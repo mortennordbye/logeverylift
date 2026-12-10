@@ -29,6 +29,7 @@ import { getUserSettings, userToday } from "@/lib/user-settings";
 import { toDateStr } from "@/lib/utils/cycle-position";
 import { stepOfRow, type PlannedStepSnapshot, type StepRow } from "@/lib/utils/program-steps";
 import { planSport, type RidePlan } from "@/lib/utils/ride-timeline";
+import { checkHit } from "@/lib/utils/session-check";
 import { programPlay, type ProgramPlay } from "@/lib/utils/program-steps";
 import {
   assistantStepWrite,
@@ -614,6 +615,9 @@ async function stepResultsOf(
   // Each exercise's own ride (a ride and a run can share a session, docs/plans/run-logger.md 4.3);
   // with more than one, a ride's key starts with its exercise's place, as log_step_results takes it.
   const rideList = await sessionRides(db, userId, session.id);
+  // A ride's or run's steps judged by the session check, for the steps whose numbers Garmin filled.
+  // Loaded here: the session check reaches the push module, which reads the env at import.
+  const check = rideList.length ? await (await import("@/lib/session-check")).workoutSessionCheck(userId, session.id) : null;
   const rows = plays.flatMap(({ pw, play }, e) => {
     const ride = rideList.find((r) => r.programExerciseId === pw.programExerciseId);
     const ridePlan = ride ? (ride.plan as RidePlan) : null;
@@ -655,12 +659,14 @@ async function stepResultsOf(
           }
         : null;
       const run = treadmill && inPlan ? (inPlan as RidePlan["steps"][number]).run : undefined;
+      const compare = compareStep(p, result ?? undefined);
+      const judged = ride && inPlan && compare.hit === null ? check?.parts.find((x) => x.key === `ride-${ride.id}`)?.steps.find((c) => c.key === inPlan.key) : undefined;
       return {
         ...p,
         ...(run && { plannedBelt: { kmh: run.belt === null ? null : run.belt / 10, inclinePercent: run.incline === null ? null : run.incline / 10 } }),
         result,
         sources: set.sources ?? null,
-        compare: compareStep(p, result ?? undefined),
+        compare: judged ? { ...compare, hit: checkHit(judged, p.target?.unit) } : compare,
       };
     });
   });

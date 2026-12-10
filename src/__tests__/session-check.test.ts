@@ -1,7 +1,7 @@
 import type { StepLog } from "@/lib/utils/ride-results";
 import { buildRidePlan } from "@/lib/utils/ride-timeline";
 import { buildRunPlan } from "@/lib/utils/run-plan";
-import { checkStep, checkSteps, judge, paceBandText, sessionVerdict, splitWatchOnly } from "@/lib/utils/session-check";
+import { checkHit, checkStep, checkSteps, judge, paceBandText, sessionVerdict, splitWatchOnly } from "@/lib/utils/session-check";
 import { parseWorkout, type ThresholdValues, type Workout } from "@/lib/utils/workout-steps";
 import { describe, expect, it } from "vitest";
 
@@ -177,6 +177,18 @@ describe("checkStep: a run step", () => {
     expect(at(10.5)).toMatchObject({ value: "5:43 /km", plan: "5:32-5:46", mark: "in" });
     expect(at(9.9).mark).toBe("under");
     expect(at(11.5).mark).toBe("over");
+  });
+
+  it("get_step_results reads the pace mark in speed: faster than the range is above (checkHit)", () => {
+    const p = buildRunPlan(TEMPO_RUN, [1], RUN_TH, "indoor");
+    const at = (kmh: number) => checkStep(p, 0, log({ durationSeconds: 1200, avgSpeed: kmh / 3.6, avgCadence: 160 }));
+    expect(checkHit(at(11.5), "m/s")).toBe("above");
+    expect(checkHit(at(9.9), "m/s")).toBe("below");
+    expect(checkHit(at(10.5), "m/s")).toBe("in");
+    expect(checkHit(at(10.5), "rpm")).toBe("in");
+    // No such row (the step has no power target), or a target the check does not judge.
+    expect(checkHit(at(10.5), "W")).toBeNull();
+    expect(checkHit(at(10.5), "RPE")).toBeNull();
   });
 
   it("on a treadmill the belt the app froze is never out, though it rounds to 0.5 km/h (review of PR #273)", () => {

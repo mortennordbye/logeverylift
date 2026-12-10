@@ -13,7 +13,7 @@
  */
 
 import { db } from "@/db";
-import { coachProposals, users } from "@/db/schema";
+import { coachProposals, garminActivities, users } from "@/db/schema";
 import { coachAllowedFor } from "@/lib/coach/access";
 import { failStaleChatTurns, purgeOldChatTurns } from "@/lib/coach/chat";
 import { coachClient, coachRequest, coachSystem, requestHash, type CoachBatchClient } from "@/lib/coach/claude";
@@ -117,6 +117,48 @@ export async function queueSwapCheck(userId: string, plannedSessionId: number, d
   }
 }
 
+/**
+ * Queue a check of each bike or run session of today or yesterday done on the
+ * watch alone (docs/plans/coach-gaps.md, package 2): no app workout queued a
+ * check for it. Only once Garmin's activity is in with its file, since the
+ * step check splits the file. One check per day; a session already in the
+ * day's check is not queued again, so the Garmin worker can call this every
+ * run. A check that closed with no call opens again for a new session.
+ * Never throws: the Garmin worker must not fail because of the coach.
+ */
+export async function queueGarminChecks(userId: string, now: Date = new Date()): Promise<void> {
+  try {
+    if (!(await coachAllowedFor(userId))) return;
+    const { day } = await localDay(userId, now);
+    const watchOnly = (await sessionCompliance(userId, addDaysStr(day, -1), day)).filter(
+      (s) => s.state === "done" && s.loggedSessionId === null && s.garminActivityId !== null && (s.sport === "bike" || s.sport === "run"),
+    );
+    if (!watchOnly.length) return;
+    const filed = await db
+      .select({ id: garminActivities.id })
+      .from(garminActivities)
+      .where(and(eq(garminActivities.userId, userId), inArray(garminActivities.id, watchOnly.map((s) => s.garminActivityId!)), isNotNull(garminActivities.filesFetchedAt)));
+    for (const s of watchOnly.filter((x) => filed.some((f) => f.id === x.garminActivityId))) {
+      await db
+        .insert(coachProposals)
+        .values({ userId, trigger: "garmin", triggerRefs: [s.id], day: s.date, dueAt: now })
+        .onConflictDoUpdate({
+          target: [coachProposals.userId, coachProposals.trigger, coachProposals.day],
+          set: {
+            triggerRefs: sql`array_append(${coachProposals.triggerRefs}, ${s.id})`,
+            dueAt: now,
+            status: "queued",
+            note: null,
+            decidedAt: null,
+          },
+          setWhere: and(inArray(coachProposals.status, ["queued", "skipped"]), sql`not (${s.id} = any(${coachProposals.triggerRefs}))`),
+        });
+    }
+  } catch (e) {
+    console.error("[queueGarminChecks] failed", { userId, error: e instanceof Error ? e.message : "unknown" });
+  }
+}
+
 /** The planned sessions of a day that are still not done, skipped or excused. */
 async function openSessionsOn(userId: string, day: string): Promise<number[]> {
   const rows = await sessionCompliance(userId, day, day);
@@ -160,9 +202,18 @@ export async function monthSpendUsd(now: Date = new Date()): Promise<number> {
 }
 
 function triggerOf(row: typeof coachProposals.$inferSelect): CoachTrigger {
-  return row.trigger === "workout"
-    ? { kind: "workout", workoutSessionIds: row.triggerRefs }
-    : { kind: "missed", plannedSessionIds: row.triggerRefs };
+  if (row.trigger === "workout") return { kind: "workout", workoutSessionIds: row.triggerRefs };
+  if (row.trigger === "garmin") return { kind: "garmin", plannedSessionIds: row.triggerRefs };
+  return { kind: "missed", plannedSessionIds: row.triggerRefs };
+}
+
+/**
+ * Keep the off-plan patterns that hold now on the check, as told: it goes
+ * out, it reuses an answer, or it had nothing new to tell. The next check
+ * tells only the others (docs/plans/coach-gaps.md, package 2).
+ */
+async function keepPatterns(id: number, keys: string[] | null): Promise<void> {
+  if (keys) await db.update(coachProposals).set({ patterns: keys }).where(eq(coachProposals.id, id));
 }
 
 /** A proposal opened: replace the older ones and tell the user's devices. Never throws. */
@@ -251,12 +302,16 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
       }
       const facts = await coachFacts(row.userId, triggerOf(row), now);
       if (!needsCall(facts)) {
+        await keepPatterns(row.id, facts.patternKeys);
         await closeAs(row.id, "queued", "skipped", "nothing_to_decide");
         continue;
       }
       // The answer cache (section 7, rule 5): the same input as an earlier check gets its answer, no call.
       const hash = requestHash(coachRequest(row.id, facts, plain).params);
-      if (await reuseAnswer(row.id, row.userId, hash, now)) continue;
+      if (await reuseAnswer(row.id, row.userId, hash, now)) {
+        await keepPatterns(row.id, facts.patternKeys);
+        continue;
+      }
       const estimate = checkEstimateUsd(pickModel(facts));
       if (estimate > budget) {
         await closeAs(row.id, "queued", "failed", "monthly_limit");
@@ -273,7 +328,7 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
   const system = pending.length >= 2 ? await coachSystem(true) : plain;
   const requests = pending.map(({ row, facts }) => {
     const request = coachRequest(row.id, facts, system);
-    return { id: row.id, model: request.params.model, hash: requestHash(coachRequest(row.id, facts, plain).params), request };
+    return { id: row.id, model: request.params.model, hash: requestHash(coachRequest(row.id, facts, plain).params), request, patterns: facts.patternKeys };
   });
   if (!requests.length) return null;
 
@@ -299,7 +354,7 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
   // goes on in one statement, so the results can find every row.
   await db.update(coachProposals).set({ batchId }).where(inArray(coachProposals.id, mine.map((r) => r.id)));
   for (const r of mine) {
-    await db.update(coachProposals).set({ model: r.model, inputHash: r.hash }).where(eq(coachProposals.id, r.id));
+    await db.update(coachProposals).set({ model: r.model, inputHash: r.hash, ...(r.patterns && { patterns: r.patterns }) }).where(eq(coachProposals.id, r.id));
   }
   return batchId;
 }
@@ -403,7 +458,7 @@ export async function expireProposals(now: Date = new Date()): Promise<void> {
     // to see it: a Sunday night check would otherwise expire at midnight.
     const lastDay = [addDaysStr(mondayOf(p.day), 6), addDaysStr(p.day, 1)].sort()[1];
     if (lastDay < today) note = "week_over";
-    else if (p.trigger !== "workout" && p.triggerRefs.length) {
+    else if ((p.trigger === "missed" || p.trigger === "swap") && p.triggerRefs.length) {
       const still = await openSessionsOn(p.userId, p.day);
       if (!p.triggerRefs.some((id) => still.includes(id))) note = "done_after_all";
     }

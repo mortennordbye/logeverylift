@@ -12,6 +12,7 @@ import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { logWorkoutSet } from "@/lib/actions/workout-sets";
 import { fillRidesFromGarmin } from "@/lib/ride-garmin";
 import { hasSessionCheck, plannedSessionCheck, workoutSessionCheck } from "@/lib/session-check";
+import { getStepResults } from "@/lib/step-results";
 import { and, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createSession, createStepProgram, createUser } from "./factories";
@@ -191,6 +192,26 @@ describe("an app ride", () => {
     ]);
     expect(part.steps[0].rows).toEqual([]);
     expect(await hasSessionCheck(me, sessionId)).toBe(true);
+  });
+
+  it("get_step_results judges a step Garmin filled with the session check (docs/plans/coach-gaps.md, package 2)", async () => {
+    const sessionId = await finishedRide();
+    await storeActivity({
+      userId: me,
+      id: 72,
+      typeKey: "indoor_cycling",
+      name: "Indoor Cycling",
+      laps: true,
+      windows: [
+        { seconds: 600, power: 110, hr: 120, cadence: 90 },
+        { seconds: 900, power: 156, hr: 145, cadence: 80 },
+        { seconds: 300, power: 90, hr: 125, cadence: 88 },
+      ],
+    });
+    expect(await fillRidesFromGarmin(me)).toBe(1);
+    const v = await getStepResults(me, { workoutSessionId: sessionId });
+    // Garmin fills avgPower, not the measured value compareStep reads: the step check judges it.
+    expect(v!.rows.map((r) => r.compare.hit)).toEqual([null, "above", null]);
   });
 
   it("another user reads nothing of it", async () => {

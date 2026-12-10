@@ -5,17 +5,20 @@
  */
 
 import { db } from "@/db";
-import { trainingCycles } from "@/db/schema";
+import { coachProposals, seasonRaces, seasons, trainingCycles } from "@/db/schema";
 import { getAthleteProfile, listInjuries } from "@/lib/athlete-profile";
 import { listCoachMemory } from "@/lib/coach-memory";
 import { activeCycleRace } from "@/lib/seasons";
-import { sessionCompliance } from "@/lib/session-compliance";
+import { plannedSessionCheck, workoutSessionCheck } from "@/lib/session-check";
+import { sessionCompliance, type SessionCompliance } from "@/lib/session-compliance";
 import { readinessToday } from "@/lib/training-limits";
 import { userToday } from "@/lib/user-settings";
-import { COACH_AHEAD_DAYS, COACH_HISTORY_DAYS, type CoachFacts, type CoachTrigger } from "@/lib/utils/coach";
+import { COACH_AHEAD_DAYS, COACH_HISTORY_DAYS, type CoachFacts, type CoachTrigger, type SessionCheckFact } from "@/lib/utils/coach";
 import { cycleWeek, parseDateStr, toDateStr } from "@/lib/utils/cycle-position";
+import { metricRows, timeRow } from "@/lib/utils/last-session";
+import { newPatterns, offPlanPatterns, PATTERN_WINDOW_DAYS, type OffPlanPattern, type PatternSession } from "@/lib/utils/off-plan";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lte, ne } from "drizzle-orm";
 
 /** The active cycle as the coach reads it, with the version a volume change must quote. */
 export async function activeCycle(userId: string, today: string): Promise<CoachFacts["cycle"]> {
@@ -49,9 +52,95 @@ export async function activeCycle(userId: string, today: string): Promise<CoachF
   };
 }
 
+/** The days of the user's races from `from` to `to`: a live season's races, and the race date a live cycle holds itself. */
+async function raceDays(userId: string, from: string, to: string): Promise<Set<string>> {
+  const [inSeasons, ofCycles] = await Promise.all([
+    db
+      .select({ date: seasonRaces.raceDate })
+      .from(seasonRaces)
+      .innerJoin(seasons, eq(seasons.id, seasonRaces.seasonId))
+      .where(and(eq(seasonRaces.userId, userId), isNull(seasons.deletedAt), gte(seasonRaces.raceDate, from), lte(seasonRaces.raceDate, to))),
+    db
+      .select({ date: trainingCycles.raceDate })
+      .from(trainingCycles)
+      .where(and(eq(trainingCycles.userId, userId), isNull(trainingCycles.deletedAt), gte(trainingCycles.raceDate, from), lte(trainingCycles.raceDate, to))),
+  ]);
+  return new Set([...inSeasons, ...ofCycles].flatMap((r) => (r.date ? [r.date] : [])));
+}
+
+/** How many of the newest done rides, and of runs, the pattern reads: enough for 3 that judged each metric. */
+const PATTERN_READ = 6;
+
+/**
+ * The off-plan patterns that hold now (docs/plans/coach-gaps.md, package 2):
+ * the step checks of the newest done bike and run sessions of the last
+ * PATTERN_WINDOW_DAYS, races marked.
+ */
+export async function currentPatterns(userId: string, today: string): Promise<OffPlanPattern[]> {
+  const from = addDaysStr(today, -(PATTERN_WINDOW_DAYS - 1));
+  const all = await sessionCompliance(userId, from, today);
+  const done = all
+    .filter((s): s is SessionCompliance & { sport: "bike" | "run" } => s.state === "done" && (s.sport === "bike" || s.sport === "run"))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.position - a.position);
+  const newest = [...done.filter((s) => s.sport === "bike").slice(0, PATTERN_READ), ...done.filter((s) => s.sport === "run").slice(0, PATTERN_READ)];
+  if (!newest.length) return [];
+  const races = await raceDays(userId, from, today);
+  const read: PatternSession[] = [];
+  for (const s of newest) {
+    const view = await plannedSessionCheck(userId, s.id, s);
+    for (const p of view?.parts ?? []) {
+      if (p.sport === s.sport) read.push({ id: s.id, date: s.date, sport: p.sport, test: p.test, race: races.has(s.date), thresholds: p.thresholds, steps: p.steps });
+    }
+  }
+  return offPlanPatterns(read);
+}
+
+/** The pattern keys told as of the user's newest check that read them; a check that failed told nothing. */
+export async function toldPatterns(userId: string): Promise<string[]> {
+  const [row] = await db
+    .select({ patterns: coachProposals.patterns })
+    .from(coachProposals)
+    .where(and(eq(coachProposals.userId, userId), isNotNull(coachProposals.patterns), ne(coachProposals.status, "failed")))
+    .orderBy(desc(coachProposals.id))
+    .limit(1);
+  return row?.patterns ?? [];
+}
+
+/**
+ * The step check of the rides and runs a workout or Garmin check is about:
+ * by its planned session where it has one, else by the logged workout.
+ */
+async function checkFacts(userId: string, trigger: CoachTrigger, sessions: SessionCompliance[]): Promise<SessionCheckFact[]> {
+  if (trigger.kind === "missed") return [];
+  const targets: { s: SessionCompliance | null; workoutId: number | null }[] =
+    trigger.kind === "workout"
+      ? trigger.workoutSessionIds.map((id) => ({ s: sessions.find((x) => x.loggedSessionId === id) ?? null, workoutId: id }))
+      : trigger.plannedSessionIds.flatMap((id) => {
+          const s = sessions.find((x) => x.id === id);
+          return s ? [{ s, workoutId: null }] : [];
+        });
+  const out: SessionCheckFact[] = [];
+  for (const { s, workoutId } of targets) {
+    const view = s ? await plannedSessionCheck(userId, s.id, s) : await workoutSessionCheck(userId, workoutId!);
+    for (const p of view?.parts ?? []) {
+      if (!p.steps.length) continue;
+      const time = timeRow(p.steps, { done: s?.done?.durationSeconds ?? null, planned: s?.planned.durationSeconds ?? null });
+      out.push({
+        sessionId: s?.id ?? null,
+        name: p.name,
+        sport: p.sport,
+        ...(p.test && { test: true as const }),
+        metrics: metricRows(p.sport, p.steps).map((r) => ({ metric: r.label, value: r.value, plan: r.plan, mark: r.mark })),
+        time: time && { value: time.value, plan: time.plan, mark: time.mark },
+      });
+    }
+  }
+  return out;
+}
+
 export async function coachFacts(userId: string, trigger: CoachTrigger, now: Date = new Date()): Promise<CoachFacts> {
   const today = toDateStr(await userToday(userId, now));
-  const [athlete, injuries, memory, cycle, race, sessions, readiness] = await Promise.all([
+  const [athlete, injuries, memory, cycle, race, sessions, readiness, patterns] = await Promise.all([
     getAthleteProfile(userId),
     listInjuries(userId, false),
     listCoachMemory(userId),
@@ -59,7 +148,10 @@ export async function coachFacts(userId: string, trigger: CoachTrigger, now: Dat
     activeCycleRace(userId),
     sessionCompliance(userId, addDaysStr(today, -COACH_HISTORY_DAYS), addDaysStr(today, COACH_AHEAD_DAYS)),
     readinessToday(userId, today),
+    // A miss check is about a session not done: no patterns.
+    trigger.kind === "missed" ? null : Promise.all([currentPatterns(userId, today), toldPatterns(userId)]),
   ]);
+  const check = await checkFacts(userId, trigger, sessions);
   return {
     today,
     trigger,
@@ -76,5 +168,8 @@ export async function coachFacts(userId: string, trigger: CoachTrigger, now: Dat
     race: race && { name: race.name, date: race.raceDate, distance: race.distance, priority: race.priority },
     sessions,
     readiness,
+    check,
+    offPlan: patterns ? newPatterns(patterns[0], patterns[1]) : [],
+    patternKeys: patterns ? patterns[0].map((p) => p.key) : null,
   };
 }

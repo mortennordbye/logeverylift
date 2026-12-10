@@ -15,7 +15,10 @@ import { users } from "./users";
 
 // "swap": a session answered as swapped for another sport after the day's miss
 // check ran (docs/plans/coach-chat-and-swap.md, A2). It runs as a miss check.
-export const COACH_TRIGGERS = ["workout", "missed", "swap"] as const;
+// "garmin": a bike or run session done on the watch alone, queued by the
+// Garmin worker once the activity's file is in (docs/plans/coach-gaps.md, package 2).
+// Its refs are planned session ids.
+export const COACH_TRIGGERS = ["workout", "missed", "swap", "garmin"] as const;
 export type CoachTriggerKind = (typeof COACH_TRIGGERS)[number];
 
 export const COACH_PROPOSAL_STATUSES = [
@@ -57,6 +60,9 @@ export const coachProposals = pgTable(
     dropped: jsonb("dropped"),
     // Why a check failed or was skipped: a short tag, never model text.
     note: text("note"),
+    // The keys of the off-plan patterns told as of this check ("bike:power:over:ftp=200",
+    // src/lib/utils/off-plan.ts), so a pattern is told once. Null when the check read none.
+    patterns: text("patterns").array(),
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
     cacheReadTokens: integer("cache_read_tokens"),
