@@ -1,21 +1,11 @@
 import type { ChatCardLines } from "@/lib/utils/coach-chat";
+import { keepUnits } from "@/lib/utils/no-break";
 
 /**
  * The extra lines of a coach chat card (docs/plans/coach-gaps.md, section
  * 6), each part on its own so another card kind can use it: the scope line,
  * the steps, the data lines and the warning box. The server builds the text.
  */
-const UNIT_AFTER_NUMBER = /(\d) (?=(?:W|bpm|rpm|min|s|m|km|kg|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g;
-
-/**
- * The text with a no-break space after each number that a unit or month follows, so "40 min"
- * never splits over two lines, a no-break hyphen in a range ("80-90"), and a no-break space
- * before each middle dot, so no line starts with one.
- */
-export function keepUnits(text: string): string {
-  return text.replace(UNIT_AFTER_NUMBER, "$1\u00a0").replace(/(\d)-(?=\d)/g, "$1\u2011").replaceAll(" · ", "\u00a0· ");
-}
-
 export function ChatCardLinesView({ lines }: { lines: ChatCardLines }) {
   return (
     <>

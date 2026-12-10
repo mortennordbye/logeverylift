@@ -752,6 +752,23 @@ export function stepEndText(s: Pick<WorkoutStep, "end">, sport: WorkoutSport, un
   return s.end.type === "time" ? durationText(s.end.seconds) : s.end.type === "distance" ? distanceText(s.end.meters, sport, units) : "to lap";
 }
 
+/**
+ * A step's numbers besides its main target, in the user's units: the second
+ * target (an HR cap reads "HR 130-142"), the outdoor target, the cadence and
+ * the note. The day card and the session page show them.
+ */
+export function stepExtras(s: WorkoutStep, sport: WorkoutSport, th: ThresholdValues, units: Units = DEFAULT_UNITS): string[] {
+  const parts: string[] = [];
+  for (const t of [s.target2, s.outdoor]) {
+    if (!t) continue;
+    const r = resolveTarget(t, sport, th, units);
+    parts.push(`${t === s.outdoor ? "outdoors " : ""}${r.unit === "bpm" ? `HR ${r.text.replace(/ bpm$/, "")}` : r.text}`);
+  }
+  if (s.cadence) parts.push(`${s.cadence.low}-${s.cadence.high} ${cadenceUnit(sport)}`);
+  if (s.note) parts.push(`“${s.note}”`);
+  return parts;
+}
+
 function stepText(s: WorkoutStep, sport: WorkoutSport, units: Units): string {
   const parts = [stepEndText(s, sport, units)];
   if (STEP_WORD[s.type]) parts.push(STEP_WORD[s.type]);

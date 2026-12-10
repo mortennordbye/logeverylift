@@ -17,6 +17,7 @@ import {
   estimateWorkout,
   mainTarget,
   resolveStepTarget,
+  stepExtras,
   type ResolvedTarget,
   type ThresholdValues,
   type Workout,
@@ -68,6 +69,8 @@ export type PlannedRow = {
   plannedSeconds: number | null;
   plannedMeters: number | null;
   target: ResolvedTarget | null;
+  /** The step's other numbers: HR cap, outdoor target, cadence, note ("HR 130-142", "80-90 rpm"). */
+  more: string[];
 };
 
 /** The planned side of each play step, with targets resolved from the stored anchors. */
@@ -84,6 +87,7 @@ export function plannedRows(workout: Workout, anchors: ThresholdValues, units: U
       plannedSeconds: est.durationComplete && est.durationSeconds > 0 ? est.durationSeconds : null,
       plannedMeters: step.end.type === "distance" ? step.end.meters : est.distanceComplete && est.distanceMeters > 0 ? est.distanceMeters : null,
       target: resolveStepTarget(step, workout.sport, anchors, units),
+      more: stepExtras(step, workout.sport, anchors, units),
     };
   });
 }

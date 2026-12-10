@@ -15,7 +15,7 @@ import { dateLabel } from "@/lib/utils/date-label";
 import { THRESHOLD_LABEL, formatThreshold } from "@/lib/utils/thresholds";
 import { DEFAULT_UNITS, type Units } from "@/lib/utils/units";
 import {
-  cadenceUnit,
+  stepExtras,
   isHardWorkout,
   mainTarget,
   paceTargetSpeed,
@@ -204,14 +204,7 @@ function stepNumbers(s: WorkoutStep, sport: WorkoutSport, th: ThresholdValues, u
   const parts: string[] = [];
   const main = resolveStepTarget(s, sport, th, units);
   if (main) parts.push(main.unit === "bpm" ? `HR ${main.text.replace(/ bpm$/, "")}` : main.text);
-  for (const t of [s.target2, s.outdoor]) {
-    if (!t) continue;
-    const r = resolveTarget(t, sport, th, units);
-    parts.push(`${t === s.outdoor ? "outdoors " : ""}${r.unit === "bpm" ? `HR ${r.text.replace(/ bpm$/, "")}` : r.text}`);
-  }
-  if (s.cadence) parts.push(`${s.cadence.low}-${s.cadence.high} ${cadenceUnit(sport)}`);
-  if (s.note) parts.push(`“${s.note}”`);
-  return parts;
+  return [...parts, ...stepExtras(s, sport, th, units)];
 }
 
 /** The step lines of a day card: how long, then what to do. A repeat is one line. */
