@@ -130,8 +130,8 @@ function steadySample(c: StepCheck): RideStepSample | null {
   const power = c.rows.find((r) => r.metric === "power");
   const watts = c.measured.power;
   const hr = c.measured.hr;
-  // A ramp's plan reads "90 to 135": its target moves, so it says nothing about one power at one heart rate.
-  if (!c.work || !power || / to /.test(power.plan) || c.seconds == null || watts == null || hr == null) return null;
+  // A ramp's target moves, so it says nothing about one power at one heart rate.
+  if (!c.work || c.ramp || !power || c.seconds == null || watts == null || hr == null) return null;
   return { seconds: c.seconds, watts, hr };
 }
 

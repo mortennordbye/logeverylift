@@ -105,9 +105,9 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 /** A weekday block from Mon 2 Nov: the run on Thu and Fri, the ride on Sat. */
-async function week(opts: { slots?: { dayOfWeek: number; program: "run" | "ride"; priority?: "key"; brickWithNext?: boolean }[]; weeks?: number } = {}) {
+async function week(opts: { slots?: { dayOfWeek: number; program: "run" | "ride"; priority?: "key"; brickWithNext?: boolean }[]; weeks?: number; rideWorkout?: unknown } = {}) {
   const run = (await createStepProgram(me, runEx, Z2_RUN)).program.id;
-  const rideP = (await createStepProgram(me, bikeEx, Z2_RIDE)).program.id;
+  const rideP = (await createStepProgram(me, bikeEx, opts.rideWorkout ?? Z2_RIDE)).program.id;
   const slots = opts.slots ?? [
     { dayOfWeek: 4, program: "run" as const },
     { dayOfWeek: 5, program: "run" as const },
@@ -457,8 +457,9 @@ describe("the ride check (D1)", () => {
   }
 
   /** Rides planned Mon to Wed and done on Garmin; the run on Thursday. */
-  async function rides(typeKey: string, watts: number) {
+  async function rides(typeKey: string, watts: number, rideWorkout?: unknown) {
     const { on } = await week({
+      rideWorkout,
       slots: [
         { dayOfWeek: 1, program: "ride" },
         { dayOfWeek: 2, program: "ride" },
@@ -482,6 +483,12 @@ describe("the ride check (D1)", () => {
 
   it("gives no warning for rides within 10%", async () => {
     const thu = await rides("indoor_cycling", 150);
+    expect((await card(thu.id)).proposal.lines?.warning).toBeUndefined();
+  });
+
+  it("leaves out rides planned as a ramp: their target moves", async () => {
+    const ramp = { ...Z2_RIDE, steps: [{ type: "work", end: { type: "time", seconds: 60 * MIN }, ramp: { anchor: "ftp", from: 55, to: 70 } }] };
+    const thu = await rides("indoor_cycling", 170, ramp);
     expect((await card(thu.id)).proposal.lines?.warning).toBeUndefined();
   });
 
