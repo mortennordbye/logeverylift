@@ -15,6 +15,7 @@ import { coachChats, coachChatTurns, plannedSessions, programs } from "@/db/sche
 import { applyCoachChange, refusalText } from "@/lib/coach/apply";
 import { coachSystem } from "@/lib/coach/claude";
 import { CHAT_TOOLS, runChatTool, type ToolContext } from "@/lib/coach/chat-tools";
+import { chatChangeRefusal } from "@/lib/coach/day-workout";
 import { env } from "@/lib/env";
 import { livePlannedSessions } from "@/lib/plan-live";
 import { limitContext } from "@/lib/training-limits";
@@ -58,7 +59,7 @@ How to work:
 5. A missed session is skipped, not stacked. A moved session goes to today or later, never next to another hard session.
 6. Never change strength weights or reps: the progression engine owns them.
 7. Follow coach memory and active injuries. Pain, illness or chest symptoms: tell the athlete to stop and see a doctor.
-8. When the athlete did another sport in place of a planned session, read the Garmin activities, then use propose_swap for that session.
+8. Before a session, to change that day's workout (another sport, or an easier version), use propose_day_workout: read the session's program and get_thresholds first. After a session, when the athlete did another sport in its place, read the Garmin activities, then use propose_swap for that session.
 9. Take FTP, threshold heart rates, max HR, threshold paces and cadences only from get_thresholds, never from coach memory or earlier messages: those can be out of date. Give watts, bpm and paces as get_program or get_thresholds give them, and say which threshold and date they come from.
 
 Writing: plain English, short sentences, active voice, no jargon, no colons in headings, no em dashes. Use weekday names, not dates. Keep answers under 150 words unless the athlete asks for more. Do not repeat a card's text in your answer; say in one line that you proposed it.`;
@@ -299,7 +300,10 @@ export async function decideChatProposal(userId: string, turnId: number, index: 
     if (!p) throw new ChatProposalClosedError("This card is gone.");
     if (p.outcome) throw new ChatProposalClosedError("This card is already answered.");
     let outcome: NonNullable<ChatProposal["outcome"]> = { status: "declined" };
-    if (apply) {
+    // The card's guards again: the session, the plan or the thresholds can have changed since (docs/plans/coach-gaps.md, 4a).
+    const refused = apply ? await chatChangeRefusal(userId, p.change) : null;
+    if (refused) outcome = { status: "refused", why: refused };
+    else if (apply) {
       try {
         await applyCoachChange(userId, COACH_CHAT_CLIENT_ID, p.change, await limitContext(userId));
         outcome = { status: "applied" };

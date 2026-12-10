@@ -6,6 +6,8 @@
 // request, never on which spec sent it:
 // - "skip" in the message: read the next 7 days, then propose to skip the
 //   first coming session, then say so.
+// - "ride" in the message: read today's sessions, then propose an easy
+//   40 min ride for the first planned one, for that day only.
 // - "today" in the message: read today's sessions, then name them.
 // - "break" in the message: an API error.
 // - anything else: one short line.
@@ -44,7 +46,7 @@ function decide(messages) {
   const result = Array.isArray(last.content) ? last.content.find((b) => b.type === "tool_result") : null;
   if (!result) {
     if (/skip/i.test(words)) return { tool: "get_sessions", input: { from: addDays(today, 1), to: addDays(today, 7) } };
-    if (/today/i.test(words)) return { tool: "get_sessions", input: { from: today, to: today } };
+    if (/ride|today/i.test(words)) return { tool: "get_sessions", input: { from: today, to: today } };
     return { text: "Hello from the test coach." };
   }
   const asked = messages[messages.length - 2].content.find((b) => b.type === "tool_use" && b.id === result.tool_use_id);
@@ -58,9 +60,25 @@ function decide(messages) {
       if (!next) return { text: "There is nothing to skip this week." };
       return { text: "Your week is long, so rest once.", tool: "propose_skip", input: { sessionId: next.id, reason: "Test coach says rest." } };
     }
+    if (/ride/i.test(words)) {
+      const next = sessions.find((s) => s.state === "planned");
+      if (!next) return { text: "Nothing is planned today." };
+      const workout = {
+        sport: "bike",
+        steps: [
+          { type: "warmup", end: { type: "time", seconds: 300 }, target: { metric: "power", anchor: "ftp", low: 45, high: 54 } },
+          { type: "work", end: { type: "time", seconds: 1800 }, target: { metric: "power", anchor: "ftp", low: 60, high: 72 }, target2: { metric: "hr", anchor: "lthr", zone: 2 }, cadence: { low: 80, high: 90 } },
+          { type: "cooldown", end: { type: "time", seconds: 300 }, target: { metric: "power", anchor: "ftp", low: 40, high: 50 } },
+        ],
+      };
+      return { text: "An easy ride works.", tool: "propose_day_workout", input: { sessionId: next.id, workout, reason: "Test coach says ride easy." } };
+    }
     const names = sessions.map((s) => s.name ?? s.label ?? s.programName ?? s.program ?? "a session");
     return { text: names.length ? `Today you have ${names.join(" and ")}.` : "Nothing is planned today." };
   }
+  const answer = typeof result.content === "string" ? result.content : (result.content?.[0]?.text ?? "");
+  const refused = /"error":"([^"]*)"/.exec(answer)?.[1];
+  if (refused) return { text: `I could not make that card. ${refused}` };
   return { text: "I proposed it as a card." };
 }
 

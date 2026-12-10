@@ -56,5 +56,13 @@ export async function applyCoachChange(userId: string, clientId: string, c: Appl
     case "add_memory":
       await addCoachMemory(ctx, { kind: c.memoryKind, text: c.text });
       return;
+    // The coach chat's day card (docs/plans/coach-gaps.md, 4a): a hidden one-day program, the day named after it.
+    case "day_workout":
+      await applySessionOp(
+        ctx,
+        { op: "day_steps", id: c.sessionId, workout: c.workout, label: c.workout.name, expectedVersion: c.expectedVersion, ...(c.clearKey && { priority: null }) },
+        limits,
+      );
+      return;
   }
 }

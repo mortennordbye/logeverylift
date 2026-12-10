@@ -755,6 +755,8 @@ export type SessionOp =
       expectedVersion?: number;
       /** null clears a stored priority in the same write (the readiness swap). */
       priority?: null;
+      /** The day's new label (the coach chat's day card names the day after its workout). */
+      label?: string;
       /** Apply only if the session still runs this program, read under its row lock (the readiness swap: app writers keep the version). */
       ifStill?: { programId: number | null; message: string };
     }
@@ -1005,7 +1007,7 @@ async function sessionOpBody(w: PlanWriteSession, ctx: PlanWriteContext, input: 
         if (row.programId !== input.ifStill.programId) throw new SessionInputError(input.ifStill.message);
       }
       const programId = await dayProgramFromWorkout(w, ctx.userId, row.id, input.workout);
-      set = { programId, ...(input.priority === null && { priority: null }) };
+      set = { programId, ...(input.priority === null && { priority: null }), ...(input.label !== undefined && { label: input.label }) };
       break;
     }
     case "set_priority":

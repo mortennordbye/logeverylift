@@ -2,6 +2,7 @@
 
 import { applyChatProposal, declineChatProposal, loadCoachChat, type CoachChatView } from "@/lib/actions/coach-chat";
 import { CHAT_TEXT_MAX, chatCostLine, chatToolLabel, parseSse, type ChatTurnView } from "@/lib/utils/coach-chat";
+import { ChatCardLinesView } from "@/components/features/ChatCardLines";
 import { BackLink } from "@/components/ui/BackLink";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { ArrowLeftRight, ArrowUp, Check, Sparkles, Square } from "lucide-react";
@@ -308,6 +309,7 @@ function ProposalCard({ p, busy, onDecide }: { p: ChatTurnView["proposals"][numb
       </span>
       <p className={`mt-1.5 text-[15px] font-semibold ${o && o.status !== "applied" && o.status !== "refused" ? "text-muted-foreground" : ""}`}>{p.title}</p>
       {p.detail && (!o || o.status === "applied") && <p className="mt-0.5 text-sm">{p.detail}</p>}
+      {p.lines && (!o || o.status === "applied") && <ChatCardLinesView lines={p.lines} />}
       {!o && <p className="mt-0.5 text-sm text-muted-foreground">{p.reason}</p>}
       {o?.status === "refused" && (
         <p role="alert" className="mt-0.5 text-sm text-destructive">
