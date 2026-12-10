@@ -9,7 +9,7 @@
 import { db } from "@/db";
 import { exercises, plannedSessions, programExercises, programSets, programs, workoutSessions, workoutSets } from "@/db/schema";
 import { listInjuries } from "@/lib/athlete-profile";
-import { liveProgramExercises, liveProgramSets, livePrograms, livePlannedSessions } from "@/lib/plan-live";
+import { listedPrograms, liveProgramExercises, liveProgramSets, livePlannedSessions } from "@/lib/plan-live";
 import { PlanNotFoundError, PlanStateError, moveOpenSessionRows, planWrite, slotProgram, versionKey, type PlanWriteContext, type Tx } from "@/lib/plan-revisions";
 import { progressiveSuggestionsFor } from "@/lib/progressive-suggestions";
 import { programLimitScope, withLimits, type LimitContext, type LimitOverride } from "@/lib/training-limits";
@@ -61,7 +61,7 @@ async function readSlot(ex: Executor, userId: string, programExerciseId: number)
     .from(programExercises)
     .innerJoin(programs, eq(programs.id, programExercises.programId))
     .innerJoin(exercises, eq(exercises.id, programExercises.exerciseId))
-    .where(and(eq(programExercises.id, programExerciseId), eq(programs.userId, userId), liveProgramExercises, livePrograms));
+    .where(and(eq(programExercises.id, programExerciseId), eq(programs.userId, userId), liveProgramExercises, listedPrograms));
   if (!row) return null;
   const sets = await ex
     .select({

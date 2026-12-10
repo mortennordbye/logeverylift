@@ -1,4 +1,5 @@
 import {
+  engineAlreadyDoes,
   engineLine,
   engineMovesSameWay,
   loggedLine,
@@ -192,6 +193,27 @@ describe("engineMovesSameWay", () => {
     );
     const reps = plan(slot(), { targetReps: 6 });
     expect(engineMovesSameWay(reps, suggestion({ reason: "progressed-reps", suggestedReps: 6 }), "Bench press")).toContain("already adds reps");
+  });
+
+  it("reads both directions from the plan weight, not the last logged one (code review of #325)", () => {
+    // Plan 80, last session 70 cleared, so the engine goes to 72.5: below the plan.
+    const fromSeventy = suggestion({ reason: "progressed", basedOnWeightKg: 70, suggestedWeightKg: 72.5 });
+    expect(engineMovesSameWay(plan(slot(), { weightKg: 75 }), fromSeventy, "Bench press")).toBe(
+      "The engine already lowers Bench press to 72.5 kg next session. No change is needed.",
+    );
+    expect(engineMovesSameWay(plan(slot(), { weightKg: 85 }), fromSeventy, "Bench press")).toBeNull();
+  });
+
+  it("refuses only when the engine goes as far as the fix, under the as-far rule (owner choice 1)", () => {
+    const fromSeventy = suggestion({ reason: "progressed", basedOnWeightKg: 70, suggestedWeightKg: 72.5 });
+    expect(engineAlreadyDoes(80, 75, 72.5, "direction")).toBe(true);
+    expect(engineAlreadyDoes(80, 75, 72.5, "as-far")).toBe(true);
+    expect(engineAlreadyDoes(80, 70, 72.5, "direction")).toBe(true);
+    expect(engineAlreadyDoes(80, 70, 72.5, "as-far")).toBe(false);
+    expect(engineAlreadyDoes(80, 85, 82.5, "as-far")).toBe(false);
+    expect(engineAlreadyDoes(80, 85, 87.5, "as-far")).toBe(true);
+    expect(engineAlreadyDoes(80, 70, 80, "direction")).toBe(false);
+    expect(engineMovesSameWay(plan(slot(), { weightKg: 75 }), fromSeventy, "Bench press")).not.toBeNull();
   });
 
   it("lets through a change against the engine's direction, or when it holds", () => {

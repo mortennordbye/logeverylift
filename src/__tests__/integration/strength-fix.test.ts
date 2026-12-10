@@ -143,6 +143,8 @@ describe("propose_strength_fix and Apply", () => {
     { name: "on the day of the heavy session", heavy: ["2026-12-10T16:00:00Z", "2026-12-10T17:00:00Z"], fix: "2026-12-10T19:00:00Z", today: "2026-12-10" },
     // 21:00 to 22:00 Oslo, corrected at 00:30 Oslo the next day: still 10 Dec in UTC.
     { name: "just after midnight in the user's time zone", heavy: ["2026-12-10T20:00:00Z", "2026-12-10T21:00:00Z"], fix: "2026-12-10T23:30:00Z", today: "2026-12-11" },
+    // 17:00 to 18:00 Oslo, corrected at 17:30 Oslo during the workout (code review of #325).
+    { name: "during the heavy workout", heavy: ["2026-12-10T16:00:00Z", "2026-12-10T17:00:00Z"], fix: "2026-12-10T16:30:00Z", today: "2026-12-10" },
   ];
   for (const c of cases) {
     it(`80 kg, fix to 70 kg ${c.name}, log 70 × 5: the engine holds 70 kg, then moves to 72.5 kg after a second clear`, async () => {
@@ -239,6 +241,14 @@ describe("propose_strength_fix and Apply", () => {
     const e = await apply(card!).catch((x: unknown) => x);
     expect(refusalText(e)).toBe("The engine already lowers Bench press to 72.5 kg next session. No change is needed.");
     expect((await liveSets())[3].weightKg).toBe("80.00");
+  });
+
+  it("never proposes on a one-day copy of a dated session, which the athlete's lists do not show", async () => {
+    await db.update(programs).set({ forPlannedSessionId: 1 }).where(eq(programs.id, programId));
+    const ctx: ToolContext = { userId: me, today: "2026-12-10", proposals: [] };
+    const out = await runChatTool(ctx, "propose_strength_fix", { programExerciseId: slotId, patch: { weightKg: 70 }, reason: "x" });
+    expect(out).toMatchObject({ error: expect.stringContaining("No such exercise") });
+    expect(ctx.proposals).toHaveLength(0);
   });
 
   it("never proposes on another user's exercise", async () => {

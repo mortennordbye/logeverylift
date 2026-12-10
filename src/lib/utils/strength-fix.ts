@@ -390,22 +390,33 @@ export function planStrengthFix(slot: FixSlot, patch: StrengthPatch, lastLoggedK
 const WEIGHT_MOVES: ReadonlySet<SetSuggestion["reason"]> = new Set(["progressed", "deload", "re-approach", "reset"]);
 
 /**
+ * When the engine "already does" a weight fix. "direction": its next weight
+ * moves away from the plan weight the same way as the fix. "as-far": it also
+ * goes at least as far as the fix. Owner choice 1 in docs/plans/coach-gaps.md
+ * is still open; a yes there switches ENGINE_REFUSAL to "as-far".
+ */
+export type EngineRefusal = "direction" | "as-far";
+export const ENGINE_REFUSAL: EngineRefusal = "direction";
+
+export function engineAlreadyDoes(planKg: number, fixKg: number, engineKg: number, rule: EngineRefusal = ENGINE_REFUSAL): boolean {
+  const fix = Math.sign(fixKg - planKg);
+  if (fix === 0 || Math.sign(engineKg - planKg) !== fix) return false;
+  return rule === "direction" || (fix < 0 ? engineKg <= fixKg : engineKg >= fixKg);
+}
+
+/**
  * The refusal when the engine already moves the same way as the patch: a
  * lower weight when its next step is already lower, a higher one when its
  * next step is already higher, more reps when it already adds reps. Null
- * otherwise. Directions are read against the last logged weight, which is
- * what the engine builds from.
+ * otherwise. Both directions are read from the plan weight, which is what the
+ * fix changes (`engineAlreadyDoes`).
  */
 export function engineMovesSameWay(plan: FixPlan, s: SetSuggestion | null, exerciseName: string): string | null {
   if (!s) return null;
-  const base = s.basedOnWeightKg;
   const weightMove = WEIGHT_MOVES.has(s.reason) || (s.reason === "retry" && s.suggestedReps === undefined);
-  if (plan.weight && weightMove && base > 0) {
-    const engine = Math.sign(s.suggestedWeightKg - base);
-    const fix = Math.sign(plan.weight.to - base);
-    if (engine !== 0 && engine === fix) {
-      return `The engine already ${engine < 0 ? "lowers" : "raises"} ${exerciseName} to ${kg(s.suggestedWeightKg)} kg next session. No change is needed.`;
-    }
+  if (plan.weight && weightMove && engineAlreadyDoes(plan.weight.from, plan.weight.to, s.suggestedWeightKg)) {
+    const lowers = s.suggestedWeightKg < plan.weight.from;
+    return `The engine already ${lowers ? "lowers" : "raises"} ${exerciseName} to ${kg(s.suggestedWeightKg)} kg next session. No change is needed.`;
   }
   if (plan.reps && s.reason === "progressed-reps" && s.suggestedReps !== undefined) {
     const to = Number(plan.reps.to.split(" ")[0]);

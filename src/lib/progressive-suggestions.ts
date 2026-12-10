@@ -219,7 +219,7 @@ export async function progressiveSuggestionsFor(
         feeling: row.feeling,
         sets: [],
         prescribedWorkingSets: row.prescribedWorkingSets,
-        completedAt: new Date(row.endTime ?? row.startTime).toISOString(),
+        startedAt: new Date(row.startTime).toISOString(),
       };
       openSessions.set(key, session);
       const list = windows.get(slotId);
@@ -321,9 +321,9 @@ export async function progressiveSuggestionsFor(
       plannedWeights: Object.fromEntries(
         working.map((w) => [w.setNumber, w.weightKg != null ? Number(w.weightKg) : null]),
       ),
-      // E-13. Compared with the time each session was finished, not its
-      // date: a correction made later on the day of a session must hold that
-      // session inert too. The engine holds anything older inert rather than
+      // E-13. Compared with the time each session was started, not its date
+      // or its end: a correction made during a session or later that day must
+      // hold that session inert too. The engine holds anything older inert rather than
       // re-judging it under a rule that did not apply at the time.
       configChangedAt: ps.progressionConfigAt ? ps.progressionConfigAt.toISOString() : null,
       peakDurationSeconds: ps.peakDurationSeconds,

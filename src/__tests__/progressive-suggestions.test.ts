@@ -2389,14 +2389,14 @@ describe("buildSuggestion — the config stamp", () => {
     expect(r?.sessions).toHaveLength(3);
   });
 
-  it("compares by the time a session was finished, so a change later the same day holds it inert", () => {
+  it("compares by the time a session was started, so a change later the same day holds it inert", () => {
     // A heavier session, then a lower weight the same evening, then one clear
     // at it. Compared by date the heavy session counted, and the engine
     // offered its weight back as a retry (docs/plans/coach-gaps.md, package 5).
     const window = [
-      { ...makeSession({ actualReps: 5, targetReps: 5, weightKg: "70.00", date: "2024-01-05" }), completedAt: "2024-01-05T17:00:00.000Z" },
-      { ...makeSession({ actualReps: 5, targetReps: 5, weightKg: "80.00", date: "2024-01-03" }), completedAt: "2024-01-03T17:00:00.000Z" },
-      { ...makeSession({ actualReps: 5, targetReps: 5, weightKg: "80.00", date: "2024-01-01" }), completedAt: "2024-01-01T17:00:00.000Z" },
+      { ...makeSession({ actualReps: 5, targetReps: 5, weightKg: "70.00", date: "2024-01-05" }), startedAt: "2024-01-05T17:00:00.000Z" },
+      { ...makeSession({ actualReps: 5, targetReps: 5, weightKg: "80.00", date: "2024-01-03" }), startedAt: "2024-01-03T17:00:00.000Z" },
+      { ...makeSession({ actualReps: 5, targetReps: 5, weightKg: "80.00", date: "2024-01-01" }), startedAt: "2024-01-01T17:00:00.000Z" },
     ];
     const r = buildSuggestion(window, makePs({ targetReps: 5, configChangedAt: "2024-01-03T19:00:00.000Z" }), null);
     expect(r?.reason).toBe("held");
@@ -2404,8 +2404,8 @@ describe("buildSuggestion — the config stamp", () => {
     expect(r?.sessions?.[1].unknownReason).toBe("reconfigured");
   });
 
-  it("still counts a session finished after the change on the same day", () => {
-    const window = cleared().map((s, i) => ({ ...s, completedAt: `${s.date}T${i === 0 ? "20" : "10"}:00:00.000Z` }));
+  it("still counts a session started after the change on the same day", () => {
+    const window = cleared().map((s, i) => ({ ...s, startedAt: `${s.date}T${i === 0 ? "20" : "10"}:00:00.000Z` }));
     const r = buildSuggestion(window, makePs({ advance: "load", configChangedAt: "2024-01-03T12:00:00.000Z" }), null);
     expect(r?.hitsAchieved).toBe(1);
     expect(r?.sessions?.[0].status).toBe("cleared");
