@@ -221,6 +221,25 @@ describe("the day card", () => {
     expect(restored.sessions).toEqual(before.sessions);
   });
 
+  it("a card applied after an Undo starts a new change set, so it keeps its own Undo", async () => {
+    const { on } = await week();
+    const thu = on(TODAY);
+    const a = await card(thu.id);
+    expect((await applyChatProposal({ turnId: a.turnId, index: 0 })).success).toBe(true);
+    const first = await getAssistantChanges();
+    const setA = first.success ? first.data[0].changeSetId : "";
+    expect((await undoPlanChangeSet({ changeSetId: setA })).success).toBe(true);
+
+    // Within the 30 min an assistant's writes share a change set, but never one that was undone.
+    const b = await card(thu.id, ride(55, 65, 40 * MIN));
+    expect((await applyChatProposal({ turnId: b.turnId, index: 0 })).success).toBe(true);
+    const feed = await getAssistantChanges();
+    expect(feed.success && feed.data.map((c) => ({ same: c.changeSetId === setA, undone: c.undone }))).toEqual([
+      { same: false, undone: false },
+      { same: true, undone: true },
+    ]);
+  });
+
   it("goes back to the model as an error when a guard fails, and stores no card", async () => {
     const { on } = await week();
     const thu = on(TODAY);

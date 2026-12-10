@@ -87,6 +87,13 @@ import { randomUUID } from "node:crypto";
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Executor = typeof db | Tx;
 
+/**
+ * The change set id of the revisions an undo of a set writes. The feed reads
+ * it to mark the set undone, and an assistant's next write never joins a set
+ * that has one.
+ */
+const undoChangeSetId = (changeSetId: string) => `undo:${changeSetId}`;
+
 export type PlanWriteContext = {
   userId: string;
   writer: PlanWriter;
@@ -362,7 +369,15 @@ export class PlanWriteSession {
         )
         .orderBy(desc(planRevisions.id))
         .limit(1);
-      this.changeSet = changeSetFor(last ?? null, new Date(), () => `mcp:${randomUUID()}`);
+      // A set the user undid is closed: a later write starts a new one, with its own Undo.
+      const [undone] = last?.changeSetId
+        ? await this.tx
+            .select({ id: planRevisions.id })
+            .from(planRevisions)
+            .where(and(eq(planRevisions.userId, this.ctx.userId), eq(planRevisions.changeSetId, undoChangeSetId(last.changeSetId))))
+            .limit(1)
+        : [];
+      this.changeSet = changeSetFor(undone ? null : (last ?? null), new Date(), () => `mcp:${randomUUID()}`);
     } else {
       this.changeSet = `${this.ctx.writer}:${randomUUID()}`;
     }
@@ -1875,9 +1890,6 @@ async function liveForUndo(w: PlanWriteSession, target: PlanTarget): Promise<boo
   const [row] = await w.tx.select({ deletedAt: table.deletedAt }).from(table).where(eq(table.id, target.id));
   return row != null && row.deletedAt == null;
 }
-
-/** The change set id of the revisions an undo of a set writes; the feed reads it to mark the set undone. */
-const undoChangeSetId = (changeSetId: string) => `undo:${changeSetId}`;
 
 /**
  * Undo a whole change set: every object it touched goes back to how it was
