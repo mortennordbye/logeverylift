@@ -23,6 +23,8 @@ const callAction = vi.fn();
 vi.mock("@/lib/utils/stale-bundle", () => ({ callAction: (p: Promise<unknown>) => callAction(p) }));
 vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => null }));
 
+const plain = (t: string | null) => (t ?? "").replace(/\u00a0/g, " ");
+
 const DAY_CARD: ChatTurnView["proposals"][number] = {
   title: "Run aerobic on Thu becomes Easy ride Z2",
   detail: null,
@@ -66,9 +68,9 @@ describe("the day card", () => {
     expect(within(card).getByText("Proposed change")).toBeTruthy();
     expect(within(card).getByText("Run aerobic on Thu becomes Easy ride Z2")).toBeTruthy();
     expect(within(card).getByTestId("card-scope").textContent).toBe("This day only. The program and other days stay.");
-    expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["10 minWarm-up · 90-108 W", "45 min120-144 W · HR 130-142 · 80-90 rpm"]);
-    expect(within(card).getByTestId("card-data").textContent).toContain("From FTP 200 W (1 Oct)");
-    expect(within(card).getByTestId("card-warning").textContent).toBe("Check Your steady rides at HR 132 to 138 averaged 165 W.");
+    expect(within(card).getAllByRole("listitem").map((li) => plain(li.textContent))).toEqual(["10 minWarm-up · 90-108 W", "45 min120-144 W · HR 130-142 · 80-90 rpm"]);
+    expect(plain(within(card).getByTestId("card-data").textContent)).toContain("From FTP 200 W (1 Oct)");
+    expect(plain(within(card).getByTestId("card-warning").textContent)).toBe("Check Your steady rides at HR 132 to 138 averaged 165 W.");
 
     fireEvent.click(within(card).getByRole("button", { name: "Apply" }));
     expect(await within(card).findByText("Applied")).toBeTruthy();
@@ -89,6 +91,15 @@ describe("the day card", () => {
     expect(await within(card).findByText("Could not apply")).toBeTruthy();
     expect(within(card).getByRole("alert").textContent).toBe("Your thresholds changed after this card. Ask the coach for a new one.");
     expect(within(card).queryByTestId("card-steps")).toBeNull();
+  });
+
+  it("keeps a number on one line with its unit or month", async () => {
+    loadCoachChat.mockResolvedValue({ success: true, data: view([DAY_CARD]) });
+    render(<CoachChatClient sessionId={null} />);
+    const card = await screen.findByTestId("coach-chat-card");
+    expect(within(card).getByTestId("card-data").textContent).toContain("From FTP 200 W (1 Oct) and Threshold HR, bike 160 bpm (1 Oct).This card 55 min · the plan 65 min.");
+    expect(within(card).getByTestId("card-warning").textContent).toContain("averaged 165 W.");
+    expect(within(card).getAllByRole("listitem")[1].textContent).toBe("45 min120-144 W · HR 130-142 · 80-90 rpm");
   });
 
   it("shows a card without lines as before", async () => {

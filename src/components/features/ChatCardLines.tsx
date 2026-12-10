@@ -5,6 +5,13 @@ import type { ChatCardLines } from "@/lib/utils/coach-chat";
  * 6), each part on its own so another card kind can use it: the scope line,
  * the steps, the data lines and the warning box. The server builds the text.
  */
+const UNIT_AFTER_NUMBER = /(\d) (?=(?:W|bpm|rpm|min|s|m|km|kg|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b)/g;
+
+/** The text with a no-break space after each number that a unit or month follows, so "40 min" never splits over two lines. */
+export function keepUnits(text: string): string {
+  return text.replace(UNIT_AFTER_NUMBER, "$1\u00a0");
+}
+
 export function ChatCardLinesView({ lines }: { lines: ChatCardLines }) {
   return (
     <>
@@ -31,8 +38,8 @@ export function CardSteps({ steps }: { steps: NonNullable<ChatCardLines["steps"]
     <ul className="mt-2 text-sm" data-testid="card-steps">
       {steps.map((s, i) => (
         <li key={i} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 border-t border-hairline py-1.5 first:border-t-0 first:pt-0">
-          <span className="font-semibold">{s.lead}</span>
-          <span className="break-words">{s.text}</span>
+          <span className="font-semibold">{keepUnits(s.lead)}</span>
+          <span className="break-words">{keepUnits(s.text)}</span>
         </li>
       ))}
     </ul>
@@ -44,7 +51,7 @@ export function CardData({ lines }: { lines: string[] }) {
   return (
     <div className="mt-1.5 flex flex-col gap-0.5 text-[13px]" data-testid="card-data">
       {lines.map((l, i) => (
-        <p key={i}>{l}</p>
+        <p key={i}>{keepUnits(l)}</p>
       ))}
     </div>
   );
@@ -53,8 +60,8 @@ export function CardData({ lines }: { lines: string[] }) {
 /** A conflict in the data, with the numbers. */
 export function CardWarning({ label, text }: { label: string; text: string }) {
   return (
-    <p className="mt-2 rounded-[10px] bg-destructive/10 px-2.5 py-1.5 text-[13px]" data-testid="card-warning">
-      <span className="font-semibold text-destructive">{label}</span> {text}
+    <p className="mt-2 mb-1 rounded-[10px] bg-destructive/10 px-2.5 py-1.5 text-[13px]" data-testid="card-warning">
+      <span className="font-semibold text-destructive">{label}</span> {keepUnits(text)}
     </p>
   );
 }
