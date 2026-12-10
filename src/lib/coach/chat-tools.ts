@@ -20,7 +20,7 @@ import { COACH_MEMORY_KINDS_OUT, MAX_CHANGES, REASON_MAX, coachChangeSchema } fr
 import { chatProposalTitle, type ChatChange, type ChatProposal } from "@/lib/utils/coach-chat";
 import { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
 /** The most days one get_sessions call reads. */
@@ -130,8 +130,12 @@ async function ownSession(userId: string, id: number) {
   return s ?? null;
 }
 
-async function ownProgramName(userId: string, id: number): Promise<string | null> {
-  const [p] = await db.select({ name: programs.name }).from(programs).where(and(eq(programs.id, id), eq(programs.userId, userId), livePrograms));
+/** A live program's name, when the session may run it: never another session's one-day copy. */
+async function ownProgramName(userId: string, id: number, sessionId: number): Promise<string | null> {
+  const [p] = await db
+    .select({ name: programs.name })
+    .from(programs)
+    .where(and(eq(programs.id, id), eq(programs.userId, userId), livePrograms, or(isNull(programs.forPlannedSessionId), eq(programs.forPlannedSessionId, sessionId))));
   return p?.name ?? null;
 }
 
@@ -207,7 +211,7 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       if (name === "propose_skip") return propose(ctx, coachChangeSchema.parse({ kind: "skip_session", ...base }), label);
       const d = a.data as z.infer<typeof inputs.propose_change>;
       if (d.programId == null && d.label == null && d.notes == null) return { error: "Give a programId, a label or notes." };
-      const program = d.programId != null ? await ownProgramName(userId, d.programId) : null;
+      const program = d.programId != null ? await ownProgramName(userId, d.programId, s.id) : null;
       if (d.programId != null && !program) return { error: "No such program." };
       return propose(ctx, coachChangeSchema.parse({ kind: "change_session", ...base, programId: d.programId, label: d.label, notes: d.notes }), label, program);
     }
