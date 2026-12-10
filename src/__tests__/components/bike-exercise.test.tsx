@@ -71,7 +71,7 @@ describe("BikeExercise", () => {
     expect(screen.getByTestId("ride-mode").textContent).toBe("Outdoor");
     expect(screen.queryByTestId("ride-profile")).toBeNull();
     expect(screen.getByTestId("ride-summary").textContent).toContain("LTHR 171");
-    expect(targets()).toEqual(["HR under 139", "HR 139-152", "Effort 2 · easy spin"]);
+    expect(targets()).toEqual(["HR under 139", "HR 139-153", "Effort 2 · easy spin"]);
     expect(screen.getByText("Z2-3 · 135-146 W with a power meter")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Change to Indoor trainer" }));
     expect(screen.getByTestId("ride-mode").textContent).toBe("Indoor trainer");

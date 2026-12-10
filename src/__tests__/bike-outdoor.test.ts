@@ -41,14 +41,14 @@ describe("outdoorTarget", () => {
     expect(outdoorTarget({ type: "work", end: time(600), free: true }, 600, withHr)).toEqual(easy);
   });
   it("work of 5 min or more in zone 2 to 4: the heart rate range of the same zone", () => {
-    expect(outdoorTarget(work(60, 70), 900, withHr)?.main.text).toBe("HR 139-152");
+    expect(outdoorTarget(work(60, 70), 900, withHr)?.main.text).toBe("HR 139-153");
     // 75% FTP is the top of zone 2 (Coggan), so 75-80% rides at the zone 2 heart rate.
-    expect(outdoorTarget(work(75, 80), 300, withHr)?.main.text).toBe("HR 139-152");
-    expect(outdoorTarget(work(76, 80), 300, withHr)?.main.text).toBe("HR 154-159");
-    expect(outdoorTarget(work(95, 100), 600, withHr)).toEqual({ main: expect.objectContaining({ low: 161, high: 169, text: "HR 161-169" }), second: null });
+    expect(outdoorTarget(work(75, 80), 300, withHr)?.main.text).toBe("HR 139-153");
+    expect(outdoorTarget(work(76, 80), 300, withHr)?.main.text).toBe("HR 154-160");
+    expect(outdoorTarget(work(95, 100), 600, withHr)).toEqual({ main: expect.objectContaining({ low: 161, high: 170, text: "HR 161-170" }), second: null });
   });
   it("work of 3 to 5 min in zone 2 to 4: the heart rate range and the effort as a second line", () => {
-    expect(outdoorTarget(work(91, 95), 240, withHr)).toEqual({ main: expect.objectContaining({ text: "HR 161-169" }), second: expect.objectContaining({ text: "Effort 7" }) });
+    expect(outdoorTarget(work(91, 95), 240, withHr)).toEqual({ main: expect.objectContaining({ text: "HR 161-170" }), second: expect.objectContaining({ text: "Effort 7" }) });
   });
   it("work under 3 min, or zone 5 and above: an effort", () => {
     expect(outdoorTarget(work(110, 120), 600, withHr)?.main.text).toBe("Effort 8");
@@ -70,5 +70,18 @@ describe("outdoorTarget", () => {
     expect(outdoorTarget({ ...work(75, 80), outdoor: { metric: "rpe", anchor: "absolute", low: 5, high: 6 } }, 900, withHr)?.main.text).toBe("Effort 5-6");
     expect(outdoorTarget({ type: "rest", end: time(60) }, 60, withHr)).toBeNull();
     expect(outdoorTarget({ type: "work", end: time(600), target: { metric: "cadence", anchor: "absolute", low: 90, high: 100 } }, 600, withHr)).toBeNull();
+  });
+});
+
+describe("outdoor heart rate zones touch", () => {
+  it("each zone starts one above the last one's top, and the cap ends where zone 2 starts, at any LTHR", () => {
+    const zoneStep = (zone: number): WorkoutStep => ({ type: "work", end: time(900), target: { metric: "power", anchor: "ftp", zone } });
+    const warmup: WorkoutStep = { ...work(50, 60), type: "warmup" };
+    for (const lthr of [150, 160, 163, 171, 177, 186]) {
+      const th = { ftp: 200, lthr_bike: lthr };
+      const [z2, z3, z4] = [2, 3, 4].map((z) => outdoorTarget(zoneStep(z), 900, th)!.main);
+      const cap = outdoorTarget(warmup, 900, th)!.main;
+      expect({ lthr, cap: cap.high, z3: z3.low, z4: z4.low }).toEqual({ lthr, cap: z2.low, z3: z2.high! + 1, z4: z3.high! + 1 });
+    }
   });
 });

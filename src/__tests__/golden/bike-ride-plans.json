@@ -81,9 +81,9 @@
     "target2": null,
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,
@@ -168,9 +168,9 @@
     "target2": null,
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,
@@ -255,9 +255,9 @@
     "target2": null,
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,
@@ -399,9 +399,9 @@
     "target2": null,
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,
@@ -486,9 +486,9 @@
     "target2": null,
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,
@@ -573,9 +573,9 @@
     "target2": null,
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,
@@ -1350,9 +1350,9 @@
     },
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,
@@ -1577,9 +1577,9 @@
     },
     "outdoor": {
      "low": 149,
-     "high": 153,
+     "high": 155,
      "unit": "bpm",
-     "text": "HR 149-153",
+     "text": "HR 149-155",
      "missing": null
     },
     "outdoor2": null,

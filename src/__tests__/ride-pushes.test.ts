@@ -78,13 +78,13 @@ describe("ridePushSchedule", () => {
     const steps = [STEPS[0], { type: "work", end: { type: "distance", meters: 10000 }, target: { metric: "power", anchor: "ftp", low: 75, high: 81 } }, STEPS[2]];
     const rows = schedule(plan(steps, "outdoor"), [ev("start", T)], s(100));
     expect(rows.map((r) => r.kind)).toEqual(["minute_left", "step"]);
-    expect(rows[1].title).toBe("HR 139-152 · Work · 10 km");
+    expect(rows[1].title).toBe("HR 139-153 · Work · 10 km");
   });
 
   it("outdoors: the outdoor target in place of the watts", () => {
     const rows = schedule(plan(STEPS, "outdoor"), [ev("start", T)], s(100));
-    expect(rows[0].title).toBe("1 min left · next HR 139-152 · Work");
-    expect(rows[1].title).toBe("HR 139-152 · Work · 15 min");
+    expect(rows[0].title).toBe("1 min left · next HR 139-153 · Work");
+    expect(rows[1].title).toBe("HR 139-153 · Work · 15 min");
     expect(rows[3].title).toBe("Effort 2 · Easy · 5 min");
   });
 

@@ -298,7 +298,9 @@ As built (#326):
   both when they differ.
 - Zone rounding: a zone target now runs in whole watts or bpm up to one below the next zone's
   first value, as `runHrZoneOf` counts it, so zones touch (run LTHR 170: Z1 up to 144, Z2 from
-  145). This holds for power, bike HR and run HR, so every zone top in the app moved up by one.
+  145). This holds for power, bike HR and run HR, and for the heart rate bands the bike screens
+  derive for outdoor rides (`outdoorTarget` in `src/lib/utils/bike-outdoor.ts`), so every zone top
+  in the app moved up by one and the session check shows the same numbers as the card.
 - The ride check leaves out ramps by the step check's `ramp` flag.
 - "Undone": an undo writes its revisions with the change set id `undo:<set id>`. Changes shows
   that set as Undone with no Undo, and an undone set is closed: the assistant's next write starts
