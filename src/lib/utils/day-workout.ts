@@ -112,7 +112,11 @@ export type WorkoutProfile = {
   topWork: number | null;
   /** Seconds per zone of every step but rest. */
   workSeconds: ReadonlyMap<number, number>;
-  /** Steps but rest with no power, pace or heart rate zone. */
+  /**
+   * Work steps with no power, pace or heart rate zone (every step but rest
+   * when none is work). A warm-up or cool-down with no target has no zone to
+   * count, as in a stored program; one with a target counts.
+   */
   unzonedWork: number;
   /** Intervals or zone 4 work (isHardWorkout). */
   hard: boolean;
@@ -120,6 +124,7 @@ export type WorkoutProfile = {
 
 export function workoutProfile(ws: Workout[], th: ThresholdValues): WorkoutProfile {
   const steps = ws.flatMap((w) => placed(w).map((p) => ({ ...p, sport: w.sport })));
+  const anyWork = steps.some((p) => p.step.type === "work");
   let seconds: number | null = 0;
   let topWork: number | null = null;
   let unzonedWork = 0;
@@ -130,7 +135,7 @@ export function workoutProfile(ws: Workout[], th: ThresholdValues): WorkoutProfi
     if (p.step.type === "rest") continue;
     const zone = stepZone(p.step, p.sport, th);
     if (zone === null) {
-      unzonedWork++;
+      if (!anyWork || p.step.type === "work") unzonedWork++;
       continue;
     }
     topWork = Math.max(topWork ?? 0, zone);

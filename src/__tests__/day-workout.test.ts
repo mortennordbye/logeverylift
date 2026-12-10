@@ -204,6 +204,20 @@ describe("notHarderProblems against an HR zone 2 run of 65 min", () => {
     // A recovery step above the plan's hardest zone is refused like work.
     const z3 = w({ v: 2, sport: "bike", name: "x", steps: [{ type: "work", end: { type: "time", seconds: 20 * MIN }, target: power(2) }, { type: "recovery", end: { type: "time", seconds: 20 * MIN }, target: power(3) }] });
     expect(notHarderProblems([z3], [{ name: "the plan", workouts: [ride(60, 72)] }], TH)).toEqual(["Work in zone 3 is harder than the plan, whose hardest work is zone 2."]);
+    // A stored program's warm-up and cool-down with no target still pass (propose_change); only work needs one.
+    const plain = w({
+      v: 2,
+      sport: "bike",
+      name: "x",
+      steps: [
+        { type: "warmup", end: { type: "time", seconds: 10 * MIN } },
+        { type: "work", end: { type: "time", seconds: 40 * MIN }, target: power(2) },
+        { type: "cooldown", end: { type: "time", seconds: 10 * MIN } },
+      ],
+    });
+    expect(notHarderProblems([plain], PLAN, TH)).toEqual([]);
+    const noWork = w({ v: 2, sport: "bike", name: "x", steps: [{ type: "warmup", end: { type: "time", seconds: 40 * MIN } }] });
+    expect(notHarderProblems([noWork], PLAN, TH)).toEqual(["Every work step needs a power, pace or heart rate target on a stored threshold."]);
   });
 
   it("refuses a reference with no steps, no planned time or no zones", () => {
