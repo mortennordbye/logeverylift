@@ -99,13 +99,15 @@ export type ThresholdWeek = {
  * The watch keeps a cycling zone profile and a default one for the other
  * sports, and each activity carries its own profile's values. Taking the
  * newest activity of any sport made a value flip after each ride. The default
- * profile: the newest run of the last THRESHOLD_DAYS, else the newest activity
- * that is not a ride or a swim (a swim can have a profile of its own). Acts are
- * in date order.
+ * profile: the newest run, else the newest activity that is not a ride or a
+ * swim (a swim can have a profile of its own). Only activities of the last
+ * THRESHOLD_DAYS count, so an old value never beats a fresh one. Acts are in
+ * date order.
  */
 function newestWatch(acts: TrendActivity[], profile: "default" | "cycling" | "swim", pick: (a: TrendActivity) => number | null | undefined): number | null {
+  const since = acts.length ? addDays(acts[acts.length - 1].day, -(THRESHOLD_DAYS - 1)) : "";
   const newest = (ok: (a: TrendActivity) => boolean) => {
-    for (let i = acts.length - 1; i >= 0; i--) {
+    for (let i = acts.length - 1; i >= 0 && acts[i].day >= since; i--) {
       const v = pick(acts[i]);
       if (v && ok(acts[i])) return v;
     }
@@ -113,11 +115,10 @@ function newestWatch(acts: TrendActivity[], profile: "default" | "cycling" | "sw
   };
   if (profile === "cycling") return newest((a) => a.sport === "bike");
   if (profile === "swim") return newest((a) => a.sport === "swim");
-  const since = acts.length ? addDays(acts[acts.length - 1].day, -(THRESHOLD_DAYS - 1)) : "";
-  return newest((a) => a.sport === "run" && a.day >= since) ?? newest((a) => a.sport !== "bike" && a.sport !== "swim");
+  return newest((a) => a.sport === "run") ?? newest((a) => a.sport !== "bike" && a.sport !== "swim");
 }
 
-/** The max HR the watch uses, from its default profile; from the cycling or swim profile only when there is nothing else. */
+/** The max HR the watch uses in the last 90 days, from its default profile; from the cycling or swim profile only when there is nothing else. */
 export function watchMaxHr(acts: TrendActivity[]): number | null {
   const pick = (a: TrendActivity) => a.watchMaxHr;
   return newestWatch(acts, "default", pick) ?? newestWatch(acts, "cycling", pick) ?? newestWatch(acts, "swim", pick);

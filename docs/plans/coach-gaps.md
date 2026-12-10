@@ -42,12 +42,11 @@ This brief is written to be built in fresh sessions with no conversation history
 
 ## 1. Why
 
-On 2026-12-09 the owner forgot their running shoes at the gym and asked the in-app coach chat to
-turn the planned zone 2 run into a ride, with watts, cadence and zones to follow. The chat said
-it could only change a session's name and notes. That was wrong: `propose_change` can already
-put another existing program on the day, but no chat tool can build a workout. It then gave
-targets as text only, from threshold values it took from two coach memory entries that were out
-of date. The stored thresholds had changed since, and no chat tool reads thresholds.
+A user asked the in-app coach chat to turn a planned zone 2 run into a ride, with watts, cadence
+and zones to follow. The chat said it could only change a session's name and notes. That was
+wrong: `propose_change` can already put another existing program on the day, but no chat tool can
+build a workout. It then gave targets as text only, from threshold values in coach memory entries
+that were out of date. The stored thresholds had changed since, and no chat tool reads thresholds.
 
 The owner widened the ask:
 
@@ -58,14 +57,14 @@ The owner widened the ask:
 - If the athlete trains off plan, the coach must notice and say so.
 - Validate the plan, and battle-test it from every angle.
 
-The owner's data showed the off-plan case at once: the long rides were well above the planned
-power while HR was in zone 2, and the tempo blocks were above plan too. The step check marked
-them "over", but only the Home "Last session" widget reads `sessionVerdict`, and the owner's
-Home hides it. The after-workout coach and the chat see only the band, which judges time.
+Real data shows the off-plan case: rides can run above the planned power at a low HR, and
+tempo blocks can run above plan too. The step check marks them "over", but only the Home "Last
+session" widget reads `sessionVerdict`, and a user can hide that widget. The after-workout coach
+and the chat see only the band, which judges time.
 
-The same data showed a second conflict: the planned zone 2 run band from the stored run LTHR is
-higher than the HR of the owner's real easy runs. Either the thresholds are off or the zones
-differ by sport; the FTP and threshold tests the coach memory plans for December decide it.
+The same data can show a second conflict: the planned zone 2 run band from the stored run LTHR
+can be higher than the HR of a user's real easy runs. Either the thresholds are off or the zones
+differ by sport; a threshold test decides it.
 
 ## 2. Two kinds of change (the owner, 2026-12-09)
 
@@ -154,9 +153,9 @@ Garmin max HR and run LTHR flipped after each ride (seen in prod). The race paci
   value. Bike LTHR never takes a run value.
 - `watchMaxHr` *new* takes max HR from the default profile, and from the cycling or swim profile
   only when there is nothing else.
-- The default profile is the newest run of the last 90 days, else the newest activity that is
-  not a ride or a swim (an old run must not beat a fresh value; a swim can have a profile of its
-  own).
+- The default profile is the newest run, else the newest activity that is not a ride or a swim
+  (a swim can have a profile of its own). Only activities of the last 90 days count, for every
+  profile, so an old value never beats a fresh one.
 - Race pacing now takes the watch LTHR from the 90-day window, like the estimates. Say so in the
   PR.
 - Tests in `src/__tests__/garmin-trends.test.ts`: alternating rides and other sports, an old
@@ -304,7 +303,7 @@ Every test must pass before its package merges.
 
 | Package | Test |
 |---|---|
-| 1 | Alternating rides and other sports give one stable max HR and run LTHR; an old run does not beat a fresh value; a swim never counts (built, passing). |
+| 1 | Alternating rides and other sports give one stable max HR and run LTHR; an old run does not beat a fresh value; an old activity of any sport does not beat a fresh ride; a swim never counts (built, passing). |
 | 1b | A session cannot be given another session's day copy. Restoring one revision of a swapped session leaves no session on a deleted program. |
 | 2 | A ride a few watts over, a ramp, a free spin and a test give no report; a real pattern gives one report, once; the after-workout coach input holds it. |
 | 3 | No new chat read returns `notes` or `note`. |
@@ -341,11 +340,7 @@ stale bundles, and upward or repeated strength fixes.
 
 ## 9. For the owner, outside the code
 
-- Do the FTP and threshold tests the coach memory plans for December; they settle the power and
-  HR conflict (D1).
-- Two coach memory entries still hold old threshold values; update or retire them.
-- Add the "Last session" widget back to Home to see the step check now.
-- Until the test, keep easy rides at or below the top of the planned power band.
+The steps for the owner outside the code are on the private plan page.
 
 ## 10. Not in scope
 

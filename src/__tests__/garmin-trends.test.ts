@@ -101,6 +101,25 @@ describe("thresholdHistory", () => {
     expect(watchMaxHr(old)).toBe(196);
   });
 
+  it("does not let an old activity of any sport beat a fresh ride", () => {
+    const acts = [
+      act("2024-06-01", "strength", {}, { watchLthr: 175, watchMaxHr: 190 }),
+      act("2026-12-01", "bike", {}, { watchLthr: 160, watchMaxHr: 180 }),
+    ];
+    expect(watchMaxHr(acts)).toBe(180);
+    // The same rule for the watch LTHR: the old strength session is outside the window.
+    expect(thresholdHistory(acts, "2026-11-30", "2026-12-01")[0]).toMatchObject({ watchLthr: null, watchLthrBike: 160 });
+  });
+
+  it("takes max HR only from the last 90 days, for every profile", () => {
+    const acts = [
+      act("2024-06-01", "bike", {}, { watchLthr: 160, watchMaxHr: 185 }),
+      act("2026-12-01", "swim", {}, { watchLthr: 150, watchMaxHr: 178 }),
+    ];
+    expect(watchMaxHr(acts)).toBe(178);
+    expect(watchMaxHr([act("2024-06-01", "bike", {}, { watchMaxHr: 185 }), act("2026-12-01", "strength")])).toBeNull();
+  });
+
   it("never takes a swim as the default profile, so swims and strength do not flip it", () => {
     const acts = [
       act("2026-12-01", "strength", {}, { watchLthr: 170, watchMaxHr: 196 }),
