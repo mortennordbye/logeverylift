@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { planRevisions, plannedSessions, programs, trainingCycleSlots, trainingCycles } from "@/db/schema";
-import { restorePlanRevision } from "@/lib/actions/plan-revisions";
+import { restorePlanRevision, undoPlanChangeSet } from "@/lib/actions/plan-revisions";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { runChatTool } from "@/lib/coach/chat-tools";
 import { applySessionOp } from "@/lib/planned-sessions";
@@ -47,6 +47,13 @@ async function week() {
 const ctx = () => ({ userId: me, writer: "user" as const });
 const session = async (id: number) => (await db.select().from(plannedSessions).where(eq(plannedSessions.id, id)))[0];
 const program = async (id: number) => (await db.select().from(programs).where(eq(programs.id, id)))[0];
+const revisionsOf = (id: number) =>
+  db
+    .select()
+    .from(planRevisions)
+    .where(and(eq(planRevisions.objectType, "planned_session"), eq(planRevisions.objectId, id)))
+    .orderBy(asc(planRevisions.id));
+const GONE = "The program this change used was deleted, so it cannot come back.";
 
 describe("one-day copies stay with their own session", () => {
   it("a session cannot be given another session's day copy, in the app or in the coach chat", async () => {
@@ -84,5 +91,35 @@ describe("one-day copies stay with their own session", () => {
     // The version that ran the copy is refused now that the copy is gone.
     expect(await restorePlanRevision({ revisionId: runs(copy).id })).toMatchObject({ success: false });
     expect((await session(fri.id)).programId).toBe(template);
+  });
+
+  it("a removed session comes back on its program, and never on its deleted copy", async () => {
+    const { cycleId, template } = await week();
+    const added = (await applySessionOp(ctx(), { op: "add", cycleId, date: "2026-11-07", programId: template })).row;
+    const copy = (await applySessionOp(ctx(), { op: "own_day", id: added.id })).row.programId!;
+    await applySessionOp(ctx(), { op: "remove", id: added.id });
+    expect((await program(copy)).deletedAt).not.toBeNull();
+    const revs = await revisionsOf(added.id);
+    const runs = (programId: number) => revs.find((r) => (r.snapshot as { session: { programId: number } }).session.programId === programId)!;
+
+    expect(await restorePlanRevision({ revisionId: runs(copy).id })).toEqual({ success: false, error: GONE });
+    expect((await session(added.id)).deletedAt).not.toBeNull();
+
+    expect(await restorePlanRevision({ revisionId: runs(template).id })).toMatchObject({ success: true });
+    expect(await session(added.id)).toMatchObject({ deletedAt: null, programId: template });
+    expect((await program(copy)).deletedAt).not.toBeNull();
+  });
+
+  it("an undo whose earlier program was deleted since says why it cannot run", async () => {
+    const { cycleId, template } = await week();
+    const runEx = (await createExercise({ name: `Run ${Math.random()}`, category: "cardio", discipline: "run" })).id;
+    const earlier = (await createProgram(me, [{ exerciseId: runEx, sets: [{ durationSeconds: 1200, targetReps: null, weightKg: null }] }])).program.id;
+    const added = (await applySessionOp(ctx(), { op: "add", cycleId, date: "2026-11-07", programId: earlier })).row;
+    await applySessionOp(ctx(), { op: "change", id: added.id, programId: template });
+    await db.update(programs).set({ deletedAt: new Date() }).where(eq(programs.id, earlier));
+    const change = (await revisionsOf(added.id)).at(-1)!;
+
+    expect(await undoPlanChangeSet({ changeSetId: change.changeSetId! })).toEqual({ success: false, error: GONE });
+    expect(await session(added.id)).toMatchObject({ deletedAt: null, programId: template });
   });
 });

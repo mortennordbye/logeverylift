@@ -770,15 +770,17 @@ export class SessionInputError extends PlanStateError {}
 // "miss" and "unmiss" are open to every user: the evening check-in asks lifters too.
 const ENDURANCE_OPS = new Set(["own_day", "day_steps", "set_priority", "link_brick", "unlink_brick", "pick"]);
 
-/** A live program of the user's that the session may run: never another session's one-day copy. */
-async function ownedProgram(ex: Executor, userId: string, programId: number, sessionId: number | null) {
+/** Whether a session may run a program: a live one of the user's, never another session's one-day copy. */
+async function runnableProgram(ex: Executor, userId: string, programId: number, sessionId: number | null): Promise<boolean> {
   const [p] = await ex
     .select({ userId: programs.userId, forPlannedSessionId: programs.forPlannedSessionId })
     .from(programs)
     .where(and(eq(programs.id, programId), livePrograms));
-  if (!p || p.userId !== userId || (p.forPlannedSessionId != null && p.forPlannedSessionId !== sessionId)) {
-    throw new SessionInputError("Program not found");
-  }
+  return !!p && p.userId === userId && (p.forPlannedSessionId == null || p.forPlannedSessionId === sessionId);
+}
+
+async function ownedProgram(ex: Executor, userId: string, programId: number, sessionId: number | null) {
+  if (!(await runnableProgram(ex, userId, programId, sessionId))) throw new SessionInputError("Program not found");
 }
 
 async function liveRow(tx: Tx, userId: string, id: number) {
@@ -804,9 +806,10 @@ export async function checkSessionRestore(tx: Tx, userId: string, row: PlannedRo
   };
   const [linked] = await tx.select({ id: workoutSessions.id }).from(workoutSessions).where(eq(workoutSessions.plannedSessionId, row.id)).limit(1);
   if (linked || (await isDone(tx, userId, row, today))) refuse("This session is logged; past sessions do not change.");
-  // Never back onto a deleted program, or a one-day copy that is gone.
-  if (typeof values.programId === "number" && values.programId !== row.programId) {
-    await ownedProgram(tx, userId, values.programId, row.id);
+  // Never back onto a deleted program, or a one-day copy that is gone. A
+  // removed session comes back live, so its own program is checked too.
+  if (typeof values.programId === "number" && (values.programId !== row.programId || row.deletedAt != null)) {
+    if (!(await runnableProgram(tx, userId, values.programId, row.id))) refuse("The program this change used was deleted, so it cannot come back.");
   }
   if (row.rotationPosition != null) return;
   if (row.date != null && row.date < today) refuse("This session's day has passed; past sessions do not change.");
