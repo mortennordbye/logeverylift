@@ -31,6 +31,7 @@ import {
   trainingCycles,
   users,
   workoutSessions,
+  workoutSets,
   type PlanObjectType,
   type PlanRevisionAction,
   type PlanWriter,
@@ -635,6 +636,21 @@ export async function openWorkoutOn(ex: Executor, userId: string, programIds: nu
     )
     .limit(1);
   return !!row;
+}
+
+/**
+ * Rows logged against a set in the user's open sessions move with it when its
+ * position changes, the rule reorderProgramSets uses.
+ */
+export async function moveOpenSessionRows(tx: Tx, userId: string, programSetId: number, setNumber: number) {
+  const open = tx
+    .select({ id: workoutSessions.id })
+    .from(workoutSessions)
+    .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.isCompleted, false)));
+  await tx
+    .update(workoutSets)
+    .set({ setNumber })
+    .where(and(eq(workoutSets.programSetId, programSetId), inArray(workoutSets.sessionId, open)));
 }
 
 // ── Soft delete (2.3) ────────────────────────────────────────────────────────

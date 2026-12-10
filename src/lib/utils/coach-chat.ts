@@ -6,6 +6,7 @@
 import type { ThresholdKind } from "@/db/schema";
 import { COACH_MODEL_DEFAULT, coachChangeTitle, type ChangeOutcome, type CoachChange, type SessionName, weekday } from "@/lib/utils/coach";
 import type { Workout } from "@/lib/utils/workout-steps";
+import type { StrengthPatch } from "@/lib/utils/strength-fix";
 
 /** Sonnet 5.5 at full price; the chat never picks Opus (D4 holds the cost). */
 export const CHAT_MODEL = COACH_MODEL_DEFAULT;
@@ -37,7 +38,8 @@ export const CHAT_KEEPALIVE_MS = 5_000;
 export type ChatChange =
   | CoachChange
   | { kind: "miss_session"; sessionId: number; expectedVersion: number; missedReason: string; reason: string }
-  | DayWorkoutChange;
+  | DayWorkoutChange
+  | StrengthFixChange;
 
 /**
  * A workout for one dated session, that day only (docs/plans/coach-gaps.md,
@@ -54,6 +56,12 @@ export type DayWorkoutChange = {
   clearKey: boolean;
   reason: string;
 };
+
+/**
+ * A strength correction: a patch to one exercise of one program
+ * (docs/plans/coach-gaps.md, package 5). Written by `writeStrengthFix`.
+ */
+export type StrengthFixChange = { kind: "strength_fix"; programId: number; programExerciseId: number; expectedVersion: number; patch: StrengthPatch; reason: string };
 
 /**
  * The extra lines of a card (docs/plans/coach-gaps.md, section 6), built on
@@ -80,6 +88,8 @@ export function chatProposalTitle(
     const s = sessions.get(c.sessionId);
     return { title: `${s?.name ?? "The session"}${s?.date ? ` on ${weekday(s.date, true)}` : ""} becomes ${c.workout.name}`, detail: null };
   }
+  // A strength card's title is built from the slot when it is proposed.
+  if (c.kind === "strength_fix") return { title: "Strength correction", detail: null };
   if (c.kind !== "miss_session") return coachChangeTitle(c, sessions, programs);
   const s = sessions.get(c.sessionId);
   return { title: `${s?.name ?? "The session"}${s?.date ? ` on ${weekday(s.date, true)}` : ""} as swapped`, detail: c.missedReason };

@@ -278,5 +278,7 @@ export async function chatChangeRefusal(userId: string, change: ChatChange): Pro
     const problems = await programChangeProblems(userId, today, change.sessionId, change.programId);
     return problems.length ? problems.join(" ") : null;
   }
+  // strength_fix (package 5): its check runs inside the write, against the
+  // plan as it is then (`writeStrengthFix` with `guard: true`, in apply.ts).
   return null;
 }

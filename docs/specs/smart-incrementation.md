@@ -12,6 +12,8 @@
 >
 > **2026-10-22, live miss:** SI-9a now judges every logged set against its *own* set's current target, not the target of the set being suggested for; under scope `all` a plan of 8/8/7 gave one session two verdicts. Added SI-46 (a set logged short empties the dots mid-workout and says so) and SI-47 (taking an advance empties them too). SI-12's control moved out of Advanced.
 >
+> **2026-12-10:** SI-40a compares the config stamp with the time a session was finished, not its date (`finishedBefore` in `progression.ts`). The suggestions query moved to `src/lib/progressive-suggestions.ts` (`progressiveSuggestionsFor`), so the coach chat's strength card can read the engine's next step; `getProgressiveSuggestions` calls it.
+>
 > **2026-10-22, review pass:** the engine (`progression.ts`, `progression-presets.ts`) had not changed since the last stamp; the code around it had, and four rules here had drifted from it. Brought back in line: SI-9a (a mid-workout reps edit had started re-prescribing the set again, #57; it now records, with an explicit opt-in to change the target), SI-10b (the effort prompt asked about the last working set whatever the scope), SI-37 (a low-readiness back-off could lower the plan) and SI-40a (every axis write stamped the clock, and an MCP write never did). Added SI-44 (the sheet and the engine run the same advance) and SI-45 (a new working set joins the slot's cap and range). Coverage below gained integration, component and e2e tests.
 
 Smart incrementation decides, for one planned set, whether the lifter should be offered more weight (or reps, seconds, metres) next time — and how much more.
@@ -585,10 +587,10 @@ The flag is `D-10`, and it is display-only by decision. Before honest logging a 
 
 Two writes that look like they should stamp it do not. A write that changes **nothing** — tapping the chip that is already lit — leaves the clock alone, because otherwise confirming a setting silently empties the window. And a **rep target** is re-judged from the log rather than discarded (SI-9a), so it never needs the stamp.
 
-Comparison is by date, not timestamp, so a session logged earlier on the day of the change still counts.
+Comparison is by time: a session finished (its end time, or its start when it has none) before the stamp is inert, also one earlier the same day. It was by date, and a lower working weight set on the day of a heavy session, or just after midnight in the user's time zone (still the day before in UTC), left that session counting, so the engine offered its weight back as a `retry` (`docs/plans/coach-gaps.md`, package 5).
 
 *Why:* without it, switching preset or scope re-scores five sessions of history under the new rule and the dot count moves for reasons nothing on screen explains — a lifter asks a question about a setting and their progress appears to change as a result (`E-13`). **Inert rather than dropped** matters just as much: dropping them empties the window, and an empty window returns no suggestion at all, so changing a setting would delete the chip, the dots and the last-session numbers the lifter was reading.
-*Covered by:* `progressive-suggestions.test.ts` — the "config stamp" and `judgingRuleChanged` blocks; `integration/progression.test.ts` — the "setProgramExerciseProgression — the config stamp" and "MCP edit_program_exercise update — the config stamp" blocks, and "holds sessions logged before a settings change inert (E-13)".
+*Covered by:* `progressive-suggestions.test.ts` — the "config stamp" and `judgingRuleChanged` blocks; `integration/progression.test.ts` — the "setProgramExerciseProgression — the config stamp" and "MCP edit_program_exercise update — the config stamp" blocks, and "holds sessions logged before a settings change inert (E-13)"; `integration/strength-fix.test.ts` — the same-day and after-midnight corrections.
 
 ### SI-41 — One step per session, in one dimension
 A suggestion is computed once per session, and it may never propose more than **one step** in the dimension it moves:

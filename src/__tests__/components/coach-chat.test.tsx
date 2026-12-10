@@ -12,9 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const loadCoachChat = vi.fn();
+const applyChatProposal = vi.fn();
 vi.mock("@/lib/actions/coach-chat", () => ({
   loadCoachChat: (...a: unknown[]) => loadCoachChat(...a),
-  applyChatProposal: vi.fn(),
+  applyChatProposal: (...a: unknown[]) => applyChatProposal(...a),
   declineChatProposal: vi.fn(),
 }));
 vi.mock("@/lib/utils/stale-bundle", () => ({ callAction: (p: Promise<unknown>) => p }));
@@ -70,5 +71,40 @@ describe("CoachChatClient", () => {
     render(<CoachChatClient sessionId={null} />);
     expect(await screen.findByText("That is 50 messages today. The coach answers again tomorrow.")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  });
+
+  it("shows a strength card's scope, changes, data and Undo warning in the shared card lines, and keeps them after Apply", async () => {
+    const card: ChatTurnView["proposals"][number] = {
+      title: "Bench press · working weight 80 → 70 kg",
+      detail: null,
+      reason: "Your shoulder hurts on the press.",
+      outcome: null,
+      lines: {
+        scope: "Strength A, every session · Mon 14 Dec and 5 more",
+        steps: [
+          { lead: "3 × 5", text: "70 kg (was 80 kg)" },
+          { lead: "Warm-up", text: "20, 35, 52.5 kg (was 20, 40, 60)" },
+        ],
+        data: ["The engine would go to 82.5 kg next (2 of 2 sessions on target at 80 kg).", "Active injury · shoulder, since Sat 5 Dec"],
+        warning: { label: "Undo", text: "puts 80 kg and the warm-ups back. After Undo, sessions before this change still do not count for the engine." },
+      },
+    };
+    loadCoachChat.mockResolvedValue({ success: true, data: view([user(1, "Lower the bench"), { id: 2, role: "assistant", text: "I proposed it.", status: "done", proposals: [card] }]) });
+    applyChatProposal.mockResolvedValue({ success: true, data: { outcome: { status: "applied" } } });
+    render(<CoachChatClient sessionId={null} />);
+
+    expect(await screen.findByText("Bench press · working weight 80 → 70 kg")).toBeTruthy();
+    expect(screen.getByText("Strength A, every session · Mon 14 Dec and 5 more")).toBeTruthy();
+    expect(screen.getByText("70 kg (was 80 kg)")).toBeTruthy();
+    expect(screen.getByText("The engine would go to 82.5 kg next (2 of 2 sessions on target at 80 kg).")).toBeTruthy();
+    expect(screen.getByText("Active injury · shoulder, since Sat 5 Dec")).toBeTruthy();
+    expect(screen.getByText(/puts 80 kg and the warm-ups back/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("Applied")).toBeTruthy();
+    expect(applyChatProposal).toHaveBeenCalledWith({ turnId: 2, index: 0 });
+    expect(screen.getByText("70 kg (was 80 kg)")).toBeTruthy();
+    expect(screen.getByText(/puts 80 kg and the warm-ups back/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Undo in Changes" })).toBeTruthy();
   });
 });
