@@ -102,7 +102,7 @@ describe("planStrengthFix", () => {
     expect(p).toMatchObject({ add: null, remove: null, shifts: [], slot: {}, stamp: true, weight: { from: 80, to: 70 } });
     expect(strengthFixTitle("Bench press", p)).toBe("Bench press · working weight 80 → 70 kg");
     expect(staysLine(p)).toBe("Reps, RIR, rest, sets and progression settings stay. The engine then builds from 70 kg.");
-    expect(undoWarning(p)).toEqual({ lead: "Undo", text: "puts 80 kg and the warm-ups back. After Undo, sessions before this change still do not count for the engine." });
+    expect(undoWarning(p)).toEqual({ label: "Undo", text: "puts 80 kg and the warm-ups back. After Undo, sessions before this change still do not count for the engine." });
     expect(undoWarning(plan(slot({ sets: [set(1, 1), set(2, 2), set(3, 3)] }), { weightKg: 70 }))!.text).toBe("puts 80 kg back. After Undo, sessions before this change still do not count for the engine.");
     // Undo puts back every value of the card, not only the weight (journey review, round 2).
     expect(undoWarning(plan(slot(), { weightKg: 70, targetReps: 6 }))!.text).toBe("puts the old values back. After Undo, sessions before this change still do not count for the engine.");

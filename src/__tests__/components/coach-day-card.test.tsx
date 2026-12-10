@@ -102,6 +102,23 @@ describe("the day card", () => {
     expect(within(card).getAllByRole("listitem")[1].textContent).toBe("45\u00a0min120\u2011144\u00a0W\u00a0· HR 130\u2011143\u00a0· 80\u201190\u00a0rpm");
   });
 
+  it("labels the reason, and keeps the numbers of the title together (strength card, journey review)", async () => {
+    loadCoachChat.mockResolvedValue({ success: true, data: view([{ ...DAY_CARD, title: "Bench press · working weight 80 → 70 kg" }]) });
+    render(<CoachChatClient sessionId={null} />);
+    const card = await screen.findByTestId("coach-chat-card");
+    expect(within(card).getByTestId("card-reason").textContent).toBe("Why You forgot your running shoes.");
+    expect(within(card).getByText(/working weight/).textContent).toBe("Bench press\u00a0· working weight 80\u00a0→\u00a070\u00a0kg");
+  });
+
+  it("keeps a number with its unit in a refusal too (strength card, journey review)", async () => {
+    loadCoachChat.mockResolvedValue({ success: true, data: view([DAY_CARD]) });
+    applyChatProposal.mockResolvedValue({ success: true, data: { outcome: { status: "refused", why: "The engine already lowers Squat to 90 kg next session. No change is needed." } } });
+    render(<CoachChatClient sessionId={null} />);
+    const card = await screen.findByTestId("coach-chat-card");
+    fireEvent.click(within(card).getByRole("button", { name: "Apply" }));
+    expect((await within(card).findByRole("alert")).textContent).toBe("The engine already lowers Squat to 90\u00a0kg next session. No change is needed.");
+  });
+
   it("shows a card without lines as before", async () => {
     loadCoachChat.mockResolvedValue({ success: true, data: view([{ title: "Skip Easy run on Fri", detail: null, reason: "Rest.", outcome: null }]) });
     render(<CoachChatClient sessionId={null} />);

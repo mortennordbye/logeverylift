@@ -238,7 +238,10 @@ export default function PrivacyPage() {
           HRV, resting heart rate and body battery behind it, and the sets you logged for one exercise (reps,
           weight, RIR and RPE). When it proposes a workout for one day, it also gets that workout&apos;s steps in
           watts, heart rate or pace, the thresholds it used, and for a ride your average power and heart rate on up to
-          three recent steady indoor rides. No notes go with them.
+          three recent steady indoor rides. When it proposes a change to a strength exercise, it also gets the
+          change, the weight the app&apos;s progression would set next, your last three sessions of that exercise
+          (reps, weight and RIR), your current injuries, the days since you last did it, and the dates of the coming
+          sessions of that program. No notes go with them.
           Your name, email, birth year, body weight, body
           measurements, workout notes, fueling and sick-period notes are not sent.
         </li>

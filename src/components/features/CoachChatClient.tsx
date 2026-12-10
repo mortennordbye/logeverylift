@@ -3,6 +3,7 @@
 import { applyChatProposal, declineChatProposal, loadCoachChat, type CoachChatView } from "@/lib/actions/coach-chat";
 import { CHAT_TEXT_MAX, chatCostLine, chatToolLabel, parseSse, type ChatTurnView } from "@/lib/utils/coach-chat";
 import { ChatCardLinesView } from "@/components/features/ChatCardLines";
+import { keepUnits } from "@/lib/utils/no-break";
 import { BackLink } from "@/components/ui/BackLink";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { ArrowLeftRight, ArrowUp, Check, Sparkles, Square } from "lucide-react";
@@ -307,17 +308,21 @@ function ProposalCard({ p, busy, onDecide }: { p: ChatTurnView["proposals"][numb
         {o?.status === "applied" && <Check className="h-[15px] w-[15px]" aria-hidden />}
         {caption}
       </span>
-      <p className={`mt-1.5 text-[15px] font-semibold ${o && o.status !== "applied" && o.status !== "refused" ? "text-muted-foreground" : ""}`}>{p.title}</p>
+      <p className={`mt-1.5 text-[15px] font-semibold ${o && o.status !== "applied" && o.status !== "refused" ? "text-muted-foreground" : ""}`}>{keepUnits(p.title)}</p>
       {p.detail && (!o || o.status === "applied") && <p className="mt-0.5 text-sm">{p.detail}</p>}
       {p.lines && (!o || o.status === "applied") && <ChatCardLinesView lines={p.lines} />}
-      {!o && <p className="mt-0.5 text-sm text-muted-foreground">{p.reason}</p>}
+      {!o && (
+        <p className="mt-1.5 text-sm text-muted-foreground" data-testid="card-reason">
+          <span className="font-semibold text-foreground">Why</span> <span>{p.reason}</span>
+        </p>
+      )}
       {o?.status === "refused" && (
-        <p role="alert" className="mt-0.5 text-sm text-destructive">
-          {o.why}
+        <p role="alert" className="mt-0.5 text-sm">
+          {keepUnits(o.why)}
         </p>
       )}
       {o?.status === "applied" && (
-        <div className="mt-0.5 flex justify-end">
+        <div className="-mb-2 mt-0.5 flex justify-end">
           <Link href="/more/assistants/changes" className="flex min-h-11 items-center text-sm text-primary active:opacity-60">
             Undo in Changes
           </Link>

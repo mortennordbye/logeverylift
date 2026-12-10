@@ -38,7 +38,7 @@ This brief is written to be built in fresh sessions with no conversation history
 | 3 | The chat can read what it needs (no notes) | done (#324) |
 | 4a | Guard library and the one-day workout card ("Today only") | done (#326) |
 | 4b | MCP `day_steps` and the threshold card | todo |
-| 5 | Strength correction card (a program change) | todo |
+| 5 | Strength correction card (a program change) | done (#325) |
 
 ## 1. Why
 
@@ -321,11 +321,10 @@ As built (#326):
   progression settings. A patch: every other field and every id stay. MCP gets the same patch
   as a new operation and keeps its replace, so connected clients do not break.
 - A lower working weight stamps `progressionConfigAt`, or the engine proposes the old weight
-  again ("retry"). Rep changes do not stamp (SI-9a). The stamp is read as a UTC date
-  (`src/lib/actions/workout-sets.ts:1699-1701`) and a session is held inert only when its date
-  is before it, so a correction made on the day of the heavy session, or just after midnight in
-  the owner's time zone, is undone by "retry". Compare with the session's completion time
-  instead, and test the same day and the hour after midnight.
+  again ("retry"). Rep changes do not stamp (SI-9a). The stamp was read as a UTC date and a
+  session was held inert only when its date was before it, so a correction made on the day of
+  the heavy session, or just after midnight in the owner's time zone, was undone by "retry".
+  Compare with the session's time instead, and test the same day and the hour after midnight.
 - A restore never writes the stamp back (`EXERCISE_KEPT` in `src/lib/utils/plan-revisions.ts`),
   so the card says that Undo keeps the engine's start date.
 - The card shows the engine's own next step and the data behind the change (logged sets and RIR,
@@ -342,6 +341,35 @@ As built (#326):
 - Refused: an exercise swap, adding or removing an exercise, reordering, a set type change,
   replacing the set list, "apply to plan".
 - Update the field ownership table in `docs/mcp/app-rules.md`.
+
+As built (#325):
+
+- The card changes one exercise in one program: the working weight (snapped with
+  `loadableStepKg` or the stack's `nearestRung`), the target reps or rep range, the RIR cap, the
+  rest, one working set more (a copy of the last) or one fewer (soft deleted), and the progression
+  settings. Barbell warm-ups are scaled in place; other equipment keeps them. The pure rules are
+  in `src/lib/utils/strength-fix.ts` (`planStrengthFix`), the reads and the write in
+  `src/lib/strength-fix.ts` (`strengthFixProposal`, `writeStrengthFix`). The card uses the shared
+  card lines of 4a: the changes are its steps, and the warning box says what Undo keeps.
+- Refused: an exercise swap, adding, removing or reordering exercises, a set type change,
+  replacing the set list, "apply to plan", a one-day copy of a dated session, working sets with
+  different weights (a pyramid or a top set), a value that is already so, more than 10 sets,
+  removing the only working set, "double" without a rep range, and a change the engine already
+  makes.
+- "The engine already makes it" reads both directions from the plan weight
+  (`engineAlreadyDoes`). `ENGINE_REFUSAL` is "direction": refused when the engine's next weight
+  moves away from the plan the same way as the fix. Owner choice 1 is still open: "as-far"
+  refuses only when the engine goes at least as far as the fix, a one-line switch. The chat card
+  checks it when it is made and again at Apply, inside the write (`guard: true`);
+  `chatChangeRefusal` hands strength cards to that check.
+- The stamp is compared with the time a session started (`startedBefore` in
+  `src/lib/utils/progression.ts`), for every config stamp, not only the coach's. A session
+  started before the change is inert, also one earlier that day and one still running: a fix at
+  17:30 during a 17:00 to 18:00 session at 80 kg holds that session inert, so the next session
+  at 70 kg is not followed by a retry at 80 kg. After the deploy, a slot whose settings changed on
+  a training day can show one dot fewer.
+- MCP `edit_program_exercise` has `operation: "patch"` with the same patch and refusals, and no
+  engine check; `replace` stays.
 
 ## 6. The cards
 
@@ -370,7 +398,7 @@ Every test must pass before its package merges.
 | 3 | No new chat read returns `notes` or `note`. |
 | 4a | Every live row of the template program and of all other sessions is the same after Apply. Against an HR zone 2 run: a ride at 80% FTP, HR zone 4, RPE only, a free spin, intervals, or 90 min for 65 min is refused. A second swap is checked against the stricter reference; a readiness-swapped day cannot be made hard again. Refused with a workout in progress, on a brick leg, on a done session (Garmin match), on a rotation cycle, in a later week. A key priority is cleared. Fixed watts, an anchor with no stored value, or an HR cap with no LTHR is refused. A card whose thresholds changed is refused at Apply. A done one-day ride counts for adherence (dated path) and matches its Garmin activity. A card that breaks a limit shows "Could not apply" and writes nothing. Undo in Changes gives the live rows from before. |
 | 4b | MCP `day_steps` refuses what 4a refuses. |
-| 5 | A weight fix changes only `weight_kg` of the working sets and the warm-up rows; every other column and id stays. 80 kg, fix to 70 kg, log 70 × 5: the next suggestion holds 70 kg, not a retry at 80 kg; after a second clear, 72.5 kg. The same when the fix is made on the day of the heavy session and just after midnight. Undo gives the plan rows from before. |
+| 5 | A weight fix changes only `weight_kg` of the working sets and the warm-up rows; every other column and id stays. 80 kg, fix to 70 kg, log 70 × 5: the next suggestion holds 70 kg, not a retry at 80 kg; after a second clear, 72.5 kg. The same when the fix is made on the day of the heavy session, just after midnight, and during the heavy workout. Undo gives the plan rows from before. |
 
 ## 8. Review log
 
