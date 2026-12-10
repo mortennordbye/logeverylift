@@ -36,7 +36,7 @@ This brief is written to be built in fresh sessions with no conversation history
 | 1b | Close two live gaps: another session's day copy, single restore | done (#322) |
 | 2 | The coach sees planned against done, and reports off-plan training | done (#323) |
 | 3 | The chat can read what it needs (no notes) | done (#324) |
-| 4a | Guard library and the one-day workout card ("Today only") | todo |
+| 4a | Guard library and the one-day workout card ("Today only") | done (#326) |
 | 4b | MCP `day_steps` and the threshold card | todo |
 | 5 | Strength correction card (a program change) | todo |
 
@@ -280,6 +280,31 @@ As built (`src/lib/utils/coach-reads.ts`, the chat tools in `src/lib/coach/chat-
   `src/lib/periodization-sync.ts`); the older path counts only workouts of the slot programs
   (`src/lib/periodization-sync.ts:189`). Test the dated path.
 - The prompt: the day card before a session, `propose_swap` after one.
+
+As built (#326):
+
+- The guards: the pure rules are in `src/lib/utils/day-workout.ts` (`dayWorkoutFieldProblems`,
+  `workoutProfile`, `notHarderProblems`, `rideCheck`, the card lines), the reads in
+  `src/lib/coach/day-workout.ts` (`dayWorkoutCard` for the card, `programChangeProblems` for
+  `propose_change`, `chatChangeRefusal` to check again at Apply). The card parts are in
+  `src/components/features/ChatCardLines.tsx`.
+- Not harder counts every step but rest as work, whatever its type, so hard minutes cannot hide in
+  a recovery or cool-down step. A rest step with a target above zone 1 is refused. A warm-up or
+  cool-down with no target still passes, as in stored programs.
+- `propose_change` scope: the check runs only when the day is a swim, bike or run day and the
+  user has endurance on. A strength day, or a user with endurance off, swaps as before.
+- Time: the card is checked against both references, the template and what the day runs now,
+  and may be at most each one's time plus `DAY_TIME_SLACK` (10%). The card's time line names
+  both when they differ.
+- Zone rounding: a zone target now runs in whole watts or bpm up to one below the next zone's
+  first value, as `runHrZoneOf` counts it, so zones touch (run LTHR 170: Z1 up to 144, Z2 from
+  145). This holds for power, bike HR and run HR, so every zone top in the app moved up by one.
+- The ride check leaves out ramps by the step check's `ramp` flag.
+- "Undone": an undo writes its revisions with the change set id `undo:<set id>`. Changes shows
+  that set as Undone with no Undo, and an undone set is closed: the assistant's next write starts
+  a new set, even inside the 30 minute window.
+- The session page shows each step's HR cap, outdoor target, cadence and note (`stepExtras` in
+  `src/lib/utils/workout-steps.ts`, shared with the card).
 
 ### 4b. MCP `day_steps` and the threshold card
 
