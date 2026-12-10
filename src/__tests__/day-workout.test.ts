@@ -108,6 +108,19 @@ describe("dayWorkoutFieldProblems", () => {
     const lap = w({ v: 2, sport: "run", name: "x", steps: [{ type: "work", end: { type: "lap" }, target: { metric: "hr", anchor: "lthr", zone: 2 } }] });
     expect(dayWorkoutFieldProblems(lap, TH)).toEqual(["steps[0]: a lap end has no planned time. End it on time or distance."]);
   });
+
+  it("refuses a rest step with a target above zone 1, and keeps a plain or zone 1 rest", () => {
+    const power = (zone: number) => ({ metric: "power", anchor: "ftp", zone });
+    const steps = (restTarget?: object) => [
+      { type: "work", end: { type: "time", seconds: 10 * MIN }, target: power(2) },
+      { type: "rest", end: { type: "time", seconds: 50 * MIN }, ...(restTarget && { target: restTarget }) },
+    ];
+    const card = (restTarget?: object) => w({ v: 2, sport: "bike", name: "x", steps: steps(restTarget) });
+    expect(dayWorkoutFieldProblems(card(power(5)), TH)).toEqual(["steps[1]: a rest step can have no target above zone 1. Use a recovery or work step."]);
+    expect(dayWorkoutFieldProblems(card({ metric: "hr", anchor: "lthr", zone: 3 }), TH)).toEqual(["steps[1]: a rest step can have no target above zone 1. Use a recovery or work step."]);
+    expect(dayWorkoutFieldProblems(card(power(1)), TH)).toEqual([]);
+    expect(dayWorkoutFieldProblems(card(), TH)).toEqual([]);
+  });
 });
 
 describe("notHarderProblems against an HR zone 2 run of 65 min", () => {
@@ -159,6 +172,38 @@ describe("notHarderProblems against an HR zone 2 run of 65 min", () => {
       expect.arrayContaining(["Work in zone 3 is harder than this day now, whose hardest work is zone 2."]),
     );
     expect(notHarderProblems([ride(60, 72, 20 * MIN)], swapped, TH)).toEqual([]);
+  });
+
+  it("counts the zone time of every step but rest: a recovery step in zone 4 is zone 4 work", () => {
+    const power = (zone: number) => ({ metric: "power", anchor: "ftp", zone });
+    const intervals = w({
+      v: 2,
+      sport: "bike",
+      name: "4 × 5 min",
+      steps: [
+        {
+          type: "repeat",
+          count: 4,
+          steps: [
+            { type: "work", end: { type: "time", seconds: 5 * MIN }, target: power(4) },
+            { type: "recovery", end: { type: "time", seconds: 5 * MIN }, target: power(1) },
+          ],
+        },
+      ],
+    });
+    const sneaky = w({
+      v: 2,
+      sport: "bike",
+      name: "x",
+      steps: [
+        { type: "work", end: { type: "time", seconds: 1 * MIN }, target: power(4) },
+        { type: "recovery", end: { type: "time", seconds: 40 * MIN }, target: power(4) },
+      ],
+    });
+    expect(notHarderProblems([sneaky], [{ name: "the plan", workouts: [intervals] }], TH)).toEqual(["41 min of work in zone 4 is more than the 20 min of the plan."]);
+    // A recovery step above the plan's hardest zone is refused like work.
+    const z3 = w({ v: 2, sport: "bike", name: "x", steps: [{ type: "work", end: { type: "time", seconds: 20 * MIN }, target: power(2) }, { type: "recovery", end: { type: "time", seconds: 20 * MIN }, target: power(3) }] });
+    expect(notHarderProblems([z3], [{ name: "the plan", workouts: [ride(60, 72)] }], TH)).toEqual(["Work in zone 3 is harder than the plan, whose hardest work is zone 2."]);
   });
 
   it("refuses a reference with no steps, no planned time or no zones", () => {

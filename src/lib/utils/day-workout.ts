@@ -23,6 +23,7 @@ import {
   resolveTarget,
   stepEndText,
   stepZone,
+  targetZone,
   zoneOfPercent,
   type ThresholdValues,
   type Workout,
@@ -67,7 +68,8 @@ const targetsOf = (s: WorkoutStep): WorkoutTarget[] => [mainTarget(s), s.target2
  * What a day card's workout may not hold. Every power, heart rate and pace
  * target (main, cap, outdoor, ramp) rests on a threshold anchor with a stored
  * value; cadence and RPE stay absolute. Every step but rest has a power, pace
- * or heart rate target and a time or distance. No threshold test, free spin,
+ * or heart rate target and a time or distance; a rest step has none above
+ * zone 1, so "not harder" can leave rest out. No threshold test, free spin,
  * belt or incline. Empty when it may.
  */
 export function dayWorkoutFieldProblems(w: Workout, th: ThresholdValues): string[] {
@@ -86,6 +88,9 @@ export function dayWorkoutFieldProblems(w: Workout, th: ThresholdValues): string
       const missing = resolveTarget(t, w.sport, th).missing;
       if (missing) out.push(`${path}: ${THRESHOLD_LABEL[missing]} is not set, so a target on it cannot be used.`);
     }
+    if (s.type === "rest" && targetsOf(s).some((t) => INTENSITY.has(t.metric) && (targetZone(t, w.sport, th) ?? 1) > 1)) {
+      out.push(`${path}: a rest step can have no target above zone 1. Use a recovery or work step.`);
+    }
     if (s.type !== "rest" && !targetsOf(s).some((t) => INTENSITY.has(t.metric))) {
       out.push(`${path}: every step but rest needs a power, pace or heart rate target.`);
     }
@@ -99,13 +104,15 @@ export function dayWorkoutFieldProblems(w: Workout, th: ThresholdValues): string
 export type WorkoutProfile = {
   /** Total seconds; null when a step has no time. */
   seconds: number | null;
-  /** The hardest zone of the work steps (of every step when none is work); null when none has a zone. */
+  /**
+   * The hardest zone of any step but rest; null when none has a zone. Warm-up,
+   * recovery and cool-down count as work: a step's type does not make it easy,
+   * its target does.
+   */
   topWork: number | null;
-  /** The hardest zone of any step. */
-  topAll: number | null;
-  /** Seconds of work per zone. */
+  /** Seconds per zone of every step but rest. */
   workSeconds: ReadonlyMap<number, number>;
-  /** Work steps with no power, pace or heart rate zone. */
+  /** Steps but rest with no power, pace or heart rate zone. */
   unzonedWork: number;
   /** Intervals or zone 4 work (isHardWorkout). */
   hard: boolean;
@@ -113,10 +120,8 @@ export type WorkoutProfile = {
 
 export function workoutProfile(ws: Workout[], th: ThresholdValues): WorkoutProfile {
   const steps = ws.flatMap((w) => placed(w).map((p) => ({ ...p, sport: w.sport })));
-  const anyWork = steps.some((p) => p.step.type === "work");
   let seconds: number | null = 0;
   let topWork: number | null = null;
-  let topAll: number | null = null;
   let unzonedWork = 0;
   const workSeconds = new Map<number, number>();
   for (const p of steps) {
@@ -124,9 +129,6 @@ export function workoutProfile(ws: Workout[], th: ThresholdValues): WorkoutProfi
     seconds = seconds === null || sec === null ? null : seconds + sec * p.rounds;
     if (p.step.type === "rest") continue;
     const zone = stepZone(p.step, p.sport, th);
-    const work = anyWork ? p.step.type === "work" : true;
-    if (zone !== null) topAll = Math.max(topAll ?? 0, zone);
-    if (!work) continue;
     if (zone === null) {
       unzonedWork++;
       continue;
@@ -134,7 +136,7 @@ export function workoutProfile(ws: Workout[], th: ThresholdValues): WorkoutProfi
     topWork = Math.max(topWork ?? 0, zone);
     workSeconds.set(zone, (workSeconds.get(zone) ?? 0) + (sec ?? 0) * p.rounds);
   }
-  return { seconds: seconds === null ? null : Math.round(seconds), topWork, topAll, workSeconds, unzonedWork, hard: ws.some((w) => isHardWorkout(w, th)) };
+  return { seconds: seconds === null ? null : Math.round(seconds), topWork, workSeconds, unzonedWork, hard: ws.some((w) => isHardWorkout(w, th)) };
 }
 
 /** A plan a day card is checked against: the template program, or what the day runs now. */
@@ -145,9 +147,9 @@ const minutes = (s: number) => Math.round(s / 60);
 /**
  * Why a new workout for a day is harder or longer than the plan (D2). It is
  * checked against every reference, so the stricter one holds: swaps cannot
- * stack, and an easy day (a readiness swap) stays easy. Per reference: no
- * work step in a zone above its hardest work zone, no other step above its
- * hardest step, no more work time in that top zone, no intervals or zone 4
+ * stack, and an easy day (a readiness swap) stays easy. Every step but rest
+ * counts as work, whatever its type. Per reference: no step in a zone above
+ * its hardest zone, no more time in that top zone, no intervals or zone 4
  * work when it has none, and at most its time plus DAY_TIME_SLACK. A
  * reference with no steps, no planned time or no zones refuses. Empty when
  * the workout may go on the day.
@@ -171,9 +173,7 @@ export function notHarderProblems(candidate: Workout[], refs: DayReference[], th
       out.push(`${ref.name} has no power, pace or heart rate targets to compare with.`);
       continue;
     }
-    if (c.topWork !== null && c.topWork > p.topWork) out.push(`Work in zone ${c.topWork} is harder than ${ref.name}, whose hardest work is zone ${p.topWork}.`);
-    else if (c.topAll !== null && p.topAll !== null && c.topAll > p.topAll) out.push(`A step in zone ${c.topAll} is harder than any step of ${ref.name} (zone ${p.topAll} at most).`);
-    const mine = c.workSeconds.get(p.topWork) ?? 0;
+    if (c.topWork !== null && c.topWork > p.topWork) out.push(`Work in zone ${c.topWork} is harder than ${ref.name}, whose hardest work is zone ${p.topWork}.`);    const mine = c.workSeconds.get(p.topWork) ?? 0;
     const theirs = p.workSeconds.get(p.topWork) ?? 0;
     if (mine > theirs + 30) out.push(`${minutes(mine)} min of work in zone ${p.topWork} is more than the ${minutes(theirs)} min of ${ref.name}.`);
     if (c.hard && !p.hard) out.push(`Intervals or zone 4 work make the day hard, and ${ref.name} is not.`);
