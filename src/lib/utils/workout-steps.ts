@@ -613,6 +613,13 @@ export function resolveTarget(t: WorkoutTarget, sport: WorkoutSport, thresholds:
     // A larger offset is slower: offsetHigh gives the low speed.
     low = cssOffsetSpeed(anchor!, t.offsetHigh!);
     high = cssOffsetSpeed(anchor!, t.offsetLow);
+  } else if (t.zone !== undefined && kind) {
+    // Whole watts or bpm, counted as runHrZoneOf counts zones: a zone runs from its low % up to,
+    // not including, the next zone's low %, so the zones touch (Z1 up to 144, Z2 from 145).
+    const [a, b] = zoneBounds(t, sport);
+    const whole = (p: number) => Math.ceil((anchor! * p) / 100 - 1e-9);
+    low = a === null ? null : whole(a);
+    high = b === null ? null : whole(b + 1) - 1;
   } else {
     const [a, b] = relativeBounds(t, sport);
     const scale = (p: number | null) => (p === null ? null : kind ? (anchor! * p) / 100 : p);
@@ -754,7 +761,7 @@ export function stepEndText(s: Pick<WorkoutStep, "end">, sport: WorkoutSport, un
 
 /**
  * A step's numbers besides its main target, in the user's units: the second
- * target (an HR cap reads "HR 130-142"), the outdoor target, the cadence and
+ * target (an HR cap reads "HR 130-143"), the outdoor target, the cadence and
  * the note. The day card and the session page show them.
  */
 export function stepExtras(s: WorkoutStep, sport: WorkoutSport, th: ThresholdValues, units: Units = DEFAULT_UNITS): string[] {

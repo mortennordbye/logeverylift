@@ -28,10 +28,10 @@
     "seconds": 900,
     "estSeconds": 900,
     "target": {
-     "low": 137.5,
-     "high": 185,
+     "low": 138,
+     "high": 187,
      "unit": "W",
-     "text": "138-185 W",
+     "text": "138-187 W",
      "missing": null
     },
     "target2": null,
@@ -45,7 +45,7 @@
     "outdoor2": null,
     "power": {
      "from": 138,
-     "to": 185
+     "to": 187
     }
    },
    {
@@ -116,9 +116,9 @@
     "estSeconds": 300,
     "target": {
      "low": null,
-     "high": 135,
+     "high": 137,
      "unit": "W",
-     "text": "up to 135 W",
+     "text": "up to 137 W",
      "missing": null
     },
     "target2": null,
@@ -132,7 +132,7 @@
     "outdoor2": null,
     "power": {
      "from": null,
-     "to": 135
+     "to": 137
     }
    },
    {
@@ -203,9 +203,9 @@
     "estSeconds": 300,
     "target": {
      "low": null,
-     "high": 135,
+     "high": 137,
      "unit": "W",
-     "text": "up to 135 W",
+     "text": "up to 137 W",
      "missing": null
     },
     "target2": null,
@@ -219,7 +219,7 @@
     "outdoor2": null,
     "power": {
      "from": null,
-     "to": 135
+     "to": 137
     }
    },
    {
@@ -346,10 +346,10 @@
     "seconds": 900,
     "estSeconds": 900,
     "target": {
-     "low": 137.5,
-     "high": 185,
+     "low": 138,
+     "high": 187,
      "unit": "W",
-     "text": "138-185 W",
+     "text": "138-187 W",
      "missing": null
     },
     "target2": null,
@@ -363,7 +363,7 @@
     "outdoor2": null,
     "power": {
      "from": 138,
-     "to": 185
+     "to": 187
     }
    },
    {
@@ -434,9 +434,9 @@
     "estSeconds": 300,
     "target": {
      "low": null,
-     "high": 135,
+     "high": 137,
      "unit": "W",
-     "text": "up to 135 W",
+     "text": "up to 137 W",
      "missing": null
     },
     "target2": null,
@@ -450,7 +450,7 @@
     "outdoor2": null,
     "power": {
      "from": null,
-     "to": 135
+     "to": 137
     }
    },
    {
@@ -521,9 +521,9 @@
     "estSeconds": 300,
     "target": {
      "low": null,
-     "high": 135,
+     "high": 137,
      "unit": "W",
-     "text": "up to 135 W",
+     "text": "up to 137 W",
      "missing": null
     },
     "target2": null,
@@ -537,7 +537,7 @@
     "outdoor2": null,
     "power": {
      "from": null,
-     "to": 135
+     "to": 137
     }
    },
    {
@@ -1335,17 +1335,17 @@
     "seconds": null,
     "estSeconds": 720,
     "target": {
-     "low": 187.5,
-     "high": 222.5,
+     "low": 188,
+     "high": 224,
      "unit": "W",
-     "text": "188-223 W",
+     "text": "188-224 W",
      "missing": null
     },
     "target2": {
-     "low": 148.5,
-     "high": 153.45,
+     "low": 149,
+     "high": 155,
      "unit": "bpm",
-     "text": "149-153 bpm",
+     "text": "149-155 bpm",
      "missing": null
     },
     "outdoor": {
@@ -1358,7 +1358,7 @@
     "outdoor2": null,
     "power": {
      "from": 188,
-     "to": 223
+     "to": 224
     }
    },
    {
@@ -1442,9 +1442,9 @@
     "target2": null,
     "outdoor": {
      "low": null,
-     "high": 132,
+     "high": 133,
      "unit": "bpm",
-     "text": "HR under 132",
+     "text": "HR under 133",
      "missing": null
     },
     "outdoor2": null,
@@ -1562,17 +1562,17 @@
     "seconds": null,
     "estSeconds": 720,
     "target": {
-     "low": 187.5,
-     "high": 222.5,
+     "low": 188,
+     "high": 224,
      "unit": "W",
-     "text": "188-223 W",
+     "text": "188-224 W",
      "missing": null
     },
     "target2": {
-     "low": 148.5,
-     "high": 153.45,
+     "low": 149,
+     "high": 155,
      "unit": "bpm",
-     "text": "149-153 bpm",
+     "text": "149-155 bpm",
      "missing": null
     },
     "outdoor": {
@@ -1585,7 +1585,7 @@
     "outdoor2": null,
     "power": {
      "from": 188,
-     "to": 223
+     "to": 224
     }
    },
    {
@@ -1669,9 +1669,9 @@
     "target2": null,
     "outdoor": {
      "low": null,
-     "high": 132,
+     "high": 133,
      "unit": "bpm",
-     "text": "HR under 132",
+     "text": "HR under 133",
      "missing": null
     },
     "outdoor2": null,
@@ -4425,10 +4425,10 @@
     "seconds": 1200,
     "estSeconds": 1200,
     "target": {
-     "low": 137.5,
-     "high": 185,
+     "low": 138,
+     "high": 187,
      "unit": "W",
-     "text": "138-185 W",
+     "text": "138-187 W",
      "missing": null
     },
     "target2": null,
@@ -4442,7 +4442,7 @@
     "outdoor2": null,
     "power": {
      "from": 138,
-     "to": 185
+     "to": 187
     }
    },
    {
@@ -4730,10 +4730,10 @@
     "seconds": 1200,
     "estSeconds": 1200,
     "target": {
-     "low": 137.5,
-     "high": 185,
+     "low": 138,
+     "high": 187,
      "unit": "W",
-     "text": "138-185 W",
+     "text": "138-187 W",
      "missing": null
     },
     "target2": null,
@@ -4747,7 +4747,7 @@
     "outdoor2": null,
     "power": {
      "from": 138,
-     "to": 185
+     "to": 187
     }
    },
    {

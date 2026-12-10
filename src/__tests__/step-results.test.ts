@@ -82,7 +82,7 @@ describe("plannedRows", () => {
     const rows = plannedRows(ride, { ftp: 200, lthr_bike: 160 });
     expect(rows[0].more).toEqual([]);
     expect(rows[1].target?.text).toBe("120-144 W");
-    expect(rows[1].more).toEqual(["HR 130-142", "outdoors 130-150 W", "80-90 rpm", "“Spin easy”"]);
+    expect(rows[1].more).toEqual(["HR 130-143", "outdoors 130-150 W", "80-90 rpm", "“Spin easy”"]);
   });
 
   it("keys match the player's", () => {

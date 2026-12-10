@@ -69,7 +69,7 @@ export type PlannedRow = {
   plannedSeconds: number | null;
   plannedMeters: number | null;
   target: ResolvedTarget | null;
-  /** The step's other numbers: HR cap, outdoor target, cadence, note ("HR 130-142", "80-90 rpm"). */
+  /** The step's other numbers: HR cap, outdoor target, cadence, note ("HR 130-143", "80-90 rpm"). */
   more: string[];
 };
 

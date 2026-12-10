@@ -176,7 +176,7 @@ describe("the card", () => {
     expect(dayWorkoutName(r, TH)).toBe("Easy ride Z2");
     expect(dayCardSteps(r, TH)).toEqual([
       { lead: "10 min", text: "Warm-up · 90-108 W" },
-      { lead: "45 min", text: "120-144 W · HR 130-142 · 80-90 rpm · “Spin easy”" },
+      { lead: "45 min", text: "120-144 W · HR 130-143 · 80-90 rpm · “Spin easy”" },
       { lead: "10 min", text: "Cool-down · 80-100 W" },
     ]);
     expect(DAY_SCOPE).toBe("This day only. The program and other days stay.");
@@ -201,7 +201,7 @@ describe("the card", () => {
 
 describe("rideCheck (D1)", () => {
   it("warns with the numbers when steady rides at the same HR are more than 10% over the card's power", () => {
-    // Two long rides at 165 W with HR 132-138, in the card's HR zone 2 cap (130-142).
+    // Two long rides at 165 W with HR 132-138, in the card's HR zone 2 cap (130-143).
     const samples = [
       { seconds: 50 * MIN, watts: 165, hr: 132 },
       { seconds: 40 * MIN, watts: 165, hr: 138 },

@@ -215,7 +215,7 @@ describe("RideSummary", () => {
     const row = screen.getByTestId("summary-plan-only");
     expect(row.textContent).toContain("Plan only · no ride numbers");
     expect(within(row).getByRole("link", { name: "Add numbers" }).getAttribute("href")).toBe("/programs/1/workout/exercises/2?results=1");
-    expect(screen.getAllByTestId("summary-row").map((r) => r.textContent)).toContain("Easy" + "under 97" + "Not ridden");
+    expect(screen.getAllByTestId("summary-row").map((r) => r.textContent)).toContain("Easy" + "under 98" + "Not ridden");
   });
 
   it("Save the ride when the workout is still open", () => {

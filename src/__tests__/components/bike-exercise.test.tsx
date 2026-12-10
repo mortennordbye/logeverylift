@@ -61,7 +61,7 @@ describe("BikeExercise", () => {
     expect(screen.getByTestId("ride-mode").textContent).toBe("Indoor trainer");
     expect(screen.getByTestId("ride-profile")).toBeTruthy();
     expect(within(screen.getByTestId("ride-stats")).getByText("kJ")).toBeTruthy();
-    expect(targets()).toEqual(["99 to 135 W", "135-146 W", "under 97 W"]);
+    expect(targets()).toEqual(["99 to 135 W", "135-146 W", "under 98 W"]);
     expect(screen.getByText("Talk in short sentences")).toBeTruthy();
     expect(screen.queryByTestId("no-ftp")).toBeNull();
   });
@@ -75,7 +75,7 @@ describe("BikeExercise", () => {
     expect(screen.getByText("Z2-3 · 135-146 W with a power meter")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Change to Indoor trainer" }));
     expect(screen.getByTestId("ride-mode").textContent).toBe("Indoor trainer");
-    expect(targets()).toEqual(["99 to 135 W", "135-146 W", "under 97 W"]);
+    expect(targets()).toEqual(["99 to 135 W", "135-146 W", "under 98 W"]);
   });
 
   it("with no FTP: targets in % FTP, no kJ, and a way to set it", () => {

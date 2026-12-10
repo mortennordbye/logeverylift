@@ -177,7 +177,7 @@ describe("the day card", () => {
       scope: "This day only. The program and other days stay.",
       steps: [
         { lead: "10 min", text: "Warm-up · 90-108 W" },
-        { lead: "45 min", text: "120-144 W · HR 130-142 · 80-90 rpm" },
+        { lead: "45 min", text: "120-144 W · HR 130-143 · 80-90 rpm" },
         { lead: "10 min", text: "Cool-down · 80-100 W" },
       ],
       data: ["From FTP 200 W (1 Oct) and Threshold HR, bike 160 bpm (1 Oct).", "This card 65 min · the plan 65 min."],
@@ -455,7 +455,7 @@ describe("the ride check (D1)", () => {
       label: "Check",
       text: "Your steady rides at HR 135 averaged 170 W. That is zone 3 by power and zone 2 by HR. The card keeps the lower target, 120 to 144 W. An FTP test settles it.",
     });
-    expect(proposal.lines?.steps?.[1].text).toBe("120-144 W · HR 130-142 · 80-90 rpm");
+    expect(proposal.lines?.steps?.[1].text).toBe("120-144 W · HR 130-143 · 80-90 rpm");
   });
 
   it("gives no warning for rides within 10%", async () => {

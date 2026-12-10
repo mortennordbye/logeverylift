@@ -58,7 +58,7 @@ describe("rideScreen", () => {
       { label: "HR", value: "139-152" },
       { label: "Cadence", value: "85-95 rpm" },
     ]);
-    expect(s.next).toEqual({ title: "Easy · 5 min", target: "under 97 W" });
+    expect(s.next).toEqual({ title: "Easy · 5 min", target: "under 98 W" });
     expect(s.lastMinute).toBe(false);
     expect([s.power, s.canLower, s.canRaise, s.canExtend, s.lap]).toEqual([true, true, true, true, false]);
     // The marker sits 198 s into the 900 s bar of step 2.

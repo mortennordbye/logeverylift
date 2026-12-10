@@ -35,8 +35,8 @@ describe("ridePushSchedule", () => {
     expect(schedule(p, [ev("start", T)], s(100))).toEqual([
       { sendAt: 840, kind: "minute_left", title: "1 min left · next 135-146 W · Work", body: "Step 1 of 3 · Warm-up", stepIndex: 0 },
       { sendAt: 900, kind: "step", title: "135-146 W · Work · 15 min", body: "Step 2 of 3 · Warm-up done", stepIndex: 1 },
-      { sendAt: 1740, kind: "minute_left", title: "1 min left · next under 97 W · Easy", body: "Step 2 of 3 · Work", stepIndex: 1 },
-      { sendAt: 1800, kind: "step", title: "Under 97 W · Easy · 5 min", body: "Step 3 of 3 · Work done", stepIndex: 2 },
+      { sendAt: 1740, kind: "minute_left", title: "1 min left · next under 98 W · Easy", body: "Step 2 of 3 · Work", stepIndex: 1 },
+      { sendAt: 1800, kind: "step", title: "Under 98 W · Easy · 5 min", body: "Step 3 of 3 · Work done", stepIndex: 2 },
       { sendAt: 2040, kind: "minute_left", title: "1 min left · last step", body: "Step 3 of 3 · Easy", stepIndex: 2 },
       { sendAt: 2100, kind: "done", title: "Ride done · 35 min", body: "Tap to save it", stepIndex: 2 },
     ]);
@@ -102,7 +102,7 @@ describe("ridePushSchedule", () => {
     ];
     const rows = schedule(plan(steps), [ev("start", T)], s(100));
     expect(rows[1].title).toBe("189-198 W · Work · 1 of 2 · 1 min 30 s");
-    expect(rows.find((r) => r.kind === "step" && r.stepIndex === 2)?.title).toBe("Under 97 W · Easy · 45 s");
+    expect(rows.find((r) => r.kind === "step" && r.stepIndex === 2)?.title).toBe("Under 98 W · Easy · 45 s");
     // A 45 s step has no minute alert of its own; the 90 s one does.
     expect(rows.filter((r) => r.kind === "minute_left").map((r) => r.stepIndex)).toEqual([0, 1, 3]);
     for (const r of rows) {

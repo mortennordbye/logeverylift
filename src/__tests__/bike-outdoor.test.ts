@@ -29,7 +29,7 @@ describe("outdoorTarget", () => {
   });
   it("a warm-up or cool-down with a heart rate target keeps it", () => {
     const hr: WorkoutStep = { type: "warmup", end: time(900), target: { metric: "hr", anchor: "lthr", zone: 2 } };
-    expect(outdoorTarget(hr, 900, withHr)?.main.text).toBe("HR 139-152");
+    expect(outdoorTarget(hr, 900, withHr)?.main.text).toBe("HR 139-153");
     expect(outdoorTarget({ ...hr, type: "cooldown", target: { metric: "hr", anchor: "absolute", low: 100, high: 125 } }, 900, withHr)?.main.text).toBe("HR 100-125");
     // No LTHR: the heart rate target cannot resolve, so the warm-up effort.
     expect(outdoorTarget(hr, 900, { ftp: 180 })?.main.text).toBe("Effort 2");

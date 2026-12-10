@@ -101,7 +101,7 @@ describe("chatWorkout", () => {
     expect(w.steps[2]).toMatchObject({ type: "cooldown", free: true });
     expect(workoutLines(w)).toEqual([
       "10 min warm-up ramp 50 to 70% FTP · 100 to 140 W",
-      "2 × (10 min 80-90% FTP · 160-180 W · cap 112-152 bpm · 85-95 rpm, 5 min easy Z1 power · up to 108 W)",
+      "2 × (10 min 80-90% FTP · 160-180 W · cap 112-152 bpm · 85-95 rpm, 5 min easy Z1 power · up to 109 W)",
       "5 min cool-down free",
     ]);
     expectNoNotes(w);
