@@ -101,7 +101,7 @@ export default async function PlannedSessionPage({ params }: { params: Promise<{
                 </p>
               )}
             </div>
-            {r.target && <p className="shrink-0 text-sm font-semibold tabular-nums">{keepUnits(r.target.text)}</p>}
+            {r.target && <p className="shrink-0 text-sm font-semibold tabular-nums">{r.target.text}</p>}
           </li>
         ))}
       </ol>
