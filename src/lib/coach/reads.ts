@@ -6,10 +6,12 @@
  */
 
 import { db } from "@/db";
-import { trainingCycles } from "@/db/schema";
+import { exerciseNotes, exercises, programs, trainingCycles, workoutSessions, workoutSets } from "@/db/schema";
 import { enduranceEnabledFor } from "@/lib/endurance";
-import { getActivitiesData } from "@/lib/garmin/queries";
-import { liveCycles, liveSlotProgram } from "@/lib/plan-live";
+import { lapCadence, summaryCadence } from "@/lib/garmin/cadence";
+import { verdict } from "@/lib/garmin/charts/activity";
+import { getActivitiesData, getActivityDetail } from "@/lib/garmin/queries";
+import { liveCycles, liveProgramExercises, liveProgramSets, livePrograms, liveSlotProgram } from "@/lib/plan-live";
 import { startDueScheduledCycle } from "@/lib/plan-revisions";
 import { countTouchedFuture, listPlanned } from "@/lib/planned-sessions";
 import { readinessSwapFor } from "@/lib/readiness-swap";
@@ -23,7 +25,7 @@ import { toDateStr } from "@/lib/utils/cycle-position";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { consistency, mondayOf } from "@/lib/utils/session-compliance";
 import { workoutPlannedLoad } from "@/lib/utils/step-results";
-import { and, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 const roundLoad = (p: { load: number; partial: boolean }) => ({ value: Math.round(p.load), partial: p.partial });
 
@@ -158,4 +160,136 @@ export async function garminActivityList(userId: string, limit: number) {
     avgHr: x.avgHr,
     avgCadence: x.avgCadence,
     }));
+}
+
+/** One Garmin activity in detail, as get_garmin_activity returns it: laps with power, best efforts, and the fuel logged for it. Null when it is not the user's. */
+export async function garminActivityDetail(userId: string, id: number) {
+  const d = await getActivityDetail(userId, id);
+  if (!d) return null;
+  const m = d.metrics;
+  return {
+    id: d.id,
+    date: new Date(d.start).toISOString().slice(0, 10),
+    sport: d.sport,
+    name: d.name,
+    verdict: verdict(d),
+    durationMin: typeof d.summary.duration === "number" ? Math.round(d.summary.duration / 60) : null,
+    distanceKm: typeof d.summary.distance === "number" ? r1(d.summary.distance / 1000) : null,
+    avgHr: d.summary.averageHR ?? null,
+    avgCadence: summaryCadence(d.sport, d.summary),
+    load: m ? { value: m.load, method: m.loadMethod } : null,
+    intensitySeconds: m?.bands ?? null,
+    decoupling: m?.decoupling ?? null,
+    bestEfforts: m?.efforts ? { powerW: m.efforts.power, runSpeedMps: m.efforts.speed, vo2Estimate: m.efforts.vo2?.value ?? null } : null,
+    laps: d.laps.map((l, i) => ({
+      n: i + 1,
+      timeS: l.totalTimerTime ?? null,
+      distanceM: l.totalDistance ?? null,
+      avgHr: l.avgHeartRate ?? null,
+      avgPower: l.avgPower ?? null,
+      avgCadence: lapCadence(d.sport, l),
+    })),
+    fuel: d.fuel,
+  };
+}
+
+/** One live program of the user's with its ordered exercise slots and planned sets, as get_program returns it. Null when it is not theirs. */
+export async function programDetail(userId: string, programId: number) {
+  const program = await db.query.programs.findFirst({
+    where: and(eq(programs.id, programId), eq(programs.userId, userId), livePrograms),
+    with: {
+      programExercises: {
+        where: liveProgramExercises,
+        orderBy: (pe, { asc }) => [asc(pe.orderIndex)],
+        with: {
+          exercise: true,
+          programSets: { where: liveProgramSets, orderBy: (ps, { asc }) => [asc(ps.setNumber)] },
+        },
+      },
+    },
+  });
+  return program ?? null;
+}
+
+/**
+ * The user's sessions of one exercise, newest first, as exercise_history
+ * returns them: matched on part of the name among exercises they have logged,
+ * or the candidates when several match and none exactly. Null when none
+ * matches. The free-text notes (each session's, each set's and the user's
+ * standing note on the exercise) are read only with `notes`: MCP returns
+ * them, the coach chat never reads them.
+ */
+export async function exerciseHistory(userId: string, exercise: string, limit: number, opts: { notes: boolean }) {
+  const candidates = await db
+    .selectDistinct({ id: exercises.id, name: exercises.name })
+    .from(workoutSets)
+    .innerJoin(workoutSessions, eq(workoutSets.sessionId, workoutSessions.id))
+    .innerJoin(exercises, eq(workoutSets.exerciseId, exercises.id))
+    .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.isCompleted, true), sql`strpos(lower(${exercises.name}), lower(${exercise})) > 0`))
+    .limit(25);
+  if (candidates.length === 0) return null;
+
+  const exact = candidates.filter((c) => c.name.toLowerCase() === exercise.toLowerCase());
+  const chosen = exact.length === 1 ? exact : candidates;
+  if (chosen.length > 1) return { candidates: chosen.map((c) => c.name) };
+  const [{ id: exerciseId, name }] = chosen;
+
+  const sessions: { id: number; date: string; notes?: string | null }[] = await db
+    .selectDistinct({ id: workoutSessions.id, date: workoutSessions.date, ...(opts.notes && { notes: workoutSessions.notes }) })
+    .from(workoutSessions)
+    .innerJoin(workoutSets, eq(workoutSets.sessionId, workoutSessions.id))
+    .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.isCompleted, true), eq(workoutSets.exerciseId, exerciseId)))
+    .orderBy(desc(workoutSessions.date), desc(workoutSessions.id))
+    .limit(limit);
+
+  // Scoped to the sessions above, which are already the user's own.
+  type SetRow = Pick<typeof workoutSets.$inferSelect, "sessionId" | "setNumber" | "setType" | "weightKg" | "durationSeconds" | "distanceMeters" | "heartRateZone" | "rir" | "rpe" | "isFailed">;
+  const sets: (SetRow & { reps: number | null; notes?: string | null })[] = sessions.length
+    ? await db
+        .select({
+          sessionId: workoutSets.sessionId,
+          setNumber: workoutSets.setNumber,
+          setType: workoutSets.setType,
+          reps: workoutSets.actualReps,
+          weightKg: workoutSets.weightKg,
+          durationSeconds: workoutSets.durationSeconds,
+          distanceMeters: workoutSets.distanceMeters,
+          heartRateZone: workoutSets.heartRateZone,
+          rir: workoutSets.rir,
+          rpe: workoutSets.rpe,
+          isFailed: workoutSets.isFailed,
+          ...(opts.notes && { notes: workoutSets.notes }),
+        })
+        .from(workoutSets)
+        .where(and(inArray(workoutSets.sessionId, sessions.map((s) => s.id)), eq(workoutSets.exerciseId, exerciseId)))
+        .orderBy(asc(workoutSets.setNumber), asc(workoutSets.id))
+    : [];
+
+  const [note] = opts.notes
+    ? await db.select({ note: exerciseNotes.note }).from(exerciseNotes).where(and(eq(exerciseNotes.userId, userId), eq(exerciseNotes.exerciseId, exerciseId)))
+    : [];
+
+  return {
+    exercise: name,
+    ...(opts.notes && { note: note?.note ?? null }),
+    sessions: sessions.map((s) => ({
+      date: s.date,
+      ...(opts.notes && { notes: s.notes ?? null }),
+      sets: sets
+        .filter((x) => x.sessionId === s.id)
+        .map((x) => ({
+          setNumber: x.setNumber,
+          setType: x.setType,
+          reps: x.reps,
+          weightKg: Number(x.weightKg),
+          durationSeconds: x.durationSeconds,
+          distanceMeters: x.distanceMeters,
+          heartRateZone: x.heartRateZone,
+          rir: x.rir,
+          rpe: x.rpe,
+          isFailed: x.isFailed,
+          ...(opts.notes && { notes: x.notes ?? null }),
+        })),
+    })),
+  };
 }

@@ -14,6 +14,7 @@ import { PlanStateError } from "@/lib/plan-revisions";
 import { saveSessionStepResults } from "@/lib/program-step-results";
 import { StepResultsError, getStepResults, saveStepResults } from "@/lib/step-results";
 import { getTrainingLoad } from "@/lib/training-load";
+import { trainingLoadOut } from "@/lib/utils/coach-reads";
 import { beltKmhSchema, inclinePercentSchema } from "@/lib/utils/workout-steps";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -74,19 +75,7 @@ export function registerEnduranceAppTools(server: McpServer, userId: string) {
     async ({ days }) => {
       try {
         const t = await getTrainingLoad(userId, days ?? 90);
-        return ok({
-          source: t.source,
-          days: t.days.map((d) => ({
-            date: d.date,
-            calibrating: d.calibrating,
-            ...Object.fromEntries(Object.entries(d.tracks).map(([k, p]) => [k, { load: r1(p.load), ctl: r1(p.ctl), atl: r1(p.atl), tsb: r1(p.tsb) }])),
-          })),
-          ramp: r1(t.ramp),
-          rampBand: t.rampBand,
-          noLoad: t.noLoad,
-          methods: t.methods,
-          evidence: LOAD_EVIDENCE,
-        });
+        return ok({ ...trainingLoadOut(t), evidence: LOAD_EVIDENCE });
       } catch (e) {
         return failInternal("get_training_load", e);
       }

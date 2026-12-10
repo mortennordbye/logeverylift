@@ -14,13 +14,13 @@
 
 import { db } from "@/db";
 import {
-  exerciseNotes,
   exercisePrs,
   exercises,
   programs,
   workoutSessions,
   workoutSets,
 } from "@/db/schema";
+import { exerciseHistory } from "@/lib/coach/reads";
 import { fail, failInternal, ok } from "@/lib/mcp/result";
 import { isUnverifiedPr } from "@/lib/utils/pr-provenance";
 import { computeStreakWeeks } from "@/lib/utils/training-streak";
@@ -156,71 +156,9 @@ export function registerWorkoutTools(server: McpServer, userId: string) {
     },
     async ({ exercise, sessions: limit }) => {
       try {
-        const candidates = await db
-          .selectDistinct({ id: exercises.id, name: exercises.name })
-          .from(workoutSets)
-          .innerJoin(workoutSessions, eq(workoutSets.sessionId, workoutSessions.id))
-          .innerJoin(exercises, eq(workoutSets.exerciseId, exercises.id))
-          .where(
-            and(
-              eq(workoutSessions.userId, userId),
-              eq(workoutSessions.isCompleted, true),
-              sql`strpos(lower(${exercises.name}), lower(${exercise})) > 0`,
-            ),
-          )
-          .limit(25);
-        if (candidates.length === 0) return fail(`No logged exercise matches "${exercise}"`);
-
-        const exact = candidates.filter(
-          (c) => c.name.toLowerCase() === exercise.toLowerCase(),
-        );
-        const chosen = exact.length === 1 ? exact : candidates;
-        if (chosen.length > 1) return ok({ candidates: chosen.map((c) => c.name) });
-        const [{ id: exerciseId, name }] = chosen;
-
-        const sessions = await db
-          .selectDistinct({ id: workoutSessions.id, date: workoutSessions.date, notes: workoutSessions.notes })
-          .from(workoutSessions)
-          .innerJoin(workoutSets, eq(workoutSets.sessionId, workoutSessions.id))
-          .where(
-            and(
-              eq(workoutSessions.userId, userId),
-              eq(workoutSessions.isCompleted, true),
-              eq(workoutSets.exerciseId, exerciseId),
-            ),
-          )
-          .orderBy(desc(workoutSessions.date), desc(workoutSessions.id))
-          .limit(limit);
-
-        // Scoped to the sessions above, which are already the user's own.
-        const sets = sessions.length
-          ? await db
-              .select(SET_FIELDS)
-              .from(workoutSets)
-              .innerJoin(exercises, eq(workoutSets.exerciseId, exercises.id))
-              .where(
-                and(
-                  inArray(workoutSets.sessionId, sessions.map((s) => s.id)),
-                  eq(workoutSets.exerciseId, exerciseId),
-                ),
-              )
-              .orderBy(asc(workoutSets.setNumber), asc(workoutSets.id))
-          : [];
-
-        const [note] = await db
-          .select({ note: exerciseNotes.note })
-          .from(exerciseNotes)
-          .where(and(eq(exerciseNotes.userId, userId), eq(exerciseNotes.exerciseId, exerciseId)));
-
-        return ok({
-          exercise: name,
-          note: note?.note ?? null,
-          sessions: sessions.map((s) => ({
-            date: s.date,
-            notes: s.notes ?? null,
-            sets: sets.filter((set) => set.sessionId === s.id).map(shapeSet),
-          })),
-        });
+        const h = await exerciseHistory(userId, exercise, limit, { notes: true });
+        if (!h) return fail(`No logged exercise matches "${exercise}"`);
+        return ok(h);
       } catch (e) {
         return failInternal("exercise_history", e);
       }

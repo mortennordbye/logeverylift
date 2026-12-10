@@ -9,22 +9,48 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { db } from "@/db";
 import { plannedSessions, programs } from "@/db/schema";
-import { getAthleteProfile, listInjuries } from "@/lib/athlete-profile";
+import { getAthleteProfile, listInjuries, listThresholds } from "@/lib/athlete-profile";
 import { listCoachMemory } from "@/lib/coach-memory";
 import { activeCycle } from "@/lib/coach/facts";
-import { complianceSummary, garminActivityList, plannedSessionsDetail, trainingCycleDetail } from "@/lib/coach/reads";
+import { complianceSummary, exerciseHistory, garminActivityDetail, garminActivityList, plannedSessionsDetail, programDetail, trainingCycleDetail } from "@/lib/coach/reads";
+import { enduranceEnabledFor } from "@/lib/endurance";
 import { garminAllowedFor } from "@/lib/garmin/access";
+import { garminToday, getOverviewData } from "@/lib/garmin/queries";
 import { livePlannedSessions, livePrograms } from "@/lib/plan-live";
+import { programWorkouts } from "@/lib/program-workouts";
+import { readinessSwapFor } from "@/lib/readiness-swap";
+import { plannedSessionCheck } from "@/lib/session-check";
+import { getTrainingLoad } from "@/lib/training-load";
+import { getUserSettings } from "@/lib/user-settings";
 import { missedReasonText } from "@/lib/utils/checkin";
 import { COACH_MEMORY_KINDS_OUT, MAX_CHANGES, REASON_MAX, coachChangeSchema } from "@/lib/utils/coach";
 import { chatProposalTitle, type ChatChange, type ChatProposal } from "@/lib/utils/coach-chat";
+import {
+  chatExerciseHistory,
+  chatGarminActivity,
+  chatProgram,
+  chatReadiness,
+  chatSessionCheck,
+  chatThresholds,
+  garminStatusParts,
+  thresholdLines,
+  trainingLoadOut,
+  workoutAnchorKinds,
+  workoutLines,
+} from "@/lib/utils/coach-reads";
 import { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
+import { currentThresholds, thresholdWarnings } from "@/lib/utils/thresholds";
+import type { ThresholdValues } from "@/lib/utils/workout-steps";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
 /** The most days one get_sessions call reads. */
 export const CHAT_SESSION_DAYS_MAX = 31;
+/** The most days one get_training_load call reads: every sport per day fits the result limit. */
+export const CHAT_LOAD_DAYS_MAX = 28;
+/** The most sessions one get_exercise_history call reads. */
+export const CHAT_HISTORY_SESSIONS_MAX = 10;
 
 const day = { type: "string", description: "YYYY-MM-DD" } as const;
 const reason = { type: "string", description: "Why, in two or three short sentences: the data, the rule, what the athlete should do." } as const;
@@ -48,8 +74,45 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "get_garmin_activities",
-    description: "The athlete's recent Garmin activities, newest first: date, sport, name, minutes, km, load, mean heart rate and cadence.",
+    description: "The athlete's recent Garmin activities, newest first: id, date, sport, name, minutes, km, load, mean heart rate and cadence.",
     input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 30 } } },
+  },
+  {
+    name: "get_garmin_activity",
+    description: "One Garmin activity by id: verdict, load, time per intensity band, decoupling, best power and speed efforts, and per lap the time, distance, heart rate, power and cadence.",
+    input_schema: { type: "object", properties: { id: { type: "integer" } }, required: ["id"] },
+  },
+  {
+    name: "get_thresholds",
+    description:
+      "The athlete's current thresholds (FTP, bike and run LTHR, max HR, run threshold pace, swim CSS, cadences): value, unit, date, source (manual, test, garmin, coach), age in weeks and a stale flag. The only source of threshold values.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "get_program",
+    description:
+      "One program by programId, or the program a session runs by sessionId: its version, each strength exercise's sets (reps, weight, RIR, rest) and progression settings, and each swim, bike or run workout's steps with every target in watts, bpm or pace from the current thresholds, its minutes and planned load, and the thresholds used.",
+    input_schema: { type: "object", properties: { programId: { type: "integer" }, sessionId } },
+  },
+  {
+    name: "get_session_check",
+    description: "The step check of a done bike or run session: per metric (power, heart rate, cadence, pace, time) in, over or under the plan over the work steps, and each step's numbers against its target.",
+    input_schema: { type: "object", properties: { sessionId }, required: ["sessionId"] },
+  },
+  {
+    name: "get_training_load",
+    description: `Training load, fitness (ctl), fatigue (atl) and form (tsb) per day and sport for the last 7-${CHAT_LOAD_DAYS_MAX} days, the 7-day fitness ramp with its band, and the sessions with no load. Inference.`,
+    input_schema: { type: "object", properties: { days: { type: "integer", minimum: 7, maximum: CHAT_LOAD_DAYS_MAX } } },
+  },
+  {
+    name: "get_readiness",
+    description: "Today's Garmin readiness score with its contributors, sleep, HRV, resting HR and body battery against the athlete's normal, today's form, and the readiness swap when one is suggested.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "get_exercise_history",
+    description: "The athlete's logged sessions of one strength exercise, newest first, with every set (reps, weight, RIR, RPE, failed). Matches part of the name; several matches return the candidates.",
+    input_schema: { type: "object", properties: { exercise: { type: "string", maxLength: 100 }, sessions: { type: "integer", minimum: 1, maximum: CHAT_HISTORY_SESSIONS_MAX } }, required: ["exercise"] },
   },
   {
     name: "get_memory",
@@ -73,7 +136,7 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "propose_change",
-    description: "Propose to change one session: another program (programId), a new label, or new notes.",
+    description: "Propose to change one session: another program (programId), a new label, or new notes. With a programId the answer also gives that program's steps with their targets and the thresholds they use.",
     input_schema: {
       type: "object",
       properties: { sessionId, programId: { type: "integer" }, label: { type: "string", maxLength: 100 }, notes: { type: "string", maxLength: 500 }, reason },
@@ -111,6 +174,11 @@ const inputs = {
   get_sessions: z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
   get_compliance: z.object({ weeks: z.number().int().min(1).max(12).optional() }),
   get_garmin_activities: z.object({ limit: z.number().int().min(1).max(30).optional() }),
+  get_garmin_activity: z.object({ id: ids }),
+  get_program: z.object({ programId: ids.optional(), sessionId: ids.optional() }),
+  get_session_check: z.object({ sessionId: ids }),
+  get_training_load: z.object({ days: z.number().int().min(7).max(CHAT_LOAD_DAYS_MAX).optional() }),
+  get_exercise_history: z.object({ exercise: text(100), sessions: z.number().int().min(1).max(CHAT_HISTORY_SESSIONS_MAX).optional() }),
   propose_move: z.object({ sessionId: ids, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), position: z.number().int().min(1).max(3).optional(), reason: text(REASON_MAX) }),
   propose_skip: z.object({ sessionId: ids, reason: text(REASON_MAX) }),
   propose_change: z.object({ sessionId: ids, programId: ids.optional(), label: text(100).optional(), notes: text(500).optional(), reason: text(REASON_MAX) }),
@@ -122,7 +190,7 @@ const inputs = {
 /** A planned session of the user's, with what a card needs. Null when it is not theirs. */
 async function ownSession(userId: string, id: number) {
   const [s] = await db
-    .select({ id: plannedSessions.id, version: plannedSessions.version, date: plannedSessions.date, label: plannedSessions.label, programName: programs.name })
+    .select({ id: plannedSessions.id, version: plannedSessions.version, date: plannedSessions.date, label: plannedSessions.label, programId: plannedSessions.programId, programName: programs.name })
     .from(plannedSessions)
     // plan-read: includes deleted programs, only for the session's name.
     .leftJoin(programs, eq(programs.id, plannedSessions.programId))
@@ -139,14 +207,39 @@ async function ownProgramName(userId: string, id: number, sessionId: number): Pr
   return p?.name ?? null;
 }
 
+/** The current threshold rows by kind, and their values for resolving targets. */
+async function currentThresholdRows(userId: string) {
+  const current = currentThresholds(await listThresholds(userId));
+  const values = Object.fromEntries(Object.entries(current).map(([k, r]) => [k, r!.value])) as ThresholdValues;
+  return { current, values };
+}
+
+/** A program of the user's as the chat reads it, with the threshold lines its targets rest on. Null when it is not theirs. */
+async function programRead(userId: string, programId: number, today: string) {
+  const p = await programDetail(userId, programId);
+  if (!p) return null;
+  const [{ current, values }, stepped, { units }] = await Promise.all([currentThresholdRows(userId), programWorkouts(db, [p.id]), getUserSettings(userId)]);
+  const workouts = new Map((stepped.get(p.id) ?? []).map((w) => [w.programExerciseId, w.workout]));
+  const program = chatProgram(p, workouts, values, units);
+  const kinds = [...workouts.values()].flatMap(workoutAnchorKinds);
+  return { program, workouts, thresholdsUsed: thresholdLines(current, kinds, today, units) };
+}
+
 /** Store a checked change as a proposal; the model gets the card's title back. */
-async function propose(ctx: ToolContext, change: ChatChange, session: { name: string; date: string | null } | null, programName: string | null = null) {
+async function propose(
+  ctx: ToolContext,
+  change: ChatChange,
+  session: { name: string; date: string | null } | null,
+  programName: string | null = null,
+  /** Data lines read on the server, so the model needs no extra round for them. */
+  data?: Record<string, unknown>,
+) {
   if (ctx.proposals.length >= MAX_CHANGES) return { error: `At most ${MAX_CHANGES} proposals in one answer.` };
   const sessions = new Map(session && "sessionId" in change ? [[change.sessionId, session]] : []);
   const progs = new Map(programName && change.kind === "change_session" && change.programId != null ? [[change.programId, programName]] : []);
   const card = chatProposalTitle(change, sessions, progs);
   ctx.proposals.push({ change, ...card });
-  return { proposed: card.title, note: "The athlete sees this as a card and decides. Nothing has changed yet." };
+  return { proposed: card.title, note: "The athlete sees this as a card and decides. Nothing has changed yet.", ...(data && { data }) };
 }
 
 /** Run one tool call. Returns what the model gets; never throws for bad input. */
@@ -213,7 +306,64 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       if (d.programId == null && d.label == null && d.notes == null) return { error: "Give a programId, a label or notes." };
       const program = d.programId != null ? await ownProgramName(userId, d.programId, s.id) : null;
       if (d.programId != null && !program) return { error: "No such program." };
-      return propose(ctx, coachChangeSchema.parse({ kind: "change_session", ...base, programId: d.programId, label: d.label, notes: d.notes }), label, program);
+      const read = d.programId != null ? await programRead(userId, d.programId, today) : null;
+      const data = read?.workouts.size
+        ? { steps: read.program.exercises.flatMap((e) => (e.workout ? workoutLines(e.workout) : [])), thresholdsUsed: read.thresholdsUsed }
+        : undefined;
+      return propose(ctx, coachChangeSchema.parse({ kind: "change_session", ...base, programId: d.programId, label: d.label, notes: d.notes }), label, program, data);
+    }
+    case "get_thresholds": {
+      const { current } = await currentThresholdRows(userId);
+      const warnings = thresholdWarnings(current);
+      return { today, ...chatThresholds(current, today), ...(warnings.length && { warnings }) };
+    }
+    case "get_program": {
+      const a = inputs.get_program.safeParse(input ?? {});
+      if (!a.success || (a.data.programId == null) === (a.data.sessionId == null)) return { error: "Give a programId or a sessionId." };
+      let programId = a.data.programId;
+      if (a.data.sessionId != null) {
+        const s = await ownSession(userId, a.data.sessionId);
+        if (!s) return { error: "No such session." };
+        if (s.programId == null) return { error: "That session has no program." };
+        programId = s.programId;
+      }
+      const read = await programRead(userId, programId!, today);
+      if (!read) return { error: "No such program." };
+      return { ...read.program, thresholdsUsed: read.thresholdsUsed };
+    }
+    case "get_session_check": {
+      const a = inputs.get_session_check.safeParse(input);
+      if (!a.success) return { error: "Give a sessionId." };
+      if (!(await enduranceEnabledFor(userId))) return { error: "Endurance features are not on for this account." };
+      const v = await plannedSessionCheck(userId, a.data.sessionId);
+      if (!v) return { error: "No such session." };
+      return { ...chatSessionCheck(v), ...(!v.parts.length && { info: "Nothing to check: the session is not done, or it has no ride or run." }) };
+    }
+    case "get_training_load": {
+      if (!(await enduranceEnabledFor(userId))) return { error: "Endurance features are not on for this account." };
+      const a = inputs.get_training_load.safeParse(input ?? {});
+      return trainingLoadOut(await getTrainingLoad(userId, a.success ? (a.data.days ?? 14) : 14));
+    }
+    case "get_readiness": {
+      if (!(await garminAllowedFor(userId))) return { error: "Garmin is not on for this account." };
+      const [o, swap] = await Promise.all([garminToday(userId).then((d) => getOverviewData(userId, d)), readinessSwapFor(userId)]);
+      return {
+        ...chatReadiness(garminStatusParts(o)),
+        readinessSwap: swap ? { sessionId: swap.sessionId, session: swap.label, minutes: swap.minutes, text: swap.text } : null,
+      };
+    }
+    case "get_garmin_activity": {
+      if (!(await garminAllowedFor(userId))) return { error: "Garmin is not on for this account." };
+      const a = inputs.get_garmin_activity.safeParse(input);
+      if (!a.success) return { error: "Give an activity id." };
+      const d = await garminActivityDetail(userId, a.data.id);
+      return d ? chatGarminActivity(d) : { error: "No such activity." };
+    }
+    case "get_exercise_history": {
+      const a = inputs.get_exercise_history.safeParse(input);
+      if (!a.success) return { error: "Give an exercise name." };
+      const h = await exerciseHistory(userId, a.data.exercise, a.data.sessions ?? 6, { notes: false });
+      return h ? chatExerciseHistory(h) : { error: `No logged exercise matches "${a.data.exercise}".` };
     }
     case "propose_volume": {
       const a = inputs.propose_volume.safeParse(input);

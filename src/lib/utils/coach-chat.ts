@@ -87,8 +87,15 @@ const TOOL_LABELS: Record<string, string> = {
   get_compliance: "Reading your weeks",
   get_cycle: "Reading your cycle",
   get_garmin_activities: "Reading Garmin",
+  get_garmin_activity: "Reading a Garmin activity",
   get_memory: "Reading coach memory",
   get_athlete: "Reading your profile",
+  get_thresholds: "Reading your thresholds",
+  get_program: "Reading a program",
+  get_session_check: "Checking a session",
+  get_training_load: "Reading your training load",
+  get_readiness: "Reading your readiness",
+  get_exercise_history: "Reading your lifts",
 };
 export function chatToolLabel(name: string): string {
   return TOOL_LABELS[name] ?? (name.startsWith("propose_") ? "Writing a proposal" : "Working");
