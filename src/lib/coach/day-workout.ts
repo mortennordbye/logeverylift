@@ -121,7 +121,7 @@ async function daySession(userId: string, sessionId: number, today: string, opts
   if (templateId != null && liveIds.has(templateId)) refs.push({ key: "plan", name: "the plan", workouts: workouts.get(templateId) ?? [] });
   if (row.programId != null && row.programId !== templateId) refs.push({ key: "day", name: "this day now", workouts: workouts.get(row.programId) ?? [] });
   if (!refs.length) return { error: "This session's program is gone." } satisfies Refusal;
-  const [name] = row.programId != null ? await db.select({ name: programs.name }).from(programs).where(eq(programs.id, row.programId)) : [];
+  const [name] = row.programId != null ? await db.select({ name: programs.name }).from(programs).where(and(eq(programs.id, row.programId), livePrograms)) : [];
   return { row, refs, name: row.label ?? name?.name ?? "Session" };
 }
 
