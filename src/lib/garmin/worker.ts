@@ -8,6 +8,7 @@ import { garminToday } from "./today";
 import { metricsDue, runGarminMetricsStep } from "./metrics-job";
 import { syncFromGarmin } from "./sync-from-garmin";
 import { fillRidesFromGarmin } from "@/lib/ride-garmin";
+import { queueGarminChecks } from "@/lib/coach/jobs";
 import {
   RunLog,
   fatalTag,
@@ -186,6 +187,8 @@ export async function runGarminWorkerTick(now = new Date()): Promise<TickResult>
       } catch (e) {
         console.error("[runGarminWorkerTick] sync from Garmin failed", { userId }, e instanceof Error ? e.message : "unknown");
       }
+      // A ride or run done on the watch alone gets its coach check once its file is in (docs/plans/coach-gaps.md, package 2). Never throws.
+      await queueGarminChecks(userId);
       // The lease ends now; its end time orders the next claim (oldest first).
       await db.update(garminConnections).set({ leaseUntil: new Date() }).where(eq(garminConnections.id, conn.id));
     }

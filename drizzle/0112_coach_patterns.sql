@@ -1,0 +1,1 @@
+ALTER TABLE "coach_proposals" ADD COLUMN "patterns" jsonb;

@@ -5,6 +5,8 @@
  */
 
 import type { SessionCompliance } from "@/lib/session-compliance";
+import type { OffPlanPattern } from "@/lib/utils/off-plan";
+import type { Mark } from "@/lib/utils/session-check";
 import type { ReadinessFlag } from "@/lib/utils/training-limits";
 import { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
@@ -32,7 +34,23 @@ export const COACH_CLIENT_NAMES: Record<string, string> = { [COACH_CLIENT_ID]: "
 
 export type CoachTrigger =
   | { kind: "workout"; workoutSessionIds: number[] }
-  | { kind: "missed"; plannedSessionIds: number[] };
+  | { kind: "missed"; plannedSessionIds: number[] }
+  /** Bike or run sessions done on the watch alone, once Garmin has the activity (docs/plans/coach-gaps.md, package 2). */
+  | { kind: "garmin"; plannedSessionIds: number[] };
+
+/**
+ * The step check of one ride or run the check is about (docs/plans/coach-gaps.md,
+ * package 2): each metric's average over the work steps against the plan, and
+ * the time, as the Home "Last session" widget shows them.
+ */
+export type SessionCheckFact = {
+  sessionId: number | null;
+  name: string;
+  sport: "bike" | "run";
+  test?: true;
+  metrics: { metric: string; value: string; plan: string; mark: Mark }[];
+  time: { value: string; plan: string; mark: Mark } | null;
+};
 
 export type CoachFacts = {
   today: string;
@@ -60,6 +78,12 @@ export type CoachFacts = {
   /** Planned sessions from COACH_HISTORY_DAYS back to COACH_AHEAD_DAYS ahead. */
   sessions: SessionCompliance[];
   readiness: ReadinessFlag | null;
+  /** The step check of the rides and runs the trigger is about; empty for a miss check. */
+  check: SessionCheckFact[];
+  /** Off-plan patterns not told yet (src/lib/utils/off-plan.ts); empty for a miss check. */
+  offPlan: OffPlanPattern[];
+  /** The keys of every pattern that holds now, kept on the check when it goes out (told); null when none were read. Not sent. */
+  patternKeys: string[] | null;
 };
 
 /** The sessions the trigger is about: the one the workout counted for, or the missed ones. */
@@ -77,15 +101,17 @@ function daysBetween(a: string, b: string): number {
  * Whether a check is worth a call (section 7, rule 2). A miss check with no
  * miss, or a workout that ran as planned on a day with no readiness flag, has
  * nothing to decide. A workout that counted for no planned session is extra
- * load, so it is checked.
+ * load, so it is checked. An off-plan pattern not told yet is worth a call
+ * (docs/plans/coach-gaps.md, package 2); one step out alone is not.
  */
 export function needsCall(f: CoachFacts): boolean {
   const mine = triggerSessions(f);
   if (f.trigger.kind === "missed") return mine.some((s) => s.state === "missed" || s.state === "planned" || s.state === "unconfirmed");
+  if (f.offPlan.length) return true;
   if (f.readiness) return true;
   // A workout that counted for no planned session is extra load.
   const t = f.trigger;
-  if (t.workoutSessionIds.some((id) => !mine.some((s) => s.loggedSessionId === id))) return true;
+  if (t.kind === "workout" && t.workoutSessionIds.some((id) => !mine.some((s) => s.loggedSessionId === id))) return true;
   return mine.some((s) => s.band !== "green" && s.band !== "done");
 }
 
@@ -140,6 +166,9 @@ export function coachUserMessage(f: CoachFacts): string {
     race: f.race,
     readiness: f.readiness,
     sessions: f.sessions.filter((s) => s.date >= from && s.date <= to).map(compactSession),
+    check: f.check.length ? f.check : undefined,
+    // The key is the app's own bookkeeping.
+    offPlan: f.offPlan.length ? f.offPlan.map((p) => ({ ...p, key: undefined })) : undefined,
   };
   return JSON.stringify(body, (_k, v) => (v === null ? undefined : v));
 }
@@ -300,7 +329,7 @@ export function modelLabel(model: string | null): string | null {
 /** "After Tuesday's Bike intervals", "Missed today's Tempo run", "Swapped Saturday's Long ride". */
 export function coachHeadline(trigger: string, day: string, names: string[], today?: string): string {
   const when = day === today ? "today's" : day === (today && addDaysStr(today, -1)) ? "yesterday's" : `${weekday(day)}'s`;
-  if (trigger === "workout") return names.length ? `After ${when} ${names.join(" and ")}` : `After ${when} workout`;
+  if (trigger === "workout" || trigger === "garmin") return names.length ? `After ${when} ${names.join(" and ")}` : `After ${when} workout`;
   const verb = trigger === "swap" ? "Swapped" : "Missed";
   if (names.length === 0) return `${verb} a session on ${weekday(day)}`;
   if (names.length === 1) return `${verb} ${when} ${names[0]}`;

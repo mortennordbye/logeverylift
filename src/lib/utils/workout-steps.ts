@@ -415,6 +415,12 @@ export function runHrZoneOf(pctLthr: number): number {
   return i + 1;
 }
 
+/** The bike heart rate zone (1 to 5, Friel) of a heart rate in % of bike LTHR. */
+export function bikeHrZoneOf(pctLthr: number): number {
+  const i = BIKE_HR_ZONES.findIndex(([, high]) => high === null || pctLthr < high + 1);
+  return i + 1;
+}
+
 /**
  * The whole heart rates (bpm) of a run zone as `runHrZoneOf` counts them: its
  * first and last bpm, null for an open end. At LTHR 180, Z2 is 153 to 161.

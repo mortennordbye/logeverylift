@@ -67,7 +67,7 @@ describe("the step page", () => {
     const steps = checkSteps(bike, { 1: log({ durationSeconds: 600 }), 2: log({ avgPower: 155, avgHr: 141, avgCadence: 90 }) });
     render(
       <SessionCheckSteps
-        view={{ title: "Bike tempo · Tue 24 Nov", parts: [{ key: "ride-1", sport: "bike", name: "Bike tempo", match: { kind: "garmin", name: "Indoor Cycling", split: "laps", watchOnly: false }, steps }] }}
+        view={{ title: "Bike tempo · Tue 24 Nov", parts: [{ key: "ride-1", sport: "bike", name: "Bike tempo", match: { kind: "garmin", name: "Indoor Cycling", split: "laps", watchOnly: false }, steps, test: false, thresholds: {} }] }}
         back={{ href: "/history/1", label: "Workout" }}
       />,
     );
@@ -91,14 +91,14 @@ describe("the step page", () => {
     const { unmount } = render(<SessionCheckSteps view={{ title: "Run · Wed 25 Nov", parts: [] }} back={{ href: "/planned/1", label: "Session" }} />);
     expect(screen.getByTestId("check-empty").textContent).toBe("No steps to show yet. They show once the session is done.");
     unmount();
-    render(<SessionCheckSteps view={{ title: "Ride", parts: [{ key: "r", sport: "bike", name: "Ride", match: { kind: "app" }, steps: checkSteps(bike, {}) }] }} back={{ href: "/", label: "Home" }} />);
+    render(<SessionCheckSteps view={{ title: "Ride", parts: [{ key: "r", sport: "bike", name: "Ride", match: { kind: "app" }, steps: checkSteps(bike, {}), test: false, thresholds: {} }] }} back={{ href: "/", label: "Home" }} />);
     expect(screen.getByTestId("check-match").textContent).toBe("Logged in the app");
   });
 
   it("a watch-only session names how it was split", () => {
     render(
       <SessionCheckSteps
-        view={{ title: "Run", parts: [{ key: "g", sport: "run", name: "Run", match: { kind: "garmin", name: "Oslo Running", split: "time", watchOnly: true }, steps: [] }] }}
+        view={{ title: "Run", parts: [{ key: "g", sport: "run", name: "Run", match: { kind: "garmin", name: "Oslo Running", split: "time", watchOnly: true }, steps: [], test: false, thresholds: {} }] }}
         back={{ href: "/planned/1", label: "Session" }}
       />,
     );
@@ -106,7 +106,7 @@ describe("the step page", () => {
   });
 
   it("without Garmin access a watch-only session names no activity", () => {
-    render(<SessionCheckSteps view={{ title: "Run", parts: [{ key: "w", sport: "run", name: "Run", match: { kind: "watch" }, steps: [] }] }} back={{ href: "/planned/1", label: "Session" }} />);
+    render(<SessionCheckSteps view={{ title: "Run", parts: [{ key: "w", sport: "run", name: "Run", match: { kind: "watch" }, steps: [], test: false, thresholds: {} }] }} back={{ href: "/planned/1", label: "Session" }} />);
     expect(screen.getByTestId("check-match").textContent).toBe("Done on the watch");
   });
 });

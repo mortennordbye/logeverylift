@@ -30,7 +30,7 @@ import { shortDay } from "@/lib/utils/seasons";
 import type { GarminMismatch } from "@/lib/utils/garmin-mismatch";
 import { checkSteps, splitWatchOnly, type StepCheck } from "@/lib/utils/session-check";
 import { flattenWorkout } from "@/lib/utils/workout-player";
-import type { Workout } from "@/lib/utils/workout-steps";
+import type { ThresholdValues, Workout } from "@/lib/utils/workout-steps";
 import { and, asc, desc, eq } from "drizzle-orm";
 
 /** Where the step numbers come from: a Garmin activity (with how it was split into the steps), or the app alone. */
@@ -40,7 +40,8 @@ export type CheckMatch =
   /** Done on the watch, read without Garmin access: no name, no numbers. */
   | { kind: "watch" };
 
-export type CheckPart = { key: string; sport: "bike" | "run"; name: string; match: CheckMatch; steps: StepCheck[] };
+/** `test`: an FTP or run threshold test; `thresholds`: the values the targets were resolved with (the off-plan pattern's anchors). */
+export type CheckPart = { key: string; sport: "bike" | "run"; name: string; match: CheckMatch; steps: StepCheck[]; test: boolean; thresholds: ThresholdValues };
 
 export type SessionCheckView = {
   /** "Bike tempo · Tue 24 Nov". */
@@ -80,6 +81,8 @@ async function ridePart(userId: string, ride: typeof rides.$inferSelect): Promis
     name: plan.name,
     match: name !== null ? { kind: "garmin", name, split: garmin.stream?.split ?? null, watchOnly: false, ...(garmin.mismatch && { mismatch: garmin.mismatch }) } : { kind: "app" },
     steps: checkSteps(plan, logs),
+    test: !!plan.test,
+    thresholds: plan.thresholds,
   };
 }
 
@@ -135,7 +138,7 @@ async function watchOnlyPart(userId: string, garminRowId: number, workout: Worko
     const ids = flattenWorkout(workout).map((_, i) => i + 1);
     const thresholds = await thresholdValues(userId);
     const plan = workout.sport === "run" ? buildRunPlan(workout, ids, thresholds, "outdoor", { surface: "road" }) : buildRidePlan(workout, ids, thresholds, "outdoor");
-    return { key: `watch-${garminRowId}`, sport: workout.sport === "run" ? "run" : "bike", name: plan.name, match: { kind: "watch" }, steps: checkSteps(plan, {}) };
+    return { key: `watch-${garminRowId}`, sport: workout.sport === "run" ? "run" : "bike", name: plan.name, match: { kind: "watch" }, steps: checkSteps(plan, {}), test: !!workout.test, thresholds };
   }
   const [row] = await db
     .select({ garminActivityId: garminActivities.garminActivityId, typeKey: garminActivities.activityType, data: garminActivities.data })
@@ -155,7 +158,7 @@ async function watchOnlyPart(userId: string, garminRowId: number, workout: Worko
   const activity = Number.isFinite(startMs)
     ? await loadActivity(userId, { garminActivityId: row.garminActivityId, segment: 0, typeKey: row.typeKey, startMs, endMs: startMs + seconds * 1000, meters: num(data.distance) })
     : null;
-  if (!activity) return { key: `garmin-${garminRowId}`, sport, name: plan.name, match: { kind: "garmin", name, split: null, watchOnly: true }, steps: checkSteps(plan, {}) };
+  if (!activity) return { key: `garmin-${garminRowId}`, sport, name: plan.name, match: { kind: "garmin", name, split: null, watchOnly: true }, steps: checkSteps(plan, {}), test: !!workout.test, thresholds };
 
   const split = splitWatchOnly(plan.steps.map((s) => ({ programSetId: s.programSetId, seconds: s.seconds ?? s.estSeconds })), activity.laps, activity.events, activity.t0Ms);
   const d = sampleDurations(activity.streams.t);
@@ -174,7 +177,7 @@ async function watchOnlyPart(userId: string, garminRowId: number, workout: Worko
       sources: Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k]) => [k, "garmin" as const])),
     };
   }
-  return { key: `garmin-${garminRowId}`, sport, name: plan.name, match: { kind: "garmin", name, split: split.method, watchOnly: true }, steps: checkSteps(plan, logs) };
+  return { key: `garmin-${garminRowId}`, sport, name: plan.name, match: { kind: "garmin", name, split: split.method, watchOnly: true }, steps: checkSteps(plan, logs), test: !!workout.test, thresholds };
 }
 
 /**

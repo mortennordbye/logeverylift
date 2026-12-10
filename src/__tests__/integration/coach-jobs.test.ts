@@ -1,7 +1,7 @@
 import { db } from "@/db";
-import { coachProposals, notificationPrefs, pushSubscriptions } from "@/db/schema";
+import { coachProposals, garminActivities, notificationPrefs, pushSubscriptions } from "@/db/schema";
 import type { CoachBatchClient } from "@/lib/coach/claude";
-import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueMissChecks, purgeOldProposals, queueSwapCheck, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
+import { COACH_WORKOUT_DELAY_MS, coachTick, collectResults, expireProposals, queueGarminChecks, queueMissChecks, purgeOldProposals, queueSwapCheck, queueWorkoutCheck, requeueLostClaims, submitDueChecks } from "@/lib/coach/jobs";
 import type { SessionCompliance } from "@/lib/session-compliance";
 import type { CoachFacts } from "@/lib/utils/coach";
 import { eq } from "drizzle-orm";
@@ -38,7 +38,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
   };
 });
 
-const stub = vi.hoisted(() => ({ sessions: [] as SessionCompliance[], failUser: null as string | null }));
+const stub = vi.hoisted(() => ({ sessions: [] as SessionCompliance[], failUser: null as string | null, offPlan: [] as CoachFacts["offPlan"], patternKeys: null as string[] | null }));
 vi.mock("@/lib/session-compliance", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/session-compliance")>()),
   sessionCompliance: vi.fn(async () => stub.sessions),
@@ -56,6 +56,9 @@ vi.mock("@/lib/coach/facts", () => ({
     race: null,
     sessions: stub.sessions,
     readiness: null,
+    check: [],
+    offPlan: stub.offPlan,
+    patternKeys: stub.patternKeys,
     };
   }),
 }));
@@ -130,6 +133,8 @@ beforeEach(() => {
   KEY.limit = 50;
   stub.sessions = [];
   stub.failUser = null;
+  stub.offPlan = [];
+  stub.patternKeys = null;
   KEY.vapid = null;
   sendNotification.mockReset().mockResolvedValue({ statusCode: 201 });
 });
@@ -341,6 +346,132 @@ describe("submit and collect", () => {
   it("coachTick does nothing without an API key", async () => {
     KEY.value = undefined;
     await expect(coachTick(null)).resolves.toBeUndefined();
+  });
+});
+
+describe("off plan (docs/plans/coach-gaps.md, package 2)", () => {
+  const PATTERN: CoachFacts["offPlan"][number] = {
+    key: "bike:power:over:ftp=200",
+    sport: "bike",
+    metric: "power",
+    way: "over",
+    out: 2,
+    of: 3,
+    anchor: { kind: "ftp", value: 200 },
+    marginPct: 5,
+    unit: "W",
+    sessions: [
+      { id: 1, date: "2026-11-28", actual: 165, plan: "110-148", way: "over", outPct: 100, hr: 125, hrZone: 1 },
+      { id: 2, date: "2026-11-30", actual: 130, plan: "110-148", way: null, outPct: 0, hr: null, hrZone: null },
+      { id: 3, date: "2026-12-02", actual: 162, plan: "110-148", way: "over", outPct: 100, hr: 131, hrZone: 2 },
+    ],
+    lead: "ftp_may_be_low",
+  };
+
+  it("a pattern not told yet makes a green workout worth a call; the check keeps the keys it told, and the model never sees them", async () => {
+    const u = await createUser({ role: "admin" });
+    stub.sessions = [session({ id: 3, sport: "bike", state: "done", band: "green", loggedSessionId: 77 })];
+    stub.offPlan = [PATTERN];
+    stub.patternKeys = [PATTERN.key];
+    await queueWorkoutCheck(u.id, 77, new Date("2026-12-02T08:00:00Z"));
+    const client = fakeClient();
+    expect(await submitDueChecks(client, new Date("2026-12-02T09:00:00Z"))).toBe("batch_1");
+    const [r] = await rows(u.id);
+    expect(r).toMatchObject({ status: "submitted", patterns: { holding: [PATTERN.key], told: [PATTERN.key] } });
+    const body = client.created[0] as { requests: { params: { messages: { content: string }[] } }[] };
+    const sent = JSON.parse(body.requests[0].params.messages[0].content);
+    expect(sent.offPlan).toHaveLength(1);
+    expect(sent.offPlan[0]).toMatchObject({ metric: "power", way: "over", out: 2, of: 3, anchor: { kind: "ftp", value: 200 }, lead: "ftp_may_be_low" });
+    expect(sent.offPlan[0].sessions[0]).toMatchObject({ actual: 165, plan: "110-148", hr: 125 });
+    expect(body.requests[0].params.messages[0].content).not.toContain(PATTERN.key);
+  });
+
+  it("a check with nothing new to tell is skipped and still keeps the patterns that hold", async () => {
+    const u = await createUser({ role: "admin" });
+    stub.sessions = [session({ id: 3, sport: "bike", state: "done", band: "green", loggedSessionId: 77 })];
+    stub.patternKeys = [PATTERN.key];
+    await queueWorkoutCheck(u.id, 77, new Date("2026-12-02T08:00:00Z"));
+    expect(await submitDueChecks(fakeClient(), new Date("2026-12-02T09:00:00Z"))).toBeNull();
+    expect((await rows(u.id))[0]).toMatchObject({ status: "skipped", note: "nothing_to_decide", patterns: { holding: [PATTERN.key], told: [] } });
+  });
+
+  it("a check that fails at the monthly limit keeps no patterns, so the next one tells them", async () => {
+    const u = await createUser({ role: "admin" });
+    KEY.limit = 0;
+    stub.offPlan = [PATTERN];
+    stub.patternKeys = [PATTERN.key];
+    await queueWorkoutCheck(u.id, 77, new Date("2026-12-02T08:00:00Z"));
+    await submitDueChecks(fakeClient(), new Date("2026-12-02T09:00:00Z"));
+    expect((await rows(u.id))[0]).toMatchObject({ status: "failed", note: "monthly_limit", patterns: null });
+  });
+
+  describe("queueGarminChecks", () => {
+    async function activity(userId: string, filed: boolean) {
+      const [a] = await db
+        .insert(garminActivities)
+        .values({ userId, garminActivityId: Math.floor(Math.random() * 1e9), startTimeLocal: new Date("2026-12-02T07:00:00Z"), activityType: "indoor_cycling", data: {}, filesFetchedAt: filed ? new Date() : null })
+        .returning({ id: garminActivities.id });
+      return a.id;
+    }
+
+    it("queues a ride done on the watch alone once its file is in, once, with no wait", async () => {
+      const u = await createUser({ role: "admin", timeZone: "UTC" });
+      const now = new Date("2026-12-02T09:00:00Z");
+      const waiting = await activity(u.id, false);
+      stub.sessions = [session({ id: 3, sport: "bike", state: "done", band: "green", garminActivityId: waiting })];
+      await queueGarminChecks(u.id, now);
+      expect(await rows(u.id)).toHaveLength(0);
+
+      const filed = await activity(u.id, true);
+      stub.sessions = [session({ id: 3, sport: "bike", state: "done", band: "green", garminActivityId: filed })];
+      await queueGarminChecks(u.id, now);
+      await queueGarminChecks(u.id, new Date("2026-12-02T09:30:00Z"));
+      const [r] = await rows(u.id);
+      expect(r).toMatchObject({ trigger: "garmin", day: "2026-12-02", status: "queued", triggerRefs: [3] });
+      expect(r.dueAt.getTime()).toBe(now.getTime());
+      expect(await rows(u.id)).toHaveLength(1);
+    });
+
+    it("leaves out a session an app workout logged, a lift, a session not done, and users without the coach", async () => {
+      const u = await createUser({ role: "admin", timeZone: "UTC" });
+      const filed = await activity(u.id, true);
+      stub.sessions = [
+        session({ id: 3, sport: "bike", state: "done", garminActivityId: filed, loggedSessionId: 77 }),
+        session({ id: 4, sport: null, state: "done", garminActivityId: filed }),
+        session({ id: 5, sport: "run", state: "planned", garminActivityId: filed }),
+      ];
+      await queueGarminChecks(u.id, new Date("2026-12-02T09:00:00Z"));
+      expect(await rows(u.id)).toHaveLength(0);
+
+      const plain = await createUser({ timeZone: "UTC" });
+      stub.sessions = [session({ id: 6, sport: "bike", state: "done", garminActivityId: await activity(plain.id, true) })];
+      await queueGarminChecks(plain.id, new Date("2026-12-02T09:00:00Z"));
+      expect(await rows(plain.id)).toHaveLength(0);
+    });
+
+    it("a second ride joins the day's check while it waits or closed with no call, not after it went out", async () => {
+      const u = await createUser({ role: "admin", timeZone: "UTC" });
+      const filed = await activity(u.id, true);
+      stub.sessions = [session({ id: 3, sport: "bike", state: "done", garminActivityId: filed })];
+      await queueGarminChecks(u.id, new Date("2026-12-02T09:00:00Z"));
+      await db.update(coachProposals).set({ status: "skipped", note: "nothing_to_decide" }).where(eq(coachProposals.userId, u.id));
+      stub.sessions.push(session({ id: 4, sport: "run", state: "done", garminActivityId: filed }));
+      await queueGarminChecks(u.id, new Date("2026-12-02T17:00:00Z"));
+      expect((await rows(u.id))[0]).toMatchObject({ status: "queued", triggerRefs: [3, 4], note: null });
+
+      await db.update(coachProposals).set({ status: "submitted" }).where(eq(coachProposals.userId, u.id));
+      stub.sessions.push(session({ id: 5, sport: "bike", state: "done", garminActivityId: filed }));
+      await queueGarminChecks(u.id, new Date("2026-12-02T19:00:00Z"));
+      expect((await rows(u.id))[0]).toMatchObject({ status: "submitted", triggerRefs: [3, 4] });
+    });
+
+    it("an open Garmin check is about a done session, so it does not expire as done after all", async () => {
+      const u = await createUser({ role: "admin", timeZone: "UTC" });
+      await db.insert(coachProposals).values({ userId: u.id, trigger: "garmin", triggerRefs: [3], day: "2026-12-02", status: "open", dueAt: new Date() });
+      stub.sessions = [session({ id: 3, sport: "bike", state: "done", band: "green" })];
+      await expireProposals(new Date("2026-12-02T20:00:00Z"));
+      expect((await rows(u.id))[0].status).toBe("open");
+    });
   });
 });
 
