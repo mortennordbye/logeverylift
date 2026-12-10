@@ -189,7 +189,7 @@ describe("the card", () => {
         { kind: "lthr_bike", value: 160, measuredOn: "2026-11-02" },
       ]),
     ).toBe("From FTP 200 W (1 Nov) and Threshold HR, bike 160 bpm (2 Nov).");
-    expect(dayTimeLine(65 * MIN, [{ name: "plan", seconds: 65 * MIN }, { name: "day", seconds: 40 * MIN }])).toBe("This card 65 min · the plan 65 min, this day now 40 min.");
+    expect(dayTimeLine(65 * MIN, [{ name: "plan", seconds: 65 * MIN }, { name: "day", seconds: 40 * MIN }])).toBe("This card 65 min · the plan 65 min · this day now 40 min.");
   });
 
   it("knows when a threshold changed since the card", () => {

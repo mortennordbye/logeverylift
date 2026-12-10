@@ -291,7 +291,7 @@ describe("the day card", () => {
     expect((await refusal(thu.id)).problems).toEqual(["45 min of work in zone 2 is more than the 40 min of this day now.", "65 min is longer than this day now (40 min) plus 10%."]);
     expect((await refusal(thu.id, ride(75, 85, 20 * MIN))).problems).toContain("Work in zone 3 is harder than this day now, whose hardest work is zone 2.");
     const { proposal } = await card(thu.id, ride(60, 72, 20 * MIN));
-    expect(proposal.lines?.data).toContain("This card 40 min · the plan 65 min, this day now 40 min.");
+    expect(proposal.lines?.data).toContain("This card 40 min · the plan 65 min · this day now 40 min.");
   });
 
   it("allows one card per day in one answer", async () => {

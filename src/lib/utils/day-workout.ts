@@ -237,7 +237,7 @@ export function thresholdsUsedLine(used: UsedThreshold[], units: Units = DEFAULT
 
 /** "This card 65 min · the plan 65 min, this day now 50 min." */
 export function dayTimeLine(cardSeconds: number, refs: { name: "plan" | "day"; seconds: number }[]): string {
-  const ref = refs.map((r) => `${r.name === "plan" ? "the plan" : "this day now"} ${minutes(r.seconds)} min`).join(", ");
+  const ref = refs.map((r) => `${r.name === "plan" ? "the plan" : "this day now"} ${minutes(r.seconds)} min`).join(" · ");
   return `This card ${minutes(cardSeconds)} min · ${ref}.`;
 }
 

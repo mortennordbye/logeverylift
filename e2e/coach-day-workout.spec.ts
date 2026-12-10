@@ -73,6 +73,8 @@ test("the owner gets a ride for today on a card, applies it for that day only, a
   const setsBefore = await runSets(run);
 
   await page.goto("/more/ai-coach/chat");
+  // The chat loads the saved conversation first; typing before that is lost.
+  await expect(page.getByTestId("coach-chat-cost")).toHaveText(/^This month \$\d+\.\d\d of/);
   await page.getByRole("textbox", { name: "Message" }).fill("I forgot my running shoes. Can I ride?");
   await page.getByRole("button", { name: "Send" }).click();
 
@@ -80,7 +82,8 @@ test("the owner gets a ride for today on a card, applies it for that day only, a
   await expect(card).toContainText("Run aerobic on");
   await expect(card).toContainText("becomes Easy ride Z2");
   await expect(card.getByTestId("card-scope")).toHaveText("This day only. The program and other days stay.");
-  await expect(card.getByTestId("card-steps")).toContainText("120-144 W · HR 130-142 · 80-90 rpm");
+  // The card keeps ranges and units in one piece with no-break characters.
+  await expect(card.getByTestId("card-steps")).toContainText(/120.144\sW\s·\sHR 130.142\s·\s80.90\srpm/);
   await expect(card.getByTestId("card-data")).toContainText("From FTP 200 W (1 Oct)");
   // A proposal changes nothing.
   expect((await testDb().select().from(plannedSessions).where(eq(plannedSessions.id, session.id)))[0].programId).toBe(run);
