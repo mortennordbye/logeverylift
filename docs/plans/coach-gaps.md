@@ -4,10 +4,8 @@ Status: the owner said yes on 2026-12-09 to plan page version 4, with the recomm
 Two reviews then ran: an independent review of v2 and a red-team battle test of v4. Version 5 of
 the plan page and this brief take in every finding (package order changed: 1b added, 4 split).
 
-**Paused on 2026-12-09** by the owner (no tokens left that day). Package 1 is built on branch
-`fix/stable-garmin-thresholds` (not pushed): type check, lint and all unit tests pass; the
-integration suite has not run yet. To resume: run `pnpm verify`, push that branch, open its PR,
-wait for CI, merge (not while the owner trains), check the deploy, then build package 1b.
+Package 1 ships in #321 and package 1b in #322. The build runs one package per PR, in the order
+of the table below.
 
 The plan page (private to the owner) holds the before and after pictures, the guards, the
 validation against the owner's real data, and both review tables:
@@ -34,8 +32,8 @@ This brief is written to be built in fresh sessions with no conversation history
 
 | Package | What | Status |
 |---|---|---|
-| 1 | Stable Garmin thresholds | built on `fix/stable-garmin-thresholds`, not merged |
-| 1b | Close two live gaps: another session's day copy, single restore | todo |
+| 1 | Stable Garmin thresholds | done (#321) |
+| 1b | Close two live gaps: another session's day copy, single restore | done (#322) |
 | 2 | The coach sees planned against done, and reports off-plan training | todo |
 | 3 | The chat can read what it needs (no notes) | todo |
 | 4a | Guard library and the one-day workout card ("Today only") | todo |
