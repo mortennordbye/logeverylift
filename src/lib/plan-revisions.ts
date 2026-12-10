@@ -1726,6 +1726,11 @@ async function restorePlannedSessionTo(
   // past day, inside the block, three a day at most (review 10, 11, 16).
   const { checkSessionRestore } = await import("@/lib/planned-sessions");
   await checkSessionRestore(w.tx, w.ctx.userId, row, values);
+  // A session that stops running its one-day copy drops it, as a change in the app does.
+  if (values.programId !== undefined && values.programId !== row.programId) {
+    const { dropDayCopy } = await import("@/lib/program-day-copy");
+    await dropDayCopy(w, id, row.programId);
+  }
   if (typeof values.touchedAt === "string") values.touchedAt = new Date(values.touchedAt);
   await w.tx
     .update(plannedSessions)

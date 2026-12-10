@@ -82,8 +82,9 @@ export async function dayProgramFromWorkout(w: PlanWriteSession, userId: string,
 export async function dropDayCopy(w: PlanWriteSession, sessionId: number, programId: number | null): Promise<void> {
   if (programId == null) return;
   // plan-read: includes deleted (only whether this program is the session's own copy)
-  const [p] = await w.tx.select({ forPlannedSessionId: programs.forPlannedSessionId }).from(programs).where(eq(programs.id, programId));
-  if (p?.forPlannedSessionId !== sessionId) return;
+  const [p] = await w.tx.select({ forPlannedSessionId: programs.forPlannedSessionId, deletedAt: programs.deletedAt }).from(programs).where(eq(programs.id, programId));
+  // A copy already gone (the session was removed) stays as it is.
+  if (p?.forPlannedSessionId !== sessionId || p.deletedAt) return;
   await w.touch({ type: "program", id: programId }, { action: "delete" });
   await w.tx.update(programs).set({ deletedAt: new Date() }).where(eq(programs.id, programId));
 }
