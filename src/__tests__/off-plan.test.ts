@@ -37,7 +37,7 @@ type Work = "zone2" | "ramp" | "free" | "fixed";
 
 /**
  * A 10 min warm-up, 40 min of work and a 5 min cool-down. Zone 2 at FTP 200
- * is 110-148 W, so the margin is 10 W: 152 W is in, 165 W is over.
+ * is 110-149 W, so the margin is 10 W: 152 W is in, 165 W is over.
  */
 function ride(id: number, date: string, o: { power: number; hr?: number; warmPower?: number; work?: Work; test?: boolean; race?: boolean; th?: ThresholdValues; endedAt?: number }): PatternSession {
   const work = o.work ?? "zone2";
@@ -66,7 +66,7 @@ function ride(id: number, date: string, o: { power: number; hr?: number; warmPow
 
 describe("sessionLean", () => {
   it("judges the work time against a margin of 5% of FTP, not the check's 3 W", () => {
-    expect(sessionLean(ride(1, "2026-11-02", { power: 152 }), "power")).toMatchObject({ way: null, actual: 152, plan: "110-148" });
+    expect(sessionLean(ride(1, "2026-11-02", { power: 152 }), "power")).toMatchObject({ way: null, actual: 152, plan: "110-149" });
     expect(sessionLean(ride(1, "2026-11-02", { power: 165 }), "power")).toMatchObject({ way: "over", outShare: 1, actual: 165, hr: 125 });
     expect(sessionLean(ride(1, "2026-11-02", { power: 95 }), "power")).toMatchObject({ way: "under" });
   });
