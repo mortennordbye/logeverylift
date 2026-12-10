@@ -55,10 +55,10 @@ describe("rideScreen", () => {
     expect(s.clock).toBe("11:42");
     expect(s.target).toEqual({ value: "135-146", unit: "W" });
     expect(s.second).toEqual([
-      { label: "HR", value: "139-152" },
+      { label: "HR", value: "139-153" },
       { label: "Cadence", value: "85-95 rpm" },
     ]);
-    expect(s.next).toEqual({ title: "Easy · 5 min", target: "under 97 W" });
+    expect(s.next).toEqual({ title: "Easy · 5 min", target: "under 98 W" });
     expect(s.lastMinute).toBe(false);
     expect([s.power, s.canLower, s.canRaise, s.canExtend, s.lap]).toEqual([true, true, true, true, false]);
     // The marker sits 198 s into the 900 s bar of step 2.
@@ -98,7 +98,7 @@ describe("rideScreen", () => {
   it("outdoors: heart rate as the big number, the zone and the power meter as the second line, no cadence, Lap on every step", () => {
     const s = rideScreen(outdoor, rideTimeline(outdoor, [ev("start", 0)], at(1000)))!;
     expect(s.header).toBe("Outdoor · step 2 of 6");
-    expect(s.target).toEqual({ value: "139-152", unit: "bpm" });
+    expect(s.target).toEqual({ value: "139-153", unit: "bpm" });
     expect(s.second).toEqual([
       { label: "Z2-3", value: "" },
       { label: "Power meter", value: "135-146 W" },

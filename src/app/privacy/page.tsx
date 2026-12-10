@@ -236,7 +236,9 @@ export default function PrivacyPage() {
           in watts, heart rate or pace, how a done ride or run went against its targets, one Garmin activity with
           its laps, heart rate and power, your training load and form, today&apos;s Garmin readiness with the sleep,
           HRV, resting heart rate and body battery behind it, and the sets you logged for one exercise (reps,
-          weight, RIR and RPE). No notes go with them.
+          weight, RIR and RPE). When it proposes a workout for one day, it also gets that workout&apos;s steps in
+          watts, heart rate or pace, the thresholds it used, and for a ride your average power and heart rate on up to
+          three recent steady indoor rides. No notes go with them.
           Your name, email, birth year, body weight, body
           measurements, workout notes, fueling and sick-period notes are not sent.
         </li>

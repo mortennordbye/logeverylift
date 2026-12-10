@@ -88,10 +88,10 @@ describe("bikeStepRows", () => {
     // The heart rate is the zone's, as the outdoor target gives it (docs/plans/strict-targets.md, decision 1).
     expect(rows.map((r) => [r.title, r.detail, r.target, r.time])).toEqual([
       ["Warm-up", "Ramp · HR under 139 · 85-95 rpm", "99 to 135 W", "15 min"],
-      ["Work · 1 of 2", "Z2-3 · HR 139-152 · 85-95 rpm", "135-146 W", "15 min"],
-      ["Easy", "Z1", "under 97 W", "5 min"],
-      ["Work · 2 of 2", "Z2-3 · HR 139-152 · 85-95 rpm", "135-146 W", "15 min"],
-      ["Work", "Z2 · HR 139-152", "101-135 W", "15 min"],
+      ["Work · 1 of 2", "Z2-3 · HR 139-153 · 85-95 rpm", "135-146 W", "15 min"],
+      ["Easy", "Z1", "under 98 W", "5 min"],
+      ["Work · 2 of 2", "Z2-3 · HR 139-153 · 85-95 rpm", "135-146 W", "15 min"],
+      ["Work", "Z2 · HR 139-153", "101-135 W", "15 min"],
     ]);
     expect(rows[1].note).toBe("Talk in short sentences");
     expect(rows.map((r) => r.easy)).toEqual([false, false, true, false, false]);
@@ -100,11 +100,11 @@ describe("bikeStepRows", () => {
     const rows = bikeStepRows(buildRidePlan(mockupRide(), setIds, thresholds, "outdoor"));
     expect(rows.map((r) => [r.detail, r.target])).toEqual([
       ["Ramp · 99 to 135 W with a power meter", "HR under 139"],
-      ["Z2-3 · 135-146 W with a power meter", "HR 139-152"],
+      ["Z2-3 · 135-146 W with a power meter", "HR 139-153"],
       // Effort 2 with its words (4.2).
-      ["Z1 · under 97 W with a power meter", "Effort 2 · easy spin"],
-      ["Z2-3 · 135-146 W with a power meter", "HR 139-152"],
-      ["Z2 · 101-135 W with a power meter", "HR 139-152"],
+      ["Z1 · under 98 W with a power meter", "Effort 2 · easy spin"],
+      ["Z2-3 · 135-146 W with a power meter", "HR 139-153"],
+      ["Z2 · 101-135 W with a power meter", "HR 139-153"],
     ]);
   });
   it("a heart rate second target: indoors next to the cadence, outdoors it leads (docs/plans/strict-targets.md)", () => {

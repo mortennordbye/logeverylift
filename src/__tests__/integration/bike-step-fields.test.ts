@@ -93,7 +93,7 @@ describe("the workout screen", () => {
     const labels = await stepLabels(me, slots[0].programExerciseId);
     expect(Object.values(labels!).map((l) => [l.title, l.target])).toEqual([
       ["Warm-up", "100 to 140 W"],
-      ["Work", "150-178 W"],
+      ["Work", "150-179 W"],
       ["Work", "190 to 210 W"],
       ["Easy", null],
     ]);

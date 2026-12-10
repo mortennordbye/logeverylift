@@ -140,7 +140,7 @@ describe("RideMode", () => {
     expect(text("ride-step-title")).toBe("Work");
     expect(text("ride-clock")).toBe("11:42");
     expect(text("ride-target-value")).toBe("135-146");
-    expect(text("ride-second")).toBe("HR 139-152Cadence 85-95 rpm");
+    expect(text("ride-second")).toBe("HR 139-153Cadence 85-95 rpm");
     expect(text("ride-next")).toContain("Easy · 5 min");
     // At 320 px the title wraps only between its parts: "5 min" never breaks, and no line starts with a dot (as on the Plan screens).
     expect(screen.getByText("Easy ·").className).toContain("whitespace-nowrap");
@@ -304,7 +304,7 @@ describe("RideMode", () => {
   it("outdoors: heart rate as the big number, the zone and the power meter below, and Lap", async () => {
     await open(700, { mode: "outdoor" });
     expect(text("ride-header")).toContain("Outdoor · step 2 of 3");
-    expect(text("ride-target-value")).toBe("139-152");
+    expect(text("ride-target-value")).toBe("139-153");
     expect(text("ride-target")).toContain("bpm");
     expect(text("ride-second")).toBe("Z2-3 Power meter 135-146 W");
     expect(screen.queryByTestId("ride-mini-profile")).toBeNull();

@@ -11,6 +11,7 @@ import { db } from "@/db";
 import { plannedSessions, programs } from "@/db/schema";
 import { getAthleteProfile, listInjuries, listThresholds } from "@/lib/athlete-profile";
 import { listCoachMemory } from "@/lib/coach-memory";
+import { dayWorkoutCard, programChangeProblems } from "@/lib/coach/day-workout";
 import { activeCycle } from "@/lib/coach/facts";
 import { complianceSummary, exerciseHistory, garminActivityDetail, garminActivityList, plannedSessionsDetail, programDetail, trainingCycleDetail } from "@/lib/coach/reads";
 import { enduranceEnabledFor } from "@/lib/endurance";
@@ -24,7 +25,7 @@ import { getTrainingLoad } from "@/lib/training-load";
 import { getUserSettings } from "@/lib/user-settings";
 import { missedReasonText } from "@/lib/utils/checkin";
 import { COACH_MEMORY_KINDS_OUT, MAX_CHANGES, REASON_MAX, coachChangeSchema } from "@/lib/utils/coach";
-import { chatProposalTitle, type ChatChange, type ChatProposal } from "@/lib/utils/coach-chat";
+import { chatProposalTitle, type ChatCardLines, type ChatChange, type ChatProposal } from "@/lib/utils/coach-chat";
 import {
   chatExerciseHistory,
   chatGarminActivity,
@@ -163,10 +164,35 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
       "Propose to record a planned session of today or earlier as swapped for another sport, such as a run done in place of a ride. It counts as missed with the reason, so the week stays honest. did: what the athlete did instead, short, such as 'Run 58 min'.",
     input_schema: { type: "object", properties: { sessionId, did: { type: "string", maxLength: 120 }, reason }, required: ["sessionId", "did", "reason"] },
   },
+  // The one-day workout card (docs/plans/coach-gaps.md, 4a).
+  {
+    name: "propose_day_workout",
+    description:
+      "Propose a new swim, bike or run workout for one planned session of today or later this week (to Sunday), for that day only: the program and other days stay. Use it before the session, such as a ride in place of a run. It may not be harder or longer than the plan: no step in a zone above the plan's hardest, no more work time in that zone, no intervals on an easy day, at most 10% more time. Every step but rest needs a power, pace or heart rate target on a threshold anchor that get_thresholds shows as set; cadence and RPE may be added. No fixed watts or bpm, no free spin, no test, no treadmill belt or incline. The server names the workout and gives the card's numbers. A refusal lists the problems: fix them and call again.",
+    input_schema: {
+      type: "object",
+      properties: {
+        sessionId,
+        workout: {
+          type: "object",
+          description:
+            "sport and steps. A step: type (warmup, work, recovery, cooldown, rest), end ({type: time, seconds} or {type: distance, meters}), target ({metric: power, hr or pace; anchor: ftp, lthr, max_hr, threshold_pace or css; low and high in % of the anchor, or zone 1-5 for power on ftp and hr on lthr}), optional target2 (a cap on another metric, such as hr on lthr), optional cadence {low, high}, optional note. A repeat: {type: repeat, count, steps}.",
+          properties: { sport: { type: "string", enum: ["swim", "bike", "run"] }, steps: { type: "array", items: { type: "object" } }, poolLengthM: { type: "number" } },
+          required: ["sport", "steps"],
+        },
+        reason,
+      },
+      required: ["sessionId", "workout", "reason"],
+    },
+  },
 ];
 
-/** What a tool call needs: the caller, today, and the turn's proposals so far. */
-export type ToolContext = { userId: string; today: string; proposals: ChatProposal[] };
+/**
+ * What a tool call needs: the caller, today, and the turn's proposals so far.
+ * `dates` holds the days the turn's cards change, one card per day
+ * (docs/plans/coach-gaps.md, 4a).
+ */
+export type ToolContext = { userId: string; today: string; proposals: ChatProposal[]; dates?: Set<string> };
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const ids = z.number().int().positive();
@@ -185,6 +211,8 @@ const inputs = {
   propose_volume: z.object({ pct: z.number().int().min(SET_VOLUME_MIN).max(SET_VOLUME_MAX), reason: text(REASON_MAX) }),
   propose_memory: z.object({ memoryKind: z.enum(COACH_MEMORY_KINDS_OUT), text: text(500), reason: text(REASON_MAX) }),
   propose_swap: z.object({ sessionId: ids, did: text(120), reason: text(REASON_MAX) }),
+  // The workout is checked by parseWorkout and the day card's guards.
+  propose_day_workout: z.object({ sessionId: ids, workout: z.unknown(), reason: text(REASON_MAX) }),
 };
 
 /** A planned session of the user's, with what a card needs. Null when it is not theirs. */
@@ -233,12 +261,20 @@ async function propose(
   programName: string | null = null,
   /** Data lines read on the server, so the model needs no extra round for them. */
   data?: Record<string, unknown>,
+  /** The card's extra lines (scope, steps, data, warning). */
+  lines?: ChatCardLines,
 ) {
   if (ctx.proposals.length >= MAX_CHANGES) return { error: `At most ${MAX_CHANGES} proposals in one answer.` };
+  // One card per day in one answer, so "skip the run" and "move the hard ride to today" cannot pass card by card (4a).
+  const dates = [session?.date, change.kind === "move_session" ? change.date : null].filter((d): d is string => !!d);
+  ctx.dates ??= new Set();
+  const taken = dates.find((d) => ctx.dates!.has(d));
+  if (taken) return { error: `One answer changes at most one session per day, and ${taken} already has a card in this answer.` };
+  for (const d of dates) ctx.dates.add(d);
   const sessions = new Map(session && "sessionId" in change ? [[change.sessionId, session]] : []);
   const progs = new Map(programName && change.kind === "change_session" && change.programId != null ? [[change.programId, programName]] : []);
   const card = chatProposalTitle(change, sessions, progs);
-  ctx.proposals.push({ change, ...card });
+  ctx.proposals.push({ change, ...card, ...(lines && { lines }) });
   return { proposed: card.title, note: "The athlete sees this as a card and decides. Nothing has changed yet.", ...(data && { data }) };
 }
 
@@ -306,6 +342,9 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       if (d.programId == null && d.label == null && d.notes == null) return { error: "Give a programId, a label or notes." };
       const program = d.programId != null ? await ownProgramName(userId, d.programId, s.id) : null;
       if (d.programId != null && !program) return { error: "No such program." };
+      // The same check as the day card (D3): not harder and not longer than the plan.
+      const problems = d.programId != null ? await programChangeProblems(userId, today, s.id, d.programId) : [];
+      if (problems.length) return { error: "The program does not fit the day.", problems };
       const read = d.programId != null ? await programRead(userId, d.programId, today) : null;
       const data = read?.workouts.size
         ? { steps: read.program.exercises.flatMap((e) => (e.workout ? workoutLines(e.workout) : [])), thresholdsUsed: read.thresholdsUsed }
@@ -364,6 +403,14 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       if (!a.success) return { error: "Give an exercise name." };
       const h = await exerciseHistory(userId, a.data.exercise, a.data.sessions ?? 6, { notes: false });
       return h ? chatExerciseHistory(h) : { error: `No logged exercise matches "${a.data.exercise}".` };
+    }
+    case "propose_day_workout": {
+      const a = inputs.propose_day_workout.safeParse(input);
+      if (!a.success) return { error: "Bad input", issues: a.error.issues.map((i) => i.path.join(".")) };
+      const card = await dayWorkoutCard(userId, today, a.data);
+      if ("error" in card) return card;
+      const { steps = [], data = [], warning } = card.lines;
+      return propose(ctx, card.change, card.session, null, { steps: steps.map((s) => `${s.lead} ${s.text}`), lines: data, ...(warning && { warning: warning.text }) }, card.lines);
     }
     case "propose_volume": {
       const a = inputs.propose_volume.safeParse(input);

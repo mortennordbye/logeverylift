@@ -55,6 +55,8 @@ describe("SessionMatchBlock", () => {
     pickSessionActivity.mockResolvedValue({ success: true, data: null });
     render(<SessionMatchBlock plannedSessionId={7} view={unmatched} />);
     expect(screen.getByTestId("match-garmin").textContent).toContain("Not matched · 2 runs that day");
+    // The whole line shows on a 320 px phone: it wraps, it is not cut off.
+    expect(screen.getByText("Not matched · 2 runs that day").className).not.toContain("truncate");
     fireEvent.click(screen.getByRole("button", { name: "Pick ›" }));
     const list = await screen.findByTestId("match-candidates");
     expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["Morning Run07:00 · 45 min · 8.0 km", "Evening Run18:00 · 10 min · 2.0 km"]);

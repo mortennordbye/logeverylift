@@ -226,7 +226,7 @@ describe("rideSummary", () => {
     expect(rows.map((r) => [r.title, r.plan, r.done, r.under])).toEqual([
       ["Warm-up", "99 to 135", "124 W", false],
       ["Work · 1 of 2", "135-146", "141 W", false],
-      ["Easy", "under 97", "92 W", false],
+      ["Easy", "under 98", "92 W", false],
       ["Work · 2 of 2", "135-146", "131 W", true],
       ["Work", "101-135", "118 W", false],
     ]);

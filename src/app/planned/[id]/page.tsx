@@ -12,6 +12,7 @@ import { STEP_WORD } from "@/components/features/guided/types";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import { distanceLabel, plannedSessionView } from "@/lib/planned-view";
 import { formatSessionLength } from "@/lib/utils/format";
+import { keepUnits } from "@/lib/utils/no-break";
 import { isSwap } from "@/lib/utils/checkin";
 import { shortDay } from "@/lib/utils/seasons";
 import { THRESHOLD_LABEL } from "@/lib/utils/thresholds";
@@ -93,7 +94,12 @@ export default async function PlannedSessionPage({ params }: { params: Promise<{
                 {STEP_WORD[r.type]}
                 {r.round ? ` · ${r.round.index}/${r.round.of}` : ""}
               </p>
-              <p className="text-sm">{r.text}</p>
+              <p className="text-sm">{keepUnits(r.text)}</p>
+              {r.more.length > 0 && (
+                <p className="text-xs text-muted-foreground" data-testid="planned-step-more">
+                  {keepUnits(r.more.join(" · "))}
+                </p>
+              )}
             </div>
             {r.target && <p className="shrink-0 text-sm font-semibold tabular-nums">{r.target.text}</p>}
           </li>

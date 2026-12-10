@@ -61,6 +61,30 @@ describe("plannedRows", () => {
     expect(rows[1]).toMatchObject({ key: "s3#1", plannedMeters: 100, plannedSeconds: 120 });
   });
 
+  it("gives the HR cap, the outdoor target, the cadence and the note of a step beside its main target", () => {
+    const ride = workout({
+      v: 2,
+      sport: "bike",
+      name: "Easy ride",
+      steps: [
+        { type: "warmup", end: { type: "time", seconds: 600 }, target: { metric: "power", anchor: "ftp", low: 45, high: 54 } },
+        {
+          type: "work",
+          end: { type: "time", seconds: 2700 },
+          target: { metric: "power", anchor: "ftp", low: 60, high: 72 },
+          target2: { metric: "hr", anchor: "lthr", zone: 2 },
+          outdoor: { metric: "power", anchor: "ftp", low: 65, high: 75 },
+          cadence: { low: 80, high: 90 },
+          note: "Spin easy",
+        },
+      ],
+    });
+    const rows = plannedRows(ride, { ftp: 200, lthr_bike: 160 });
+    expect(rows[0].more).toEqual([]);
+    expect(rows[1].target?.text).toBe("120-144 W");
+    expect(rows[1].more).toEqual(["HR 130-143", "outdoors 130-150 W", "80-90 rpm", "“Spin easy”"]);
+  });
+
   it("keys match the player's", () => {
     expect(plannedRows(bike, anchors).map((r) => r.key)).toEqual(flattenWorkout(bike).map((p) => p.key));
   });

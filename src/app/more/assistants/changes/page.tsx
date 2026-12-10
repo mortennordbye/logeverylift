@@ -27,6 +27,7 @@ export default async function AssistantChangesPage() {
           reasons: s.reasons,
           overrides: s.overrides,
           objects: s.objects,
+          undone: s.undone,
         }))}
       />
     </div>

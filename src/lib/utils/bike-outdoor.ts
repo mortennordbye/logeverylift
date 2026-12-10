@@ -61,14 +61,19 @@ const effort = (n: number): ResolvedTarget => ({ low: n, high: n, unit: "RPE", t
 /** An effort (1-10) as an outdoor target: "Effort 7". */
 export const effortTarget = effort;
 
+/** The first whole bpm at or over a percent of LTHR: where `bikeHrZone` starts a zone. */
+const firstBpm = (lthr: number, pct: number) => Math.ceil((lthr * pct) / 100 - 1e-9);
+
+/** A zone in whole bpm, from its first bpm up to one below the next zone's, so the zones touch. */
 function hrRange(lthr: number, [lo, hi]: [number, number]): ResolvedTarget {
-  const low = Math.round((lthr * lo) / 100);
-  const high = Math.round((lthr * hi) / 100);
+  const low = firstBpm(lthr, lo);
+  const high = firstBpm(lthr, hi + 1) - 1;
   return { low, high, unit: "bpm", text: `HR ${low}-${high}`, missing: null };
 }
 
+/** "HR under" the first bpm of zone 2. */
 function hrCap(lthr: number): ResolvedTarget {
-  const high = Math.round((lthr * HR_CAP_PCT) / 100);
+  const high = firstBpm(lthr, HR_CAP_PCT);
   return { low: null, high, unit: "bpm", text: `HR under ${high}`, missing: null };
 }
 

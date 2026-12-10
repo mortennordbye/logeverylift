@@ -460,6 +460,71 @@ export function runZoneSpeed(zone: RunPaceZone, thresholdSpeed: number): number 
 /** Where the open Z1 stands, in % of threshold pace time: 7:55 /km at a 5:39 threshold, 7.6 km/h. */
 export const Z1_PACE_PCT = 140;
 
+/**
+ * Max HR zones in % of max HR, the common 5-zone split (50-60, 60-70, 70-80,
+ * 80-90, 90-100): an upper bound belongs to its zone, so 60-70% is zone 2.
+ * Inference: no table in the research reference uses max HR.
+ */
+const MAX_HR_ZONE_TOPS = [60, 70, 80, 90] as const;
+
+/** The scales a zone is read on: power in % FTP, heart rate in % LTHR (bike or run) or % max HR, pace in % of threshold pace time. */
+export type ZoneScale = "power" | "hrBike" | "hrRun" | "maxHr" | "pace";
+
+/**
+ * The zone (1 to 5) of one percent on a scale (docs/plans/coach-gaps.md, 4a:
+ * "not harder" compares zones). Pace is in % of threshold pace *time*, so a
+ * higher number is slower; Z5a to Z5c are zone 5. A swim's CSS pace reads
+ * the run pace table (inference: Friel sets swims as T-time plus or minus).
+ */
+export function zoneOfPercent(scale: ZoneScale, pct: number): number {
+  if (scale === "maxHr") {
+    const i = MAX_HR_ZONE_TOPS.findIndex((top) => pct <= top);
+    return i === -1 ? 5 : i + 1;
+  }
+  if (scale === "pace") {
+    const t = Math.round(pct);
+    return t >= 130 ? 1 : t >= 114 ? 2 : t >= 106 ? 3 : t >= 99 ? 4 : 5;
+  }
+  const table = scale === "power" ? POWER_ZONES : scale === "hrBike" ? BIKE_HR_ZONES : RUN_HR_ZONES;
+  return table.findIndex(([, high]) => high === null || pct < high + 1) + 1;
+}
+
+/**
+ * The zone of a target at its hardest end: the high end of power and heart
+ * rate, the fast end of pace. A fixed value is read against the stored
+ * threshold of its sport. Null for cadence and RPE, and when the value has no
+ * threshold to read it against.
+ */
+export function targetZone(t: WorkoutTarget, sport: WorkoutSport, th: ThresholdValues): number | null {
+  if (t.metric === "cadence" || t.metric === "rpe") return null;
+  if (t.zone !== undefined) return t.zone;
+  const hrScale: ZoneScale = sport === "bike" ? "hrBike" : "hrRun";
+  if (t.metric === "power") {
+    const pct = t.anchor === "ftp" ? t.high! : th.ftp ? (t.high! / th.ftp) * 100 : null;
+    return pct === null ? null : zoneOfPercent("power", pct);
+  }
+  if (t.metric === "hr") {
+    if (t.anchor === "lthr") return zoneOfPercent(hrScale, t.high!);
+    if (t.anchor === "max_hr") return zoneOfPercent("maxHr", t.high!);
+    const lthr = sport === "swim" ? undefined : th[sport === "bike" ? "lthr_bike" : "lthr_run"];
+    if (lthr) return zoneOfPercent(hrScale, (t.high! / lthr) * 100);
+    return th.max_hr ? zoneOfPercent("maxHr", (t.high! / th.max_hr) * 100) : null;
+  }
+  // Pace: the fast end in % of threshold speed, read as % of threshold time.
+  const anchor = sport === "swim" ? th.swim_css : th.run_threshold_pace;
+  let speedPct: number | null = null;
+  if (t.offsetLow !== undefined) speedPct = anchor ? (100 * (100 / anchor)) / (100 / anchor + t.offsetLow) : null;
+  else if (t.anchor === "absolute") speedPct = anchor ? (t.high! / anchor) * 100 : null;
+  else speedPct = t.high!;
+  return speedPct === null || speedPct <= 0 ? null : zoneOfPercent("pace", 10_000 / speedPct);
+}
+
+/** A step's zone: the hardest of its main target, ramp, cap and outdoor target. Null when none has a zone. */
+export function stepZone(s: WorkoutStep, sport: WorkoutSport, th: ThresholdValues): number | null {
+  const zones = [mainTarget(s), s.target2, s.outdoor].flatMap((t) => (t ? [targetZone(t, sport, th)] : [])).filter((z): z is number => z !== null);
+  return zones.length ? Math.max(...zones) : null;
+}
+
 function zoneBounds(t: WorkoutTarget, sport: WorkoutSport): [number | null, number | null] {
   const table = t.metric === "power" ? POWER_ZONES : sport === "bike" ? BIKE_HR_ZONES : RUN_HR_ZONES;
   return table[(t.zone ?? 1) - 1];
@@ -548,6 +613,13 @@ export function resolveTarget(t: WorkoutTarget, sport: WorkoutSport, thresholds:
     // A larger offset is slower: offsetHigh gives the low speed.
     low = cssOffsetSpeed(anchor!, t.offsetHigh!);
     high = cssOffsetSpeed(anchor!, t.offsetLow);
+  } else if (t.zone !== undefined && kind) {
+    // Whole watts or bpm, counted as runHrZoneOf counts zones: a zone runs from its low % up to,
+    // not including, the next zone's low %, so the zones touch (Z1 up to 144, Z2 from 145).
+    const [a, b] = zoneBounds(t, sport);
+    const whole = (p: number) => Math.ceil((anchor! * p) / 100 - 1e-9);
+    low = a === null ? null : whole(a);
+    high = b === null ? null : whole(b + 1) - 1;
   } else {
     const [a, b] = relativeBounds(t, sport);
     const scale = (p: number | null) => (p === null ? null : kind ? (anchor! * p) / 100 : p);
@@ -682,9 +754,30 @@ function distanceText(meters: number, sport: WorkoutSport, units: Units): string
   return meters < 1000 ? `${Math.round(meters)} m` : `${+(meters / 1000).toFixed(2)} km`;
 }
 
+/** How a step ends, as the summary says it: "10 min", "400 m", "to lap". */
+export function stepEndText(s: Pick<WorkoutStep, "end">, sport: WorkoutSport, units: Units = DEFAULT_UNITS): string {
+  return s.end.type === "time" ? durationText(s.end.seconds) : s.end.type === "distance" ? distanceText(s.end.meters, sport, units) : "to lap";
+}
+
+/**
+ * A step's numbers besides its main target, in the user's units: the second
+ * target (an HR cap reads "HR 130-143"), the outdoor target, the cadence and
+ * the note. The day card and the session page show them.
+ */
+export function stepExtras(s: WorkoutStep, sport: WorkoutSport, th: ThresholdValues, units: Units = DEFAULT_UNITS): string[] {
+  const parts: string[] = [];
+  for (const t of [s.target2, s.outdoor]) {
+    if (!t) continue;
+    const r = resolveTarget(t, sport, th, units);
+    parts.push(`${t === s.outdoor ? "outdoors " : ""}${r.unit === "bpm" ? `HR ${r.text.replace(/ bpm$/, "")}` : r.text}`);
+  }
+  if (s.cadence) parts.push(`${s.cadence.low}-${s.cadence.high} ${cadenceUnit(sport)}`);
+  if (s.note) parts.push(`“${s.note}”`);
+  return parts;
+}
+
 function stepText(s: WorkoutStep, sport: WorkoutSport, units: Units): string {
-  const end = s.end.type === "time" ? durationText(s.end.seconds) : s.end.type === "distance" ? distanceText(s.end.meters, sport, units) : "to lap";
-  const parts = [end];
+  const parts = [stepEndText(s, sport, units)];
   if (STEP_WORD[s.type]) parts.push(STEP_WORD[s.type]);
   if (s.stroke && s.stroke !== "free") parts.push(s.stroke);
   if (s.target) parts.push(targetLabel(s.target, sport, units));

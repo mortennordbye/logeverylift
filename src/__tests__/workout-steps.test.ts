@@ -3,7 +3,10 @@ import {
   estimateWorkout,
   isHardWorkout,
   parseWorkout,
+  resolveTarget,
   resolveWorkout,
+  runHrZoneOf,
+  type ThresholdValues,
   type Workout,
   type WorkoutStep,
 } from "@/lib/utils/workout-steps";
@@ -144,9 +147,9 @@ describe("resolveWorkout", () => {
     const rep = steps[1];
     if (!("count" in rep)) throw new Error();
     expect(rep.steps[0].resolved?.text).toBe("220-233 W");
-    expect(rep.steps[1].resolved?.text).toBe("up to 135 W"); // Z1 is under 55% FTP
+    expect(rep.steps[1].resolved?.text).toBe("up to 137 W"); // Z1 is under 55% FTP
     const cooldown = steps[2] as WorkoutStep & { resolved: { text: string } };
-    expect(cooldown.resolved.text).toBe("up to 128 bpm"); // bike Z1 is under 81% LTHR
+    expect(cooldown.resolved.text).toBe("up to 129 bpm"); // bike Z1 is under 81% LTHR
   });
 
   it("resolves CSS offsets to swim pace, fastest first", () => {
@@ -175,7 +178,7 @@ describe("resolveWorkout", () => {
     const r = parseWorkout(run([work({ target: { metric: "hr", anchor: "lthr", zone: 2 } }), work({ target: { metric: "hr", anchor: "absolute", low: 140, high: 150 } })]));
     if (!r.ok) throw new Error();
     const [z2, abs] = resolveWorkout(r.workout, { lthr_run: 170, lthr_bike: 150 }).steps as { resolved: { text: string } }[];
-    expect(z2.resolved.text).toBe("145-151 bpm");
+    expect(z2.resolved.text).toBe("145-152 bpm");
     expect(abs.resolved.text).toBe("140-150 bpm");
   });
 });
@@ -281,5 +284,40 @@ describe("isHardWorkout and strides", () => {
     expect(isHardWorkout(w([z2, block(10, { type: "time", seconds: 30 }, 30)]))).toBe(true);
     expect(isHardWorkout(w([z2, block(6, { type: "time", seconds: 45 }, 90)]))).toBe(true);
     expect(isHardWorkout(w([z2, block(6, { type: "distance", meters: 100 }, 90)]))).toBe(true);
+  });
+});
+
+describe("zone targets touch", () => {
+  const zone = (metric: "power" | "hr", sport: "bike" | "run", z: number, th: ThresholdValues) =>
+    resolveTarget({ metric, anchor: metric === "power" ? "ftp" : "lthr", zone: z }, sport, th);
+  const cases: { name: string; metric: "power" | "hr"; sport: "bike" | "run" }[] = [
+    { name: "power", metric: "power", sport: "bike" },
+    { name: "bike HR", metric: "hr", sport: "bike" },
+    { name: "run HR", metric: "hr", sport: "run" },
+  ];
+  for (const c of cases) {
+    it(`${c.name}: each zone starts one above the last one's top, at any threshold`, () => {
+      for (const v of [160, 170, 173, 186, 200, 251]) {
+        const th: ThresholdValues = { ftp: v, lthr_bike: v, lthr_run: v };
+        for (let z = 1; z < 5; z++) {
+          const a = zone(c.metric, c.sport, z, th);
+          const b = zone(c.metric, c.sport, z + 1, th);
+          expect({ v, z, top: a.high }).toEqual({ v, z, top: b.low! - 1 });
+        }
+      }
+    });
+  }
+
+  it("run HR at LTHR 170: Z1 up to 144, Z2 145-152, as runHrZoneOf counts them", () => {
+    const th = { lthr_run: 170 };
+    expect(zone("hr", "run", 1, th).text).toBe("up to 144 bpm");
+    expect(zone("hr", "run", 2, th).text).toBe("145-152 bpm");
+    for (let bpm = 120; bpm <= 175; bpm++) {
+      const z = [1, 2, 3, 4, 5].find((k) => {
+        const r = zone("hr", "run", k, th);
+        return (r.low === null || bpm >= r.low) && (r.high === null || bpm <= r.high);
+      });
+      expect({ bpm, z }).toEqual({ bpm, z: runHrZoneOf((bpm / 170) * 100) });
+    }
   });
 });

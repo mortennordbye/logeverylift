@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import { AssistantChangesClient, type ChangeSetCard } from "@/components/features/AssistantChangesClient";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** The Changes feed (docs/plans/revisions.md, 2.9): Undo, and what the page shows after it. */
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const undoPlanChangeSet = vi.fn();
+vi.mock("@/lib/actions/plan-revisions", () => ({ undoPlanChangeSet: (d: unknown) => undoPlanChangeSet(d) }));
+
+beforeEach(() => {
+  refresh.mockReset();
+  undoPlanChangeSet.mockReset();
+});
+
+const card = (over: Partial<ChangeSetCard> = {}): ChangeSetCard => ({
+  changeSetId: "chat:1",
+  clientName: "Coach chat",
+  when: "10 Dec 09:12",
+  reasons: ["Easy ride after a hard week"],
+  overrides: [],
+  objects: [{ type: "planned_session", id: 4, name: "Thu 10 Dec", changes: ["Program Run → Easy ride Z2"] }],
+  undone: false,
+  ...over,
+});
+
+describe("AssistantChangesClient", () => {
+  it("the intro names dated sessions, and the Undo sheet says plainly what goes back", () => {
+    render(<AssistantChangesClient sets={[card()]} />);
+    expect(screen.getByText(/programs, cycles, dated sessions, coach memory and athlete profile/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(
+      screen.getByText("Each item on this card goes back to how it was before Coach chat changed it. Later changes to the same items are undone too. Logged workouts do not change."),
+    ).toBeTruthy();
+  });
+
+  it("after Undo the card says Undone and offers no Undo", async () => {
+    undoPlanChangeSet.mockResolvedValue({ success: true, data: { objects: 1, skipped: [] } });
+    render(<AssistantChangesClient sets={[card(), card({ changeSetId: "chat:2", reasons: ["Other"] })]} />);
+    const [first, second] = screen.getAllByTestId("change-set");
+    fireEvent.click(within(first).getByRole("button", { name: "Undo" }));
+    const sheet = screen.getByRole("heading", { name: "Undo these changes?" }).parentElement!;
+    fireEvent.click(within(sheet).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(within(first).getByText("Undone")).toBeTruthy());
+    expect(undoPlanChangeSet).toHaveBeenCalledWith({ changeSetId: "chat:1" });
+    expect(within(first).queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(within(second).getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
+  it("a set the server marks undone shows Undone with no Undo", () => {
+    render(<AssistantChangesClient sets={[card({ undone: true })]} />);
+    const [set] = screen.getAllByTestId("change-set");
+    expect(within(set).getByText("Undone")).toBeTruthy();
+    expect(within(set).queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+});

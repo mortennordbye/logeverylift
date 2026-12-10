@@ -87,6 +87,13 @@ import { randomUUID } from "node:crypto";
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Executor = typeof db | Tx;
 
+/**
+ * The change set id of the revisions an undo of a set writes. The feed reads
+ * it to mark the set undone, and an assistant's next write never joins a set
+ * that has one.
+ */
+const undoChangeSetId = (changeSetId: string) => `undo:${changeSetId}`;
+
 export type PlanWriteContext = {
   userId: string;
   writer: PlanWriter;
@@ -362,7 +369,15 @@ export class PlanWriteSession {
         )
         .orderBy(desc(planRevisions.id))
         .limit(1);
-      this.changeSet = changeSetFor(last ?? null, new Date(), () => `mcp:${randomUUID()}`);
+      // A set the user undid is closed: a later write starts a new one, with its own Undo.
+      const [undone] = last?.changeSetId
+        ? await this.tx
+            .select({ id: planRevisions.id })
+            .from(planRevisions)
+            .where(and(eq(planRevisions.userId, this.ctx.userId), eq(planRevisions.changeSetId, undoChangeSetId(last.changeSetId))))
+            .limit(1)
+        : [];
+      this.changeSet = changeSetFor(undone ? null : (last ?? null), new Date(), () => `mcp:${randomUUID()}`);
     } else {
       this.changeSet = `${this.ctx.writer}:${randomUUID()}`;
     }
@@ -1901,7 +1916,7 @@ export async function restoreChangeSet(ctx: PlanWriteContext, changeSetId: strin
     a.objectType === b.objectType ? a.objectId - b.objectId : order[a.objectType] - order[b.objectType],
   );
   const targets = firsts.map((r) => ({ type: r.objectType, id: r.objectId }));
-  const { result } = await planWrite(ctx, async (w) => {
+  const { result } = await planWrite({ ...ctx, changeSetId: undoChangeSetId(changeSetId) }, async (w) => {
     // A memory restore may take the per-user cap lock after its row lock;
     // take it first here, so two undos cannot wait on each other.
     if (firsts.some((f) => f.objectType === "memory")) {
@@ -2098,6 +2113,8 @@ export type ChangeSetEntry = {
   objects: { type: PlanObjectType; id: number; name: string; changes: string[] }[];
   /** Lines for the training limits the assistant went past on purpose. */
   overrides: string[];
+  /** The user undid the set in Changes. */
+  undone: boolean;
 };
 
 /** The user's assistant change sets, newest first, with what each changed. */
@@ -2149,6 +2166,17 @@ export async function listAssistantChangeSets(userId: string, limit = 30): Promi
     }
     sets.get(k)!.push(r);
   }
+  const undoIds = [...sets.keys()].map(undoChangeSetId);
+  const undone = new Set(
+    undoIds.length
+      ? (
+          await db
+            .selectDistinct({ changeSetId: planRevisions.changeSetId })
+            .from(planRevisions)
+            .where(and(eq(planRevisions.userId, userId), inArray(planRevisions.changeSetId, undoIds)))
+        ).map((r) => r.changeSetId)
+      : [],
+  );
   const out: ChangeSetEntry[] = [];
   for (const [changeSetId, items] of sets) {
     const chrono = [...items].reverse();
@@ -2169,6 +2197,7 @@ export async function listAssistantChangeSets(userId: string, limit = 30): Promi
       reasons: [...new Set(chrono.map((r) => r.reason).filter((r): r is string => !!r))],
       objects,
       overrides: [...new Set(chrono.map((r) => limitOverrideLine(r.limitCheck)).filter((l): l is string => !!l))],
+      undone: undone.has(undoChangeSetId(changeSetId)),
     });
   }
   return out;

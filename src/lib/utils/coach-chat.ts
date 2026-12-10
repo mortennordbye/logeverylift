@@ -3,7 +3,9 @@
  * server code is src/lib/coach/chat.ts and src/lib/coach/chat-tools.ts.
  */
 
+import type { ThresholdKind } from "@/db/schema";
 import { COACH_MODEL_DEFAULT, coachChangeTitle, type ChangeOutcome, type CoachChange, type SessionName, weekday } from "@/lib/utils/coach";
+import type { Workout } from "@/lib/utils/workout-steps";
 
 /** Sonnet 5.5 at full price; the chat never picks Opus (D4 holds the cost). */
 export const CHAT_MODEL = COACH_MODEL_DEFAULT;
@@ -32,10 +34,41 @@ export const CHAT_KEEPALIVE_MS = 5_000;
  * answered as swapped for another sport. The same shape as `ApplyChange` in
  * src/lib/coach/apply.ts, which writes it.
  */
-export type ChatChange = CoachChange | { kind: "miss_session"; sessionId: number; expectedVersion: number; missedReason: string; reason: string };
+export type ChatChange =
+  | CoachChange
+  | { kind: "miss_session"; sessionId: number; expectedVersion: number; missedReason: string; reason: string }
+  | DayWorkoutChange;
+
+/**
+ * A workout for one dated session, that day only (docs/plans/coach-gaps.md,
+ * 4a): a hidden one-day program through `day_steps`. The name is built from
+ * the steps; `thresholds` are the values the card's numbers used, and Apply
+ * refuses when they changed; `clearKey` drops a stored key priority.
+ */
+export type DayWorkoutChange = {
+  kind: "day_workout";
+  sessionId: number;
+  expectedVersion: number;
+  workout: Workout;
+  thresholds: Partial<Record<ThresholdKind, number>>;
+  clearKey: boolean;
+  reason: string;
+};
+
+/**
+ * The extra lines of a card (docs/plans/coach-gaps.md, section 6), built on
+ * the server from the code's numbers, never from the model's text: what the
+ * change reaches, its steps, the data it rests on, and a warning box.
+ */
+export type ChatCardLines = {
+  scope?: string;
+  steps?: { lead: string; text: string }[];
+  data?: string[];
+  warning?: { label: string; text: string };
+};
 
 /** One proposal on an assistant turn: the change, its card text, and what the user did with it. */
-export type ChatProposal = { change: ChatChange; title: string; detail: string | null; outcome?: ChangeOutcome | { status: "declined" } };
+export type ChatProposal = { change: ChatChange; title: string; detail: string | null; lines?: ChatCardLines; outcome?: ChangeOutcome | { status: "declined" } };
 
 /** The card text of a proposal, built from the change, never from the model's words. */
 export function chatProposalTitle(
@@ -43,6 +76,10 @@ export function chatProposalTitle(
   sessions: ReadonlyMap<number, SessionName>,
   programs: ReadonlyMap<number, string>,
 ): { title: string; detail: string | null } {
+  if (c.kind === "day_workout") {
+    const s = sessions.get(c.sessionId);
+    return { title: `${s?.name ?? "The session"}${s?.date ? ` on ${weekday(s.date, true)}` : ""} becomes ${c.workout.name}`, detail: null };
+  }
   if (c.kind !== "miss_session") return coachChangeTitle(c, sessions, programs);
   const s = sessions.get(c.sessionId);
   return { title: `${s?.name ?? "The session"}${s?.date ? ` on ${weekday(s.date, true)}` : ""} as swapped`, detail: c.missedReason };
@@ -141,10 +178,10 @@ export type ChatTurnView = {
   role: "user" | "assistant";
   text: string;
   status: "pending" | "done" | "failed";
-  proposals: { title: string; detail: string | null; reason: string; outcome: ChatProposal["outcome"] | null }[];
+  proposals: { title: string; detail: string | null; reason: string; lines?: ChatCardLines; outcome: ChatProposal["outcome"] | null }[];
 };
 
 export function chatTurnView(t: { id: number; role: "user" | "assistant"; text: string; status: "pending" | "done" | "failed"; proposals: unknown }): ChatTurnView {
-  const proposals = ((t.proposals ?? []) as ChatProposal[]).map((p) => ({ title: p.title, detail: p.detail, reason: p.change.reason, outcome: p.outcome ?? null }));
+  const proposals = ((t.proposals ?? []) as ChatProposal[]).map((p) => ({ title: p.title, detail: p.detail, reason: p.change.reason, ...(p.lines && { lines: p.lines }), outcome: p.outcome ?? null }));
   return { id: t.id, role: t.role, text: t.text, status: t.status, proposals };
 }

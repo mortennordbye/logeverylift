@@ -71,7 +71,7 @@ const TODAY = "2026-11-20";
 const DAYS = ["2026-11-16", "2026-11-18", "2026-11-20"];
 const NOW = new Date(`${TODAY}T20:00:00Z`);
 
-/** Zone 2 at FTP 200 is 110-148 W; 5% of FTP is 10 W. */
+/** Zone 2 at FTP 200 is 110-149 W; 5% of FTP is 10 W. */
 const RIDE = {
   v: 2,
   sport: "bike",
@@ -179,9 +179,9 @@ describe("the after-workout coach's input", () => {
         name: expect.any(String),
         sport: "bike",
         metrics: [
-          { metric: "Power", value: "172 W", plan: "plan 110-148", mark: "over" },
+          { metric: "Power", value: "172 W", plan: "plan 110-149", mark: "over" },
           // Indoors a power zone shows the heart rate of that zone too (LTHR 160).
-          { metric: "Heart rate", value: "125", plan: "plan 130-142", mark: "under" },
+          { metric: "Heart rate", value: "125", plan: "plan 130-143", mark: "under" },
           { metric: "Cadence", value: "88 rpm", plan: "no target", mark: "none" },
         ],
         time: { value: "55:00", plan: "plan 55:00", mark: "in" },
