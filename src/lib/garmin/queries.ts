@@ -1225,7 +1225,7 @@ export async function getRaceData(userId: string, todayArg?: string): Promise<Ra
   const rp = await getRaceProjection(userId, series, today);
 
   const th = thresholdHistory(trends.acts, addDays(today, -6), today).at(-1);
-  const watchLthr = [...trends.acts].reverse().find((a) => a.watchLthr)?.watchLthr ?? null;
+  const watchLthr = th?.watchLthr ?? null;
   const lthrRun = th?.lthrRun ?? null;
   // The race plan's bike time and the athlete's level, so the race page and the plan give the same numbers.
   const { bikeContext } = await import("@/lib/race-plans");
@@ -1234,7 +1234,7 @@ export async function getRaceData(userId: string, todayArg?: string): Promise<Ra
     ...(await bikeContext(userId, volume.distance)),
     ftp: th?.ftp ?? null,
     cs: th?.cs ?? null,
-    lthrBike: th?.lthrBike ?? watchLthr,
+    lthrBike: th?.lthrBike ?? th?.watchLthrBike ?? null,
     lthrRun: lthrRun ?? watchLthr,
   });
 

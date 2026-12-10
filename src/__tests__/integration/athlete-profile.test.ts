@@ -325,7 +325,7 @@ describe("Garmin suggestions", () => {
     }));
     vi.doMock("@/lib/garmin/analytics/trends", async (orig) => ({
       ...(await orig<typeof import("@/lib/garmin/analytics/trends")>()),
-      thresholdHistory: () => [{ weekStart: "2026-11-09", ftp: 262, cp: null, cs: 3.9, lthrRun: 171, lthrBike: null, watchLthr: 166 }],
+      thresholdHistory: () => [{ weekStart: "2026-11-09", ftp: 262, cp: null, cs: 3.9, lthrRun: 171, lthrBike: null, watchLthr: 180, watchLthrBike: 166 }],
     }));
     const mod = await import("@/lib/athlete-profile");
     const s = await mod.garminSuggestions(me, []);

@@ -1,5 +1,5 @@
 import type { Efforts } from "@/lib/garmin/analytics/efforts";
-import { criticalFit, curve, dynamicsTrend, efPoints, thresholdHistory, vo2Series, type TrendActivity } from "@/lib/garmin/analytics/trends";
+import { criticalFit, curve, dynamicsTrend, efPoints, thresholdHistory, vo2Series, watchMaxHr, type TrendActivity } from "@/lib/garmin/analytics/trends";
 import { describe, expect, it } from "vitest";
 
 const none: Efforts = { power: {}, speed: {}, distance: {}, vo2: null, hr30: null, dynamics: [] };
@@ -61,6 +61,72 @@ describe("thresholdHistory", () => {
     expect(h).toHaveLength(1);
     // The August ride is more than 90 days before the week's end.
     expect(h[0]).toMatchObject({ weekStart: "2026-11-09", ftp: 228, lthrBike: 165, lthrRun: 175, watchLthr: 172, cp: null });
+  });
+
+  // The watch keeps one zone profile for cycling and one for the other sports.
+  // Each activity carries the values of its own profile, so the newest activity
+  // of any sport made the stored max HR and run LTHR flip after each ride.
+  const watchWeeks = [
+    act("2026-11-29", "bike", {}, { watchLthr: 160, watchMaxHr: 188 }),
+    act("2026-11-30", "strength", {}, { watchLthr: 170, watchMaxHr: 196 }),
+    act("2026-12-01", "bike", {}, { watchLthr: 160, watchMaxHr: 188 }),
+    act("2026-12-02", "run", { hr30: 140 }, { watchLthr: 170, watchMaxHr: 196 }),
+    act("2026-12-06", "run", { hr30: 150 }, { watchLthr: 170, watchMaxHr: 196 }),
+    act("2026-12-07", "strength", {}, { watchLthr: 170, watchMaxHr: 196 }),
+    act("2026-12-08", "bike", {}, { watchLthr: 160, watchMaxHr: 188 }),
+  ];
+
+  it("takes the watch LTHR for each sport from that sport's own activities, so a ride does not change the run value", () => {
+    const h = thresholdHistory(watchWeeks, "2026-11-30", "2026-12-08");
+    expect(h.map((w) => [w.watchLthr, w.watchLthrBike])).toEqual([
+      [170, 160],
+      [170, 160],
+    ]);
+  });
+
+  it("takes the watch max HR from the default profile (any sport but cycling), so it does not flip", () => {
+    for (let n = 2; n <= watchWeeks.length; n++) {
+      const seen = watchWeeks.slice(0, n);
+      expect(watchMaxHr(seen)).toBe(196);
+    }
+    // With rides only, the cycling profile is all there is.
+    expect(watchMaxHr([watchWeeks[0]])).toBe(188);
+    expect(watchMaxHr([])).toBeNull();
+  });
+
+  it("does not let a run older than the 90-day window beat a fresh value from the default profile", () => {
+    const acts = [act("2025-11-01", "run", {}, { watchLthr: 165, watchMaxHr: 185 }), ...watchWeeks];
+    expect(watchMaxHr(acts)).toBe(196);
+    const old = [act("2025-11-01", "run", {}, { watchLthr: 165, watchMaxHr: 185 }), act("2026-12-07", "strength", {}, { watchLthr: 170, watchMaxHr: 196 })];
+    expect(watchMaxHr(old)).toBe(196);
+  });
+
+  it("does not let an old activity of any sport beat a fresh ride", () => {
+    const acts = [
+      act("2024-06-01", "strength", {}, { watchLthr: 175, watchMaxHr: 190 }),
+      act("2026-12-01", "bike", {}, { watchLthr: 160, watchMaxHr: 180 }),
+    ];
+    expect(watchMaxHr(acts)).toBe(180);
+    // The same rule for the watch LTHR: the old strength session is outside the window.
+    expect(thresholdHistory(acts, "2026-11-30", "2026-12-01")[0]).toMatchObject({ watchLthr: null, watchLthrBike: 160 });
+  });
+
+  it("takes max HR only from the last 90 days, for every profile", () => {
+    const acts = [
+      act("2024-06-01", "bike", {}, { watchLthr: 160, watchMaxHr: 185 }),
+      act("2026-12-01", "swim", {}, { watchLthr: 150, watchMaxHr: 178 }),
+    ];
+    expect(watchMaxHr(acts)).toBe(178);
+    expect(watchMaxHr([act("2024-06-01", "bike", {}, { watchMaxHr: 185 }), act("2026-12-01", "strength")])).toBeNull();
+  });
+
+  it("never takes a swim as the default profile, so swims and strength do not flip it", () => {
+    const acts = [
+      act("2026-12-01", "strength", {}, { watchLthr: 170, watchMaxHr: 196 }),
+      act("2026-12-02", "swim", {}, { watchLthr: 150, watchMaxHr: 180 }),
+    ];
+    expect(watchMaxHr(acts)).toBe(196);
+    expect(thresholdHistory(acts, "2026-11-30", "2026-12-02")[0].watchLthr).toBe(170);
   });
 });
 
