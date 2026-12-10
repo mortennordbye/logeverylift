@@ -60,9 +60,10 @@ export const coachProposals = pgTable(
     dropped: jsonb("dropped"),
     // Why a check failed or was skipped: a short tag, never model text.
     note: text("note"),
-    // The keys of the off-plan patterns told as of this check ("bike:power:over:ftp=200",
-    // src/lib/utils/off-plan.ts), so a pattern is told once. Null when the check read none.
-    patterns: text("patterns").array(),
+    // This check's read of the off-plan patterns (src/lib/utils/off-plan.ts), so a
+    // pattern is told once: when it read them, the keys that held
+    // ("bike:power:over:ftp=200") and the keys it told as new. Null when it read none.
+    patterns: jsonb("patterns").$type<{ at: string; holding: string[]; told: string[] }>(),
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
     cacheReadTokens: integer("cache_read_tokens"),

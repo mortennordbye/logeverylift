@@ -1,5 +1,5 @@
 {
-  "id": "45aadc98-2ef0-4be8-a16a-fe9d22e26ddc",
+  "id": "206bc9d4-75a0-40f1-ae3d-7111ccd79704",
   "prevId": "6e29b35e-66cb-4cd9-977d-495744b76d77",
   "version": "7",
   "dialect": "postgresql",
@@ -2903,7 +2903,7 @@
         },
         "patterns": {
           "name": "patterns",
-          "type": "text[]",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

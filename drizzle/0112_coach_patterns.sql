@@ -1,1 +1,1 @@
-ALTER TABLE "coach_proposals" ADD COLUMN "patterns" text[];
+ALTER TABLE "coach_proposals" ADD COLUMN "patterns" jsonb;

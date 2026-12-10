@@ -6,10 +6,13 @@
  * check's own margin (MARGIN, 3 W for power) would call a ride 4 W over out.
  * Warm-ups, cool-downs, ramps, free spins, tests and races are left out.
  *
- * A pattern is told once: its key holds the sport, the metric, the way and
- * the threshold, so a new threshold makes a new pattern. The coach jobs keep
- * the keys already told (src/lib/coach/jobs.ts). Pure: src/lib/coach/facts.ts
- * reads the sessions.
+ * Only sessions judged at the newest session's threshold count: a session
+ * judged at a threshold that has since changed by PATTERN_MARGIN_PCT or more
+ * drops out. A pattern is told once: its key holds the sport, the metric, the
+ * way and the threshold, and a key told at a threshold less than
+ * PATTERN_MARGIN_PCT away still counts as told (sameAnchor), so a 1 bpm step
+ * from a Garmin sync does not tell it again. The coach jobs keep the keys
+ * (src/lib/coach/jobs.ts). Pure: src/lib/coach/facts.ts reads the sessions.
  */
 
 import type { ThresholdKind } from "@/db/schema/athlete-profile";
@@ -29,10 +32,11 @@ export const PATTERN_WINDOW_DAYS = 42;
 export type PatternMetric = "power" | "hr" | "pace";
 type Way = "over" | "under";
 
-/** One done ride or run as the pattern reads it. `race`: on a race day. */
+/** One done ride or run as the pattern reads it. `race`: on a race day; `endedAt`: when it ended (ms), for two on one day. */
 export type PatternSession = {
   id: number;
   date: string;
+  endedAt: number | null;
   sport: "bike" | "run";
   test: boolean;
   race: boolean;
@@ -49,6 +53,12 @@ export function anchorOf(metric: PatternMetric, sport: "bike" | "run", th: Thres
   const lthr = sport === "bike" ? "lthr_bike" : "lthr_run";
   if (th[lthr]) return { kind: lthr, value: th[lthr]! };
   return th.max_hr ? { kind: "max_hr", value: th.max_hr } : null;
+}
+
+/** Whether two thresholds are the same for the pattern: the same kind, less than PATTERN_MARGIN_PCT of the first apart. */
+function sameAnchor(a: Anchor | null, b: Anchor | null): boolean {
+  if (!a || !b) return a === b;
+  return a.kind === b.kind && Math.abs(b.value - a.value) < (a.value * PATTERN_MARGIN_PCT) / 100;
 }
 
 /** The heart rate zone (1 to 5) of a bpm, from the sport's LTHR; null without one. */
@@ -126,21 +136,24 @@ export type OffPlanPattern = {
 const UNIT = { power: "W", hr: "bpm", pace: "s/km" } as const;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Every pattern in the sessions (any order; ties on a date keep the order given). */
+/** Every pattern in the sessions (any order: by date, then by when they ended). */
 export function offPlanPatterns(sessions: PatternSession[]): OffPlanPattern[] {
   const out: OffPlanPattern[] = [];
   for (const sport of ["bike", "run"] as const) {
-    const mine = sessions.filter((s) => s.sport === sport && !s.test && !s.race).sort((a, b) => a.date.localeCompare(b.date));
+    const mine = sessions
+      .filter((s) => s.sport === sport && !s.test && !s.race)
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.endedAt ?? 0) - (b.endedAt ?? 0));
+    if (!mine.length) continue;
+    const newest = mine[mine.length - 1];
     for (const metric of ["power", "hr", "pace"] as const) {
+      const anchor = anchorOf(metric, sport, newest.thresholds);
       const leans = mine.flatMap((s) => {
-        const lean = sessionLean(s, metric);
+        const lean = sameAnchor(anchor, anchorOf(metric, sport, s.thresholds)) ? sessionLean(s, metric) : null;
         return lean ? [{ s, lean }] : [];
       }).slice(-PATTERN_SESSIONS);
       for (const way of ["over", "under"] as const) {
         const hits = leans.filter((x) => x.lean.way === way);
         if (hits.length < PATTERN_MIN_OUT) continue;
-        const newest = leans[leans.length - 1].s;
-        const anchor = anchorOf(metric, sport, newest.thresholds);
         const zoneOf = (x: (typeof leans)[number]) => hrZone(x.lean.hr, sport, x.s.thresholds);
         const easyHr = hits.every((x) => {
           const z = zoneOf(x);
@@ -174,7 +187,44 @@ export function offPlanPatterns(sessions: PatternSession[]): OffPlanPattern[] {
   return out;
 }
 
-/** The patterns not told yet: their key is not among the keys kept as told. */
+/** A key split into the pattern ("bike:power:over") and the threshold it was judged at. */
+function splitKey(key: string): { pattern: string; anchor: Anchor | null } {
+  const at = key.lastIndexOf(":");
+  const [kind, value] = key.slice(at + 1).split("=");
+  return { pattern: key.slice(0, at), anchor: value === undefined ? null : { kind: kind as ThresholdKind, value: Number(value) } };
+}
+
+/** Whether a key told earlier covers a pattern's key now: the same pattern at the same threshold (sameAnchor). */
+function covers(told: string, key: string): boolean {
+  const a = splitKey(told);
+  const b = splitKey(key);
+  return a.pattern === b.pattern && sameAnchor(a.anchor, b.anchor);
+}
+
+/** The patterns not told yet: no key kept as told covers them. */
 export function newPatterns(current: OffPlanPattern[], told: readonly string[]): OffPlanPattern[] {
-  return current.filter((p) => !told.includes(p.key));
+  return current.filter((p) => !told.some((t) => covers(t, p.key)));
+}
+
+/**
+ * One check's read of the patterns: the keys that held (`holding`), the keys
+ * it told the model as new (`told`), and whether the user could see its
+ * answer (`shown`).
+ */
+export type PatternRead = { holding: readonly string[]; told: readonly string[]; shown: boolean };
+
+/**
+ * The keys told and still holding, from the checks' reads in the order they
+ * read. A key counts as told once a shown check told it. It stays told while
+ * each later read holds a key it covers, and it keeps the threshold it was
+ * told at, so small steps cannot drift it away. A read where it broke ends
+ * it: when the pattern comes back, it is told again.
+ */
+export function toldKeys(reads: readonly PatternRead[]): string[] {
+  let told: string[] = [];
+  for (const r of reads) {
+    told = told.filter((t) => r.holding.some((k) => covers(t, k)));
+    if (r.shown) told.push(...r.told.filter((k) => !told.some((t) => covers(t, k))));
+  }
+  return told;
 }

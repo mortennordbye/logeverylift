@@ -377,7 +377,7 @@ describe("off plan (docs/plans/coach-gaps.md, package 2)", () => {
     const client = fakeClient();
     expect(await submitDueChecks(client, new Date("2026-12-02T09:00:00Z"))).toBe("batch_1");
     const [r] = await rows(u.id);
-    expect(r).toMatchObject({ status: "submitted", patterns: [PATTERN.key] });
+    expect(r).toMatchObject({ status: "submitted", patterns: { holding: [PATTERN.key], told: [PATTERN.key] } });
     const body = client.created[0] as { requests: { params: { messages: { content: string }[] } }[] };
     const sent = JSON.parse(body.requests[0].params.messages[0].content);
     expect(sent.offPlan).toHaveLength(1);
@@ -392,7 +392,7 @@ describe("off plan (docs/plans/coach-gaps.md, package 2)", () => {
     stub.patternKeys = [PATTERN.key];
     await queueWorkoutCheck(u.id, 77, new Date("2026-12-02T08:00:00Z"));
     expect(await submitDueChecks(fakeClient(), new Date("2026-12-02T09:00:00Z"))).toBeNull();
-    expect((await rows(u.id))[0]).toMatchObject({ status: "skipped", note: "nothing_to_decide", patterns: [PATTERN.key] });
+    expect((await rows(u.id))[0]).toMatchObject({ status: "skipped", note: "nothing_to_decide", patterns: { holding: [PATTERN.key], told: [] } });
   });
 
   it("a check that fails at the monthly limit keeps no patterns, so the next one tells them", async () => {

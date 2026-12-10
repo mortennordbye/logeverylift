@@ -95,7 +95,7 @@ export default function PrivacyPage() {
           the watch alone once Garmin has it, at 23:00 on a day with a
           missed session, and when you later answer that you did another sport that day, the app asks Anthropic&apos;s Claude for proposed changes to the plan. It keeps the proposal
           (a summary and the changes with their reasons), what you did with it, the cost of the check, and which
-          off-plan patterns it told you, so each one is told once. Nothing in
+          off-plan patterns it found and which it told you, so each one is told once. Nothing in
           your plan changes until you accept. Closed checks are deleted after 180 days.
         </li>
         <li>

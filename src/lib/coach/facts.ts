@@ -5,7 +5,7 @@
  */
 
 import { db } from "@/db";
-import { coachProposals, seasonRaces, seasons, trainingCycles } from "@/db/schema";
+import { coachProposals, garminActivities, seasonRaces, seasons, trainingCycles, workoutSessions } from "@/db/schema";
 import { getAthleteProfile, listInjuries } from "@/lib/athlete-profile";
 import { listCoachMemory } from "@/lib/coach-memory";
 import { activeCycleRace } from "@/lib/seasons";
@@ -16,9 +16,9 @@ import { userToday } from "@/lib/user-settings";
 import { COACH_AHEAD_DAYS, COACH_HISTORY_DAYS, type CoachFacts, type CoachTrigger, type SessionCheckFact } from "@/lib/utils/coach";
 import { cycleWeek, parseDateStr, toDateStr } from "@/lib/utils/cycle-position";
 import { metricRows, timeRow } from "@/lib/utils/last-session";
-import { newPatterns, offPlanPatterns, PATTERN_WINDOW_DAYS, type OffPlanPattern, type PatternSession } from "@/lib/utils/off-plan";
+import { newPatterns, offPlanPatterns, PATTERN_WINDOW_DAYS, toldKeys, type OffPlanPattern, type PatternSession } from "@/lib/utils/off-plan";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
-import { and, desc, eq, gte, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 
 /** The active cycle as the coach reads it, with the version a volume change must quote. */
 export async function activeCycle(userId: string, today: string): Promise<CoachFacts["cycle"]> {
@@ -79,31 +79,73 @@ const PATTERN_READ = 6;
 export async function currentPatterns(userId: string, today: string): Promise<OffPlanPattern[]> {
   const from = addDaysStr(today, -(PATTERN_WINDOW_DAYS - 1));
   const all = await sessionCompliance(userId, from, today);
-  const done = all
-    .filter((s): s is SessionCompliance & { sport: "bike" | "run" } => s.state === "done" && (s.sport === "bike" || s.sport === "run"))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.position - a.position);
+  const done = all.filter((s): s is SessionCompliance & { sport: "bike" | "run" } => s.state === "done" && (s.sport === "bike" || s.sport === "run"));
+  // No ride or run done in the window: no step checks to read.
+  if (!done.length) return [];
+  const ended = await endTimes(done);
+  const endOf = (s: SessionCompliance) => ended.get(s.id) ?? 0;
+  done.sort((a, b) => b.date.localeCompare(a.date) || endOf(b) - endOf(a));
   const newest = [...done.filter((s) => s.sport === "bike").slice(0, PATTERN_READ), ...done.filter((s) => s.sport === "run").slice(0, PATTERN_READ)];
-  if (!newest.length) return [];
   const races = await raceDays(userId, from, today);
   const read: PatternSession[] = [];
   for (const s of newest) {
     const view = await plannedSessionCheck(userId, s.id, s);
     for (const p of view?.parts ?? []) {
-      if (p.sport === s.sport) read.push({ id: s.id, date: s.date, sport: p.sport, test: p.test, race: races.has(s.date), thresholds: p.thresholds, steps: p.steps });
+      if (p.sport === s.sport) read.push({ id: s.id, date: s.date, endedAt: ended.get(s.id) ?? null, sport: p.sport, test: p.test, race: races.has(s.date), thresholds: p.thresholds, steps: p.steps });
     }
   }
   return offPlanPatterns(read);
 }
 
-/** The pattern keys told as of the user's newest check that read them; a check that failed told nothing. */
-export async function toldPatterns(userId: string): Promise<string[]> {
-  const [row] = await db
-    .select({ patterns: coachProposals.patterns })
+/**
+ * When each done session ended (ms, UTC), by planned session id: from its
+ * Garmin activity (start plus duration), else from the workout the app logged.
+ */
+async function endTimes(done: SessionCompliance[]): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  const actIds = done.flatMap((s) => (s.garminActivityId != null ? [s.garminActivityId] : []));
+  const logIds = done.flatMap((s) => (s.garminActivityId == null && s.loggedSessionId != null ? [s.loggedSessionId] : []));
+  const [acts, logs] = await Promise.all([
+    actIds.length
+      ? db
+          .select({ id: garminActivities.id, start: sql<string | null>`${garminActivities.data}->>'startTimeGMT'`, seconds: sql<string | null>`coalesce(${garminActivities.data}->>'elapsedDuration', ${garminActivities.data}->>'duration')` })
+          .from(garminActivities)
+          .where(inArray(garminActivities.id, actIds))
+      : [],
+    logIds.length ? db.select({ id: workoutSessions.id, end: workoutSessions.endTime }).from(workoutSessions).where(inArray(workoutSessions.id, logIds)) : [],
+  ]);
+  const actEnd = new Map(acts.map((a) => [a.id, a.start ? Date.parse(`${a.start.replace(" ", "T")}Z`) + Number(a.seconds ?? 0) * 1000 : NaN]));
+  const logEnd = new Map(logs.map((l) => [l.id, l.end ? l.end.getTime() : NaN]));
+  for (const s of done) {
+    const t = s.garminActivityId != null ? actEnd.get(s.garminActivityId) : s.loggedSessionId != null ? logEnd.get(s.loggedSessionId) : undefined;
+    if (t !== undefined && Number.isFinite(t)) out.set(s.id, t);
+  }
+  return out;
+}
+
+/**
+ * The pattern keys told and still holding (toldKeys), from every check of
+ * the user that read the patterns, in the order they read them: a reopened
+ * row keeps its id, so the id says nothing about when it read. Only a check
+ * whose answer the user could see told: one in flight, open or closed by the
+ * user or by time. A failed one, or one a newer proposal replaced before it
+ * was answered on (expired "superseded"), told nothing. `except`: the check
+ * being built, which must not count its own earlier read.
+ */
+export async function toldPatterns(userId: string, except?: number): Promise<string[]> {
+  const rows = await db
+    .select({ id: coachProposals.id, status: coachProposals.status, note: coachProposals.note, patterns: coachProposals.patterns })
     .from(coachProposals)
-    .where(and(eq(coachProposals.userId, userId), isNotNull(coachProposals.patterns), ne(coachProposals.status, "failed")))
-    .orderBy(desc(coachProposals.id))
-    .limit(1);
-  return row?.patterns ?? [];
+    .where(and(eq(coachProposals.userId, userId), isNotNull(coachProposals.patterns), except === undefined ? undefined : ne(coachProposals.id, except)));
+  const reads = rows
+    .flatMap((r) => (r.patterns ? [{ ...r, patterns: r.patterns }] : []))
+    .sort((a, b) => a.patterns.at.localeCompare(b.patterns.at) || a.id - b.id)
+    .map((r) => ({
+      holding: r.patterns.holding,
+      told: r.patterns.told,
+      shown: r.status !== "failed" && r.status !== "skipped" && !(r.status === "expired" && r.note === "superseded"),
+    }));
+  return toldKeys(reads);
 }
 
 /**
@@ -138,9 +180,10 @@ async function checkFacts(userId: string, trigger: CoachTrigger, sessions: Sessi
   return out;
 }
 
-export async function coachFacts(userId: string, trigger: CoachTrigger, now: Date = new Date()): Promise<CoachFacts> {
+/** `checkId`: the coach_proposals row the facts are for, so its own earlier read of the patterns does not count as told. */
+export async function coachFacts(userId: string, trigger: CoachTrigger, now: Date = new Date(), checkId?: number): Promise<CoachFacts> {
   const today = toDateStr(await userToday(userId, now));
-  const [athlete, injuries, memory, cycle, race, sessions, readiness, patterns] = await Promise.all([
+  const [athlete, injuries, memory, cycle, race, sessions, readiness] = await Promise.all([
     getAthleteProfile(userId),
     listInjuries(userId, false),
     listCoachMemory(userId),
@@ -148,10 +191,13 @@ export async function coachFacts(userId: string, trigger: CoachTrigger, now: Dat
     activeCycleRace(userId),
     sessionCompliance(userId, addDaysStr(today, -COACH_HISTORY_DAYS), addDaysStr(today, COACH_AHEAD_DAYS)),
     readinessToday(userId, today),
-    // A miss check is about a session not done: no patterns.
-    trigger.kind === "missed" ? null : Promise.all([currentPatterns(userId, today), toldPatterns(userId)]),
   ]);
   const check = await checkFacts(userId, trigger, sessions);
+  // A pattern changes only with a ride or run: a miss check, or one about lifts
+  // alone, reads none and runs no step checks for them.
+  const patterns = check.length
+    ? await Promise.all([currentPatterns(userId, today), toldPatterns(userId, checkId)])
+    : null;
   return {
     today,
     trigger,

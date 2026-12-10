@@ -208,12 +208,15 @@ function triggerOf(row: typeof coachProposals.$inferSelect): CoachTrigger {
 }
 
 /**
- * Keep the off-plan patterns that hold now on the check, as told: it goes
- * out, it reuses an answer, or it had nothing new to tell. The next check
- * tells only the others (docs/plans/coach-gaps.md, package 2).
+ * Keep the check's read of the off-plan patterns on its row as soon as its
+ * facts are built, so the next check of the same pass already counts what
+ * this one tells (toldPatterns in src/lib/coach/facts.ts;
+ * docs/plans/coach-gaps.md, package 2).
  */
-async function keepPatterns(id: number, keys: string[] | null): Promise<void> {
-  if (keys) await db.update(coachProposals).set({ patterns: keys }).where(eq(coachProposals.id, id));
+async function keepPatterns(id: number, facts: Awaited<ReturnType<typeof coachFacts>>): Promise<void> {
+  if (!facts.patternKeys) return;
+  const patterns = { at: new Date().toISOString(), holding: facts.patternKeys, told: facts.offPlan.map((p) => p.key) };
+  await db.update(coachProposals).set({ patterns }).where(eq(coachProposals.id, id));
 }
 
 /** A proposal opened: replace the older ones and tell the user's devices. Never throws. */
@@ -300,18 +303,15 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
         await closeAs(row.id, "queued", "skipped", "coach_off");
         continue;
       }
-      const facts = await coachFacts(row.userId, triggerOf(row), now);
+      const facts = await coachFacts(row.userId, triggerOf(row), now, row.id);
+      await keepPatterns(row.id, facts);
       if (!needsCall(facts)) {
-        await keepPatterns(row.id, facts.patternKeys);
         await closeAs(row.id, "queued", "skipped", "nothing_to_decide");
         continue;
       }
       // The answer cache (section 7, rule 5): the same input as an earlier check gets its answer, no call.
       const hash = requestHash(coachRequest(row.id, facts, plain).params);
-      if (await reuseAnswer(row.id, row.userId, hash, now)) {
-        await keepPatterns(row.id, facts.patternKeys);
-        continue;
-      }
+      if (await reuseAnswer(row.id, row.userId, hash, now)) continue;
       const estimate = checkEstimateUsd(pickModel(facts));
       if (estimate > budget) {
         await closeAs(row.id, "queued", "failed", "monthly_limit");
@@ -328,7 +328,7 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
   const system = pending.length >= 2 ? await coachSystem(true) : plain;
   const requests = pending.map(({ row, facts }) => {
     const request = coachRequest(row.id, facts, system);
-    return { id: row.id, model: request.params.model, hash: requestHash(coachRequest(row.id, facts, plain).params), request, patterns: facts.patternKeys };
+    return { id: row.id, model: request.params.model, hash: requestHash(coachRequest(row.id, facts, plain).params), request };
   });
   if (!requests.length) return null;
 
@@ -354,7 +354,7 @@ export async function submitDueChecks(client: CoachBatchClient, now: Date = new 
   // goes on in one statement, so the results can find every row.
   await db.update(coachProposals).set({ batchId }).where(inArray(coachProposals.id, mine.map((r) => r.id)));
   for (const r of mine) {
-    await db.update(coachProposals).set({ model: r.model, inputHash: r.hash, ...(r.patterns && { patterns: r.patterns }) }).where(eq(coachProposals.id, r.id));
+    await db.update(coachProposals).set({ model: r.model, inputHash: r.hash }).where(eq(coachProposals.id, r.id));
   }
   return batchId;
 }
