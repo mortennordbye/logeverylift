@@ -7,7 +7,7 @@
  */
 
 import { db } from "@/db";
-import { garminActivities, plannedSessions, programExercises, programs, rides, trainingCycleSlots, workoutSessions } from "@/db/schema";
+import { exercises, garminActivities, plannedSessions, programExercises, programs, rides, trainingCycleSlots, workoutSessions } from "@/db/schema";
 import { listThresholds } from "@/lib/athlete-profile";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import { liveProgramExercises, livePlannedSessions, livePrograms } from "@/lib/plan-live";
@@ -38,7 +38,7 @@ import { addDaysStr, mondayOf } from "@/lib/utils/planned-sessions";
 import type { StepCheck } from "@/lib/utils/session-check";
 import { currentThresholds } from "@/lib/utils/thresholds";
 import { parseWorkout, type ThresholdValues, type Workout } from "@/lib/utils/workout-steps";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull } from "drizzle-orm";
 
 type Refusal = { error: string; problems?: string[] };
 
@@ -236,6 +236,23 @@ export async function dayWorkoutCard(userId: string, today: string, input: { ses
  * longer than the plan. Empty when it may.
  */
 export async function programChangeProblems(userId: string, today: string, sessionId: number, programId: number): Promise<string[]> {
+  // The check is for swim, bike and run days. A strength day, or a user with endurance off, swaps as before.
+  if (!(await enduranceEnabledFor(userId))) return [];
+  const [row] = await db
+    .select({ programId: plannedSessions.programId, slotId: plannedSessions.slotId })
+    .from(plannedSessions)
+    .where(and(eq(plannedSessions.id, sessionId), eq(plannedSessions.userId, userId), livePlannedSessions));
+  if (!row) return [];
+  const [slot] = row.slotId != null ? await db.select({ programId: trainingCycleSlots.programId }).from(trainingCycleSlots).where(eq(trainingCycleSlots.id, row.slotId)) : [];
+  const dayIds = [slot?.programId, row.programId].filter((id): id is number => id != null);
+  if (!dayIds.length) return [];
+  const [endurance] = await db
+    .select({ id: programExercises.id })
+    .from(programExercises)
+    .innerJoin(exercises, eq(exercises.id, programExercises.exerciseId))
+    .where(and(inArray(programExercises.programId, dayIds), liveProgramExercises, isNotNull(exercises.discipline)))
+    .limit(1);
+  if (!endurance) return [];
   const s = await daySession(userId, sessionId, today, { thisWeek: false });
   if ("error" in s) return [s.error];
   const [{ values }, workouts] = await Promise.all([thresholdsOf(userId), enduranceWorkouts([programId])]);

@@ -22,6 +22,7 @@ import {
   programs,
   trainingCycleSlots,
   trainingCycles,
+  users,
   workoutSessions,
 } from "@/db/schema";
 import { applyChatProposal } from "@/lib/actions/coach-chat";
@@ -36,7 +37,7 @@ import type { ChatProposal } from "@/lib/utils/coach-chat";
 import { easyWorkout } from "@/lib/utils/training-limits";
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createExercise, createStepProgram, createUser } from "./factories";
+import { createExercise, createProgram, createStepProgram, createUser } from "./factories";
 import { asUser } from "./setup";
 
 // Garmin is on for admins only when the key is set; the chat needs a key.
@@ -350,6 +351,36 @@ describe("the day card", () => {
     });
     // Saturday's 60 min ride takes the 65 min run: 45 min in zone 2, and within 60 min plus 10%.
     expect(await runChatTool(c, "propose_change", { sessionId: on("2026-11-07").id, programId: run, reason: "x" })).toHaveProperty("proposed");
+  });
+
+  /** A dated strength session on Friday and another strength program; the user's endurance switch as given. */
+  async function strengthDay(enduranceEnabled: boolean) {
+    await db.update(users).set({ enduranceEnabled }).where(eq(users.id, me));
+    const squat = (await createExercise({ name: `Squat ${Math.random()}` })).id;
+    const legs = (await createProgram(me, [{ exerciseId: squat, sets: [{ targetReps: 5, weightKg: "80" }] }])).program.id;
+    const legsB = (await createProgram(me, [{ exerciseId: squat, sets: [{ targetReps: 8, weightKg: "60" }] }])).program.id;
+    const [c] = await db.insert(trainingCycles).values({ userId: me, name: "Lifts", durationWeeks: 4, status: "active", startDate: "2026-11-02" }).returning();
+    const [s] = await db.insert(plannedSessions).values({ userId: me, cycleId: c.id, date: "2026-11-06", position: 1, programId: legs }).returning();
+    return { session: s, legsB };
+  }
+
+  /** The program swap through the chat as before package 4a: proposed, stored, applied. */
+  async function swapApplies(sessionId: number, programId: number) {
+    const c = ctx();
+    expect(await runChatTool(c, "propose_change", { sessionId, programId, reason: "Lighter legs today." })).toHaveProperty("proposed");
+    const turnId = await onTurn(c.proposals);
+    expect(await applyChatProposal({ turnId, index: 0 })).toEqual({ success: true, data: { outcome: { status: "applied" } } });
+    expect((await sessionRow(sessionId)).programId).toBe(programId);
+  }
+
+  it("still swaps a strength program on a strength day: the check is for swim, bike and run days only", async () => {
+    const { session, legsB } = await strengthDay(true);
+    await swapApplies(session.id, legsB);
+  });
+
+  it("still swaps a program for a user with endurance off", async () => {
+    const { session, legsB } = await strengthDay(false);
+    await swapApplies(session.id, legsB);
   });
 
   it("counts a done one-day ride for the weekly sync's adherence (dated path) and matches its Garmin activity", async () => {
