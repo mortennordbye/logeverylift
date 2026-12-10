@@ -344,7 +344,8 @@ active.
 
 Restoring a change set ("Undo these changes"): for every object the change set touched, restore
 it to the last revision before the change set's first revision on it; an object the change set
-created is soft deleted; all in one transaction and one new change set. The confirm sheet lists
+created is soft deleted; all in one transaction and one new change set, `undo:<the set's id>`,
+which the feed reads to mark the set "Undone" in place of its Undo button. The confirm sheet lists
 later changes by others to the same objects, which the undo also reverts.
 
 A deleted object is restored from its `delete` revision. Restore runs no training-limit check

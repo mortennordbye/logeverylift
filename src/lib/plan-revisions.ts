@@ -1876,6 +1876,9 @@ async function liveForUndo(w: PlanWriteSession, target: PlanTarget): Promise<boo
   return row != null && row.deletedAt == null;
 }
 
+/** The change set id of the revisions an undo of a set writes; the feed reads it to mark the set undone. */
+const undoChangeSetId = (changeSetId: string) => `undo:${changeSetId}`;
+
 /**
  * Undo a whole change set: every object it touched goes back to how it was
  * before the set's first change to it; an object the set created is deleted.
@@ -1901,7 +1904,7 @@ export async function restoreChangeSet(ctx: PlanWriteContext, changeSetId: strin
     a.objectType === b.objectType ? a.objectId - b.objectId : order[a.objectType] - order[b.objectType],
   );
   const targets = firsts.map((r) => ({ type: r.objectType, id: r.objectId }));
-  const { result } = await planWrite(ctx, async (w) => {
+  const { result } = await planWrite({ ...ctx, changeSetId: undoChangeSetId(changeSetId) }, async (w) => {
     // A memory restore may take the per-user cap lock after its row lock;
     // take it first here, so two undos cannot wait on each other.
     if (firsts.some((f) => f.objectType === "memory")) {
@@ -2098,6 +2101,8 @@ export type ChangeSetEntry = {
   objects: { type: PlanObjectType; id: number; name: string; changes: string[] }[];
   /** Lines for the training limits the assistant went past on purpose. */
   overrides: string[];
+  /** The user undid the set in Changes. */
+  undone: boolean;
 };
 
 /** The user's assistant change sets, newest first, with what each changed. */
@@ -2149,6 +2154,17 @@ export async function listAssistantChangeSets(userId: string, limit = 30): Promi
     }
     sets.get(k)!.push(r);
   }
+  const undoIds = [...sets.keys()].map(undoChangeSetId);
+  const undone = new Set(
+    undoIds.length
+      ? (
+          await db
+            .selectDistinct({ changeSetId: planRevisions.changeSetId })
+            .from(planRevisions)
+            .where(and(eq(planRevisions.userId, userId), inArray(planRevisions.changeSetId, undoIds)))
+        ).map((r) => r.changeSetId)
+      : [],
+  );
   const out: ChangeSetEntry[] = [];
   for (const [changeSetId, items] of sets) {
     const chrono = [...items].reverse();
@@ -2169,6 +2185,7 @@ export async function listAssistantChangeSets(userId: string, limit = 30): Promi
       reasons: [...new Set(chrono.map((r) => r.reason).filter((r): r is string => !!r))],
       objects,
       overrides: [...new Set(chrono.map((r) => limitOverrideLine(r.limitCheck)).filter((l): l is string => !!l))],
+      undone: undone.has(undoChangeSetId(changeSetId)),
     });
   }
   return out;

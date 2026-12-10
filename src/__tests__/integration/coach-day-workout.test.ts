@@ -206,9 +206,12 @@ describe("the day card", () => {
 
     // Undo in Changes: the change set of the coach chat puts every live row back.
     const changes = await getAssistantChanges();
-    expect(changes.success && changes.data.map((c) => c.clientName)).toEqual(["Coach chat"]);
+    expect(changes.success && changes.data.map((c) => [c.clientName, c.undone])).toEqual([["Coach chat", false]]);
     const undone = await undoPlanChangeSet({ changeSetId: changes.success ? changes.data[0].changeSetId : "" });
     expect(undone.success).toBe(true);
+    // The feed keeps the set and marks it undone, so Undo is not offered again.
+    const after2 = await getAssistantChanges();
+    expect(after2.success && after2.data.map((c) => [c.clientName, c.undone])).toEqual([["Coach chat", true]]);
     const back = await sessionRow(thu.id);
     expect({ programId: back.programId, label: back.label, priority: back.priority, date: back.date }).toEqual({ programId: thu.programId, label: thu.label, priority: thu.priority, date: thu.date });
     const restored = await liveRows(thu.id);

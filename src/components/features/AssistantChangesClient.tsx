@@ -16,6 +16,8 @@ export type ChangeSetCard = {
   /** Training limits the assistant went past on purpose, with its reason. */
   overrides: string[];
   objects: { type: "program" | "cycle" | "memory" | "athlete" | "threshold" | "injury" | "season" | "planned_session" | "workout" | "illness" | "race_plan"; id: number; name: string; changes: string[] }[];
+  /** The user undid the set here. */
+  undone: boolean;
 };
 
 const HREF: Record<ChangeSetCard["objects"][number]["type"], (id: number) => string> = {
@@ -43,6 +45,8 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Sets undone on this page, so the card changes before the refresh arrives.
+  const [undoneHere, setUndoneHere] = useState<Set<string>>(new Set());
 
   async function undo() {
     if (!confirming) return;
@@ -54,6 +58,7 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
       setError(result.error);
       return;
     }
+    setUndoneHere((prev) => new Set(prev).add(confirming.changeSetId));
     setConfirming(null);
     setNotice("Undone. The undo is in each plan's history, so you can restore the changes again.");
     router.refresh();
@@ -62,8 +67,8 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
   return (
     <div className="flex-1 overflow-y-auto px-4 pb-8 space-y-3">
       <p className="text-sm text-muted-foreground">
-        Changes your assistants made to your programs, cycles, coach memory and athlete profile, grouped by conversation. Logged
-        workouts never change.
+        Changes your assistants made to your programs, cycles, dated sessions, coach memory and athlete profile, grouped by
+        conversation. Logged workouts never change.
       </p>
       {notice && (
         <p className="text-sm" role="status">
@@ -82,15 +87,19 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
                 <p className="font-medium truncate">{s.clientName}</p>
                 <p className="text-xs text-muted-foreground">{s.when}</p>
               </div>
-              <button
-                onClick={() => {
-                  setError(null);
-                  setConfirming(s);
-                }}
-                className="shrink-0 min-h-[44px] px-3 text-sm font-medium text-primary active:opacity-60"
-              >
-                Undo
-              </button>
+              {s.undone || undoneHere.has(s.changeSetId) ? (
+                <p className="shrink-0 py-3 text-sm text-muted-foreground">Undone</p>
+              ) : (
+                <button
+                  onClick={() => {
+                    setError(null);
+                    setConfirming(s);
+                  }}
+                  className="shrink-0 min-h-[44px] px-3 text-sm font-medium text-primary active:opacity-60"
+                >
+                  Undo
+                </button>
+              )}
             </div>
             {s.reasons.map((r, i) => (
               <p key={i} className="text-sm italic text-muted-foreground">
@@ -126,8 +135,8 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
         <div className="bg-background rounded-t-2xl px-4 pt-5 pb-8 space-y-4">
           <h2 className="text-lg font-semibold">Undo these changes?</h2>
           <p className="text-sm text-muted-foreground">
-            Each plan {confirming?.clientName ?? "the assistant"} changed goes back to how it was before. Changes made
-            to the same plans after this are undone too. Logged workouts do not change.
+            Each item on this card goes back to how it was before {confirming?.clientName ?? "the assistant"} changed it. Later
+            changes to the same items are undone too. Logged workouts do not change.
           </p>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <button

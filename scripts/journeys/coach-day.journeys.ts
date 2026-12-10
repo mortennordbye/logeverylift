@@ -94,6 +94,12 @@ const set: JourneySet = {
           await todayPage(ctx, "Run aerobic");
           await shot(1, 6, "undone", "After Undo today runs the planned run again");
         });
+        await step("J1 changes undone", async () => {
+          await ctx.go("/more/assistants/changes");
+          await page.getByTestId("change-set").filter({ hasText: "Undone" }).first().waitFor();
+          await settle();
+          await shot(1, 7, "changes-undone", "Changes marks the set Undone, with no Undo");
+        });
       },
     },
     {
