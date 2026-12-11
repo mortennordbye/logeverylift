@@ -109,7 +109,7 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
             ))}
             {s.overrides.map((line, i) => (
               <p key={i} className="text-sm text-amber-700 dark:text-amber-400" data-testid="limit-override">
-                {line}
+                {keepUnits(line)}
               </p>
             ))}
             {s.objects.map((o) => (
@@ -122,7 +122,7 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
                 </Link>
                 <ul className="mt-0.5 space-y-0.5">
                   {o.changes.slice(0, 6).map((c, i) => (
-                    <li key={i}>{c}</li>
+                    <li key={i}>{keepUnits(c)}</li>
                   ))}
                   {o.changes.length > 6 && <li className="text-muted-foreground">and {o.changes.length - 6} more</li>}
                 </ul>

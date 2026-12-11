@@ -60,4 +60,19 @@ describe("AssistantChangesClient", () => {
     render(<AssistantChangesClient sets={[card({ reasons: ["Best 20 min 214 W times 0.95 is 203 W."] })]} />);
     expect(screen.getByText(/Best 20/).textContent).toBe("“Best 20\u00a0min 214\u00a0W times 0.95 is 203\u00a0W.”");
   });
+
+  it("keeps a number with its unit in the change lines and the limit lines", () => {
+    render(
+      <AssistantChangesClient
+        sets={[
+          card({
+            overrides: ["Week load 420 min over the 400 min limit"],
+            objects: [{ type: "program", id: 7, name: "Upper", changes: ["Bench press 70 kg → 72.5 kg"] }],
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText(/^Bench press/).textContent).toBe("Bench press 70\u00a0kg → 72.5\u00a0kg");
+    expect(screen.getByTestId("limit-override").textContent).toBe("Week load 420\u00a0min over the 400\u00a0min limit");
+  });
 });
