@@ -68,7 +68,9 @@ what it describes, that package updates this file and the server instructions in
   (`dayWorkoutCard` in `src/lib/coach/day-workout.ts`), with the same refusals: not harder and not
   longer than the stricter of the template and what the day runs now, every target on a stored
   threshold, no test, free spin, belt or incline, and never on a past day, a later week, a done
-  session, a workout in progress, a brick leg or a rotation cycle. `change` with a `programId` has
+  session, a workout in progress, a brick leg or a rotation cycle. The training limits and the
+  override (`overrideLimits`, `overrideReason`) apply to `day_steps` as they do on `change`: a day
+  that breaks a limit is refused and nothing is written. `change` with a `programId` has
   no such check (D3 in `docs/plans/coach-gaps.md`): the training limits stay its check. In the
   app, "Change this day only" gives the day its own copy of its program. A brick is two sessions on one day,
   the run linked to the ride before it (`link_brick`, or `add` with `brickParentId`; a slot with

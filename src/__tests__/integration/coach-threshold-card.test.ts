@@ -23,6 +23,7 @@ import { applyChatProposal } from "@/lib/actions/coach-chat";
 import { getAssistantChanges, undoPlanChangeSet } from "@/lib/actions/plan-revisions";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { listThresholds, syncGarminThreshold } from "@/lib/athlete-profile";
+import { acceptProposal, listOpenProposals, proposeThreshold } from "@/lib/threshold-proposals";
 import { runChatTool, type ToolContext } from "@/lib/coach/chat-tools";
 import type { ChatProposal } from "@/lib/utils/coach-chat";
 import { currentThresholds } from "@/lib/utils/thresholds";
@@ -259,5 +260,29 @@ describe("the threshold card", () => {
     const { proposal } = await card({ kind: "ftp", value: 200, sessionIds: [tue.id] });
     expect(proposal.lines?.steps).toEqual([{ lead: "3 Nov", text: "Tempo ride · work 60 min · 172 W · HR 138" }]);
     expect(proposal.lines?.scope).toBe("Every program that uses FTP. 1 program gets new targets.");
+  });
+
+  it("refuses at Apply when a value dated after today stays current, and writes nothing", async () => {
+    const [later] = await db.insert(athleteThresholds).values({ userId: me, kind: "ftp", value: 210, measuredOn: "2026-11-20", source: "manual" }).returning();
+    await activity(me, 7501, { best20: 214 });
+    const a = await card({ kind: "ftp", value: 203, activityIds: [7501] });
+    expect(await applyChatProposal({ turnId: a.turnId, index: 0 })).toEqual({
+      success: true,
+      data: { outcome: { status: "refused", why: "Your FTP has a value dated after today, so this value would not be used." } },
+    });
+    expect((await rowsOf(me)).map((r) => r.id)).toEqual([later.id]);
+    expect(await db.select().from(planRevisions).where(and(eq(planRevisions.userId, me), eq(planRevisions.writer, "assistant")))).toEqual([]);
+  });
+
+  it("closes an open MCP proposal of the same kind on Apply, so a later Accept cannot write over the card", async () => {
+    await db.insert(athleteThresholds).values({ userId: me, kind: "ftp", value: 190, measuredOn: "2026-10-20", source: "garmin" });
+    const { proposal: ftpProposal } = await proposeThreshold(me, { kind: "ftp", value: 195, reason: "An older estimate" });
+    const { proposal: hrProposal } = await proposeThreshold(me, { kind: "lthr_bike", value: 158, reason: "Another kind" });
+    await activity(me, 7601, { best20: 214 });
+    const a = await card({ kind: "ftp", value: 203, activityIds: [7601] });
+    expect(await applyChatProposal({ turnId: a.turnId, index: 0 })).toMatchObject({ data: { outcome: { status: "applied" } } });
+    expect((await listOpenProposals(me)).map((p) => p.id)).toEqual([hrProposal.id]);
+    await expect(acceptProposal(me, ftpProposal.id)).rejects.toThrow("This proposal is no longer open");
+    expect(await ftpNow()).toMatchObject({ value: 203, source: "coach" });
   });
 });

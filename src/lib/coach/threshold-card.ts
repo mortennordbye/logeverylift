@@ -9,7 +9,7 @@
  */
 
 import { db } from "@/db";
-import { athleteThresholds, garminActivities, garminActivityMetrics, plannedSessions, programs } from "@/db/schema";
+import { athleteThresholds, garminActivities, garminActivityMetrics, plannedSessions, programs, thresholdProposals } from "@/db/schema";
 import { addThreshold, listThresholds } from "@/lib/athlete-profile";
 import { garminAllowedFor } from "@/lib/garmin/access";
 import { isIndoor, sportOf } from "@/lib/garmin/analytics/sport";
@@ -29,13 +29,14 @@ import {
   sameValueRefusal,
   thresholdCardLines,
   thresholdChangedText,
+  thresholdLaterText,
   type ThresholdCardChange,
   type ThresholdCardKind,
   type ThresholdEvidence,
 } from "@/lib/utils/threshold-card";
 import type { ChatCardLines } from "@/lib/utils/coach-chat";
 import { currentThresholds, thresholdRangeError } from "@/lib/utils/thresholds";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 type Refusal = { error: string; problems?: string[] };
 
@@ -184,9 +185,16 @@ export async function applyThresholdCard(ctx: PlanWriteContext, c: ThresholdCard
         const live = await tx
           .select()
           .from(athleteThresholds)
-          .where(and(eq(athleteThresholds.userId, ctx.userId), eq(athleteThresholds.kind, c.thresholdKind), isNull(athleteThresholds.deletedAt), ne(athleteThresholds.id, row.id)));
-        const now = currentThresholds(live)[c.thresholdKind] ?? null;
-        if (!sameCurrent(c.current, now && { id: now.id, value: now.value })) throw new PlanStateError(thresholdChangedText(c.thresholdKind));
+          .where(and(eq(athleteThresholds.userId, ctx.userId), eq(athleteThresholds.kind, c.thresholdKind), isNull(athleteThresholds.deletedAt)));
+        const before = currentThresholds(live.filter((r) => r.id !== row.id))[c.thresholdKind] ?? null;
+        if (!sameCurrent(c.current, before && { id: before.id, value: before.value })) throw new PlanStateError(thresholdChangedText(c.thresholdKind));
+        // A value dated after today stays current, so the new row would not count.
+        if (currentThresholds(live)[c.thresholdKind]?.id !== row.id) throw new PlanStateError(thresholdLaterText(c.thresholdKind));
+        // An open MCP proposal of this kind would write over the card on a later Accept: close it.
+        await tx
+          .update(thresholdProposals)
+          .set({ status: "declined", decidedAt: new Date() })
+          .where(and(eq(thresholdProposals.userId, ctx.userId), eq(thresholdProposals.kind, c.thresholdKind), eq(thresholdProposals.status, "open")));
       },
     },
   );

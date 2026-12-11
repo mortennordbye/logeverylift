@@ -118,6 +118,11 @@ export function thresholdChangedText(kind: ThresholdCardKind): string {
   return `Your ${inSentence(kind)} changed after this card. Ask the coach for a new one.`;
 }
 
+/** The text Apply gives when a value dated after today stays current, so the card's value would not count. */
+export function thresholdLaterText(kind: ThresholdCardKind): string {
+  return `Your ${inSentence(kind)} has a value dated after today, so this value would not be used.`;
+}
+
 /** Whether the current row is still the one the card showed: the same row with the same value, or still none. */
 export function sameCurrent(card: ThresholdCardChange["current"], now: { id: number; value: number } | null): boolean {
   if (!card || !now) return !card && !now;

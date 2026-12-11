@@ -13,7 +13,7 @@ import { runChatTool } from "@/lib/coach/chat-tools";
 import { registerPlannedSessionTools } from "@/lib/mcp/tools/planned-sessions";
 import { applySessionOp } from "@/lib/planned-sessions";
 import { easyWorkout } from "@/lib/utils/training-limits";
-import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createStepProgram, createUser } from "./factories";
 import { mcpTools } from "./mcp-call";
@@ -205,14 +205,25 @@ describe("MCP day_steps", () => {
     await refusesAsTheChat(thu.id, ride(75, 85, 20 * MIN), "harder than this day now");
   });
 
-  it("clears a stored key priority, and refuses a stale version", async () => {
+  it("clears a stored key priority", async () => {
     const { on } = await week([{ dayOfWeek: 4, priority: "key" }]);
     const thu = on(TODAY);
-    const stale = await mcp()("manage_planned_session", { operation: "day_steps", id: thu.id, workout: ride(), expectedVersion: thu.version + 5, reason: "x" });
-    expect(stale.isError).toBe(true);
-    expect(await sessionRow(thu.id)).toEqual(thu);
     expect((await daySteps(thu.id, ride())).isError).toBe(false);
     expect((await sessionRow(thu.id)).priority).toBeNull();
+  });
+
+  it("refuses a version read before another change to the session, and writes nothing", async () => {
+    const { on } = await week();
+    const thu = on(TODAY);
+    const renamed = await mcp()("manage_planned_session", { operation: "change", id: thu.id, label: "Run aerobic, easy", expectedVersion: thu.version, reason: "The athlete renamed it" });
+    expect(renamed.isError, renamed.raw).toBe(false);
+    const changed = await sessionRow(thu.id);
+    expect(changed.version).toBeGreaterThan(thu.version);
+    const stale = await mcp()("manage_planned_session", { operation: "day_steps", id: thu.id, workout: ride(), expectedVersion: thu.version, reason: "No running shoes" });
+    expect(stale.isError).toBe(true);
+    expect(stale.raw).toMatch(/changed|version/i);
+    expect(await sessionRow(thu.id)).toEqual(changed);
+    expect((await daySteps(thu.id, ride())).isError).toBe(false);
   });
 
   it("keeps MCP change without the same-intent check (D3): the training limits stay its check", async () => {
@@ -222,5 +233,53 @@ describe("MCP day_steps", () => {
     const r = await mcp()("manage_planned_session", { operation: "change", id: thu.id, programId: tempo, expectedVersion: thu.version, reason: "The athlete asked for tempo" });
     expect(r.isError, r.raw).toBe(false);
     expect((await sessionRow(thu.id)).programId).toBe(tempo);
+  });
+});
+
+describe("MCP day_steps and the training limits", () => {
+  /** The 65 min run made 71 min with a longer easy cool-down: inside the card's 10%, but past 1.10x the longest run of the last 30 days (50 min). */
+  const LONGER = { ...Z2_RUN, steps: [Z2_RUN.steps[0], Z2_RUN.steps[1], { ...Z2_RUN.steps[2], end: { type: "time", seconds: 16 * MIN } }] };
+
+  beforeEach(async () => {
+    await db.insert(garminConnections).values({ userId: me, encryptedKey: "x", lastSyncedAt: new Date() });
+    await db.insert(garminActivities).values({ userId: me, garminActivityId: 88001, startTimeLocal: new Date("2026-10-26T07:00:00Z"), activityType: "running", data: { duration: 50 * MIN, distance: 9000 } });
+  });
+
+  it("refuses a day that breaks a limit and writes nothing, as change does", async () => {
+    const { on } = await week();
+    const thu = on(TODAY);
+    const before = await liveRows(thu.id);
+    const row = await sessionRow(thu.id);
+    const revisions = (await db.select({ id: planRevisions.id }).from(planRevisions)).length;
+    const r = await daySteps(thu.id, LONGER);
+    expect(r.isError).toBe(true);
+    const body = JSON.parse(r.raw);
+    expect(body.applied).toBe(false);
+    expect(body.brokenLimits).toEqual([expect.objectContaining({ rule: "long_run_cap" })]);
+    expect(await sessionRow(thu.id)).toEqual(row);
+    expect(await liveRows(thu.id)).toEqual(before);
+    expect((await db.select({ id: planRevisions.id }).from(planRevisions)).length).toBe(revisions);
+  });
+
+  it("applies the day with the caller's override and stores it on the revision, as change does", async () => {
+    const { on, run } = await week();
+    const thu = on(TODAY);
+    const r = await mcp()("manage_planned_session", {
+      operation: "day_steps",
+      id: thu.id,
+      workout: LONGER,
+      expectedVersion: thu.version,
+      reason: "No running shoes",
+      overrideLimits: ["long_run_cap"],
+      overrideReason: "The athlete ran longer on trails last week without the watch.",
+    });
+    expect(r.isError, r.raw).toBe(false);
+    expect(r.data.limits.overridden).toEqual([expect.objectContaining({ rule: "long_run_cap" })]);
+    expect((await sessionRow(thu.id)).programId).not.toBe(run);
+    const [rev] = await db.select().from(planRevisions).where(and(eq(planRevisions.objectType, "planned_session"), eq(planRevisions.objectId, thu.id))).orderBy(desc(planRevisions.id)).limit(1);
+    expect(rev.limitCheck).toMatchObject({
+      overridden: [expect.objectContaining({ rule: "long_run_cap" })],
+      overrideReason: "The athlete ran longer on trails last week without the watch.",
+    });
   });
 });
