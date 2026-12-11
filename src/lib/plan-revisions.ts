@@ -269,13 +269,15 @@ async function snapshotRow(ex: Executor, type: Exclude<RowType, "memory">, id: n
   }
   if (type === "threshold" && row) {
     // The value current before this row was added: the live rows of the kind added before it.
-    const kind = (row as typeof athleteThresholds.$inferSelect).kind;
+    // Only when this row became current; a back-dated row replaces nothing.
+    const t = row as typeof athleteThresholds.$inferSelect;
     const others = await ex
       .select()
       .from(athleteThresholds)
-      .where(and(eq(athleteThresholds.userId, row.userId), eq(athleteThresholds.kind, kind), isNull(athleteThresholds.deletedAt), lt(athleteThresholds.id, row.id)));
-    const before = currentThresholds(others)[kind];
-    (snap as ThresholdSnapshot).replaced = before ? { value: before.value } : null;
+      .where(and(eq(athleteThresholds.userId, t.userId), eq(athleteThresholds.kind, t.kind), isNull(athleteThresholds.deletedAt), lt(athleteThresholds.id, t.id)));
+    const before = currentThresholds(others)[t.kind];
+    const isCurrent = currentThresholds([...others, t])[t.kind]?.id === t.id;
+    (snap as ThresholdSnapshot).replaced = before && isCurrent ? { value: before.value } : null;
   }
   return snap;
 }

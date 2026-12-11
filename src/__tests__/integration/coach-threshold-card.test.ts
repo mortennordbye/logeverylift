@@ -23,7 +23,7 @@ import { applyChatProposal } from "@/lib/actions/coach-chat";
 import { getAssistantChanges, undoPlanChangeSet } from "@/lib/actions/plan-revisions";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { deleteThresholdValue } from "@/lib/actions/athlete-profile";
-import { listDeletedThresholds, listThresholds, syncGarminThreshold } from "@/lib/athlete-profile";
+import { addThreshold, listDeletedThresholds, listThresholds, syncGarminThreshold } from "@/lib/athlete-profile";
 import { restoreRevision } from "@/lib/plan-revisions";
 import { acceptProposal, listOpenProposals, proposeThreshold } from "@/lib/threshold-proposals";
 import { runChatTool, type ToolContext } from "@/lib/coach/chat-tools";
@@ -161,6 +161,20 @@ describe("the threshold card", () => {
     expect(await listDeletedThresholds(me)).toEqual([]);
     expect((await undoPlanChangeSet({ changeSetId: "mcp-restore-1" })).success).toBe(true);
     expect((await listDeletedThresholds(me)).map((r) => r.id)).toEqual([mine.id]);
+  });
+
+  it("names a replaced value in Changes only when the added value becomes current (code review of #327, round 2)", async () => {
+    await db.insert(athleteThresholds).values({ userId: me, kind: "ftp", value: 210, measuredOn: "2026-11-01", source: "manual" });
+    const added = (measuredOn: string, value: number) =>
+      addThreshold({ userId: me, writer: "assistant", reason: "x", changeSetId: `mcp-${measuredOn}` }, { kind: "ftp", value, measuredOn, source: "manual" });
+    const replacedOf = async (changeSetId: string) =>
+      ((await db.select().from(planRevisions).where(eq(planRevisions.changeSetId, changeSetId)))[0].snapshot as { replaced?: unknown }).replaced;
+    // Dated before the current 210 W: 210 W stays current, nothing is replaced.
+    await added("2026-10-10", 190);
+    expect(await replacedOf("mcp-2026-10-10")).toBeNull();
+    // Dated after it: 220 W is current and replaces 210 W.
+    await added("2026-11-03", 220);
+    expect(await replacedOf("mcp-2026-11-03")).toEqual({ value: 210 });
   });
 
   it("proposes a first value when none is set", async () => {
