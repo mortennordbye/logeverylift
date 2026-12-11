@@ -5,6 +5,7 @@ import { CHAT_TEXT_MAX, chatCostLine, chatToolLabel, parseSse, type ChatTurnView
 import { ChatCardLinesView } from "@/components/features/ChatCardLines";
 import { BackLink } from "@/components/ui/BackLink";
 import { callAction } from "@/lib/utils/stale-bundle";
+import { keepUnits } from "@/lib/utils/no-break";
 import { ArrowLeftRight, ArrowUp, Check, Sparkles, Square } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -307,7 +308,7 @@ function ProposalCard({ p, busy, onDecide }: { p: ChatTurnView["proposals"][numb
         {o?.status === "applied" && <Check className="h-[15px] w-[15px]" aria-hidden />}
         {caption}
       </span>
-      <p className={`mt-1.5 text-[15px] font-semibold ${o && o.status !== "applied" && o.status !== "refused" ? "text-muted-foreground" : ""}`}>{p.title}</p>
+      <p className={`mt-1.5 text-[15px] font-semibold ${o && o.status !== "applied" && o.status !== "refused" ? "text-muted-foreground" : ""}`}>{keepUnits(p.title)}</p>
       {p.detail && (!o || o.status === "applied") && <p className="mt-0.5 text-sm">{p.detail}</p>}
       {p.lines && (!o || o.status === "applied") && <ChatCardLinesView lines={p.lines} />}
       {!o && <p className="mt-0.5 text-sm text-muted-foreground">{p.reason}</p>}

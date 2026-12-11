@@ -7,6 +7,7 @@ import { callAction } from "@/lib/utils/stale-bundle";
 import {
   THRESHOLD_LABEL,
   THRESHOLD_MEASURE,
+  THRESHOLD_SOURCE_TEXT,
   formatThreshold,
   isCount,
   isStale,
@@ -29,13 +30,6 @@ import { useState } from "react";
 export type SuggestionView = { kind: ThresholdKind; value: number; basis: string };
 export type ThresholdView = { id: number; kind: ThresholdKind; value: number; measuredOn: string; source: ThresholdSource };
 export type DeletedThresholdView = ThresholdView & { deletedOn: string };
-
-const SOURCE_TEXT: Record<ThresholdSource, string> = {
-  manual: "Entered",
-  test: "Field test",
-  garmin: "Garmin estimate",
-  coach: "Coach proposal",
-};
 
 /** A test input in the user's units, as the metric number the test takes. */
 function inputValue(input: ProtocolInput, text: string, units: Units): number | null {
@@ -225,7 +219,7 @@ export function ThresholdHistory({ history, units, onDeleted }: { history: Thres
               <div>
                 <p className="text-sm">{formatThreshold(h.kind, h.value, units)}</p>
                 <p className="text-xs text-muted-foreground">
-                  {SOURCE_TEXT[h.source]} · {h.measuredOn}
+                  {THRESHOLD_SOURCE_TEXT[h.source]} · {h.measuredOn}
                 </p>
               </div>
               <button

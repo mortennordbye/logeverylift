@@ -99,7 +99,7 @@ describe("the day card", () => {
     const card = await screen.findByTestId("coach-chat-card");
     expect(within(card).getByTestId("card-data").textContent).toContain("From FTP 200\u00a0W (1\u00a0Oct) and Threshold HR, bike 160\u00a0bpm (1\u00a0Oct).This card 55\u00a0min\u00a0· the plan 65\u00a0min.");
     expect(within(card).getByTestId("card-warning").textContent).toContain("averaged 165 W.");
-    expect(within(card).getAllByRole("listitem")[1].textContent).toBe("45\u00a0min120\u2011144\u00a0W\u00a0· HR 130\u2011143\u00a0· 80\u201190\u00a0rpm");
+    expect(within(card).getAllByRole("listitem")[1].textContent).toBe("45\u00a0min120\u2011144\u00a0W\u00a0· HR\u00a0130\u2011143\u00a0· 80\u201190\u00a0rpm");
   });
 
   it("shows a card without lines as before", async () => {

@@ -62,8 +62,15 @@ what it describes, that package updates this file and the server instructions in
   rule are refused with every problem, and no override exists. A dated session runs a program;
   put one with steps on a day with `manage_planned_session` `change` or `add` (`programId`), and
   on a weekday slot with `edit_cycle_slot` `programId`. A program edit reaches every session that
-  runs it. To change one day only, the user taps "Change this day only" in the app, which gives
-  that day its own copy of the program; no tool does that. A brick is two sessions on one day,
+  runs it. To change one day only, `manage_planned_session` `day_steps` gives one planned swim, bike
+  or run session of today or later this week a hidden one-day program built from a step tree; the
+  template and the other days stay. It runs the coach chat's day card guards
+  (`dayWorkoutCard` in `src/lib/coach/day-workout.ts`), with the same refusals: not harder and not
+  longer than the stricter of the template and what the day runs now, every target on a stored
+  threshold, no test, free spin, belt or incline, and never on a past day, a later week, a done
+  session, a workout in progress, a brick leg or a rotation cycle. `change` with a `programId` has
+  no such check (D3 in `docs/plans/coach-gaps.md`): the training limits stay its check. In the
+  app, "Change this day only" gives the day its own copy of its program. A brick is two sessions on one day,
   the run linked to the ride before it (`link_brick`, or `add` with `brickParentId`; a slot with
   `brickWithNext`). Moving the ride moves the run; the run cannot move alone. Rotation cycles
   get no bricks.
@@ -188,7 +195,10 @@ what it describes, that package updates this file and the server instructions in
   ids and numbers). The user accepts or declines it in Account › Training numbers; a dot on the
   Account row shows while one is open. Accept stores it as a threshold with source `coach`;
   decline closes it. A new proposal for a kind replaces the open one. `manage_thresholds` is
-  only for a value the user states.
+  only for a value the user states. The in-app coach chat has its own card for FTP and the
+  threshold heart rates (`docs/plans/coach-gaps.md`, 4b): Apply in the chat stores the value with
+  source `coach` as the coach chat's write, which the user can undo in Changes. A `coach` row
+  stops the Garmin sync for that kind: it replaces only a current `garmin` row.
 - **Athlete profile** (endurance features only). Endurance experience, available days, hours
   per week, the longest day, the strength goal, injuries and limits (area, side, what to avoid,
   status active, managed or past), and whether the intake interview is done. The interview (the

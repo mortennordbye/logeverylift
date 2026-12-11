@@ -37,7 +37,7 @@ This brief is written to be built in fresh sessions with no conversation history
 | 2 | The coach sees planned against done, and reports off-plan training | done (#323) |
 | 3 | The chat can read what it needs (no notes) | done (#324) |
 | 4a | Guard library and the one-day workout card ("Today only") | done (#326) |
-| 4b | MCP `day_steps` and the threshold card | todo |
+| 4b | MCP `day_steps` and the threshold card | done |
 | 5 | Strength correction card (a program change) | todo |
 
 ## 1. Why
@@ -313,6 +313,28 @@ As built (#326):
 - MCP `manage_planned_session` gets `day_steps` with the guards of 4a, and the app rules doc
   (`docs/mcp/app-rules.md`) says so: today it says no tool makes a one-day copy.
 - The FTP or LTHR card (D5).
+
+As built:
+
+- `day_steps` (`src/lib/mcp/tools/planned-sessions.ts`) runs `dayWorkoutCard` of 4a and gives
+  its error and problems as the refusal, then writes through `applySessionOp` as `change` does,
+  with `expectedVersion`. The answer carries the day's steps and data lines. MCP `change` keeps
+  no same-intent check (D3).
+- The chat tool `propose_threshold` covers FTP, bike threshold HR and run threshold HR. The value
+  must rest on 1 to 5 rides, runs or tests of the last 90 days: Garmin activities or done
+  sessions of the user, of the value's sport, each with a power number (FTP) or a heart rate
+  (LTHR). The card does not check that the value follows from them; it shows their numbers.
+  The reads are in `thresholdCard` (`src/lib/coach/threshold-card.ts`), the lines in
+  `thresholdCardLines` (`src/lib/utils/threshold-card.ts`).
+- The program count is the listed programs whose steps use the value; hidden day copies are
+  not counted. The Garmin line shows on every card.
+- Apply (`applyThresholdCard`) adds a `coach` row through `addThreshold` as the assistant
+  writer, so it is a revision that Undo in Changes removes. The check that the current value is
+  still the one the card showed runs inside that write, under the threshold lock, and a change
+  (a typed value, a Garmin sync of the same day, a first value) refuses the card. A value equal
+  to the current one is refused when the card is made.
+- `keepUnits` (`src/lib/utils/no-break.ts`) also keeps HR and NP with the number after them, and
+  the chat card title now runs through it.
 
 ### 5. Strength correction card
 
