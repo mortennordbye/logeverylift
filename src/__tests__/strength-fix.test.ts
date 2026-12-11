@@ -165,6 +165,17 @@ describe("planStrengthFix", () => {
     expect(planStrengthFix(slot(), { targetReps: 5 }, null)).toMatchObject({ error: "The reps of Bench press are already 5." });
     expect(planStrengthFix(slot(), { progression: { advance: "double" } }, null)).toMatchObject({ error: expect.stringContaining("needs a rep range") });
   });
+
+  it("refuses to remove the rep range of a slot that stays on double progression (code review of #325, round 2)", () => {
+    const ranged = (id: number, n: number) => set(id, n, { targetReps: 10, repRangeMin: 8, repRangeMax: 12 });
+    const double = slot({
+      progression: { ...slot().progression, advance: "double" },
+      sets: [ranged(3, 1), ranged(4, 2), ranged(5, 3)],
+    });
+    expect(planStrengthFix(double, { repRangeMin: null, repRangeMax: null }, null)).toMatchObject({ error: expect.stringContaining("needs a rep range") });
+    // Leaving double progression in the same patch is fine.
+    expect(planStrengthFix(double, { repRangeMin: null, repRangeMax: null, progression: { advance: "load" } }, null)).not.toHaveProperty("error");
+  });
 });
 
 describe("strengthPatchSchema", () => {
@@ -192,6 +203,12 @@ describe("engineMovesSameWay", () => {
       "The engine already raises Bench press to 82.5 kg next session. No change is needed.",
     );
     const reps = plan(slot(), { targetReps: 6 });
+    expect(engineMovesSameWay(reps, suggestion({ reason: "progressed-reps", suggestedReps: 6 }), "Bench press")).toContain("already adds reps");
+  });
+
+  it("refuses more reps the engine already adds when the working sets have different reps (code review of #325, round 2)", () => {
+    const uneven = slot({ sets: [set(3, 1), set(4, 2), set(5, 3, { targetReps: 4 })] });
+    const reps = plan(uneven, { targetReps: 6 });
     expect(engineMovesSameWay(reps, suggestion({ reason: "progressed-reps", suggestedReps: 6 }), "Bench press")).toContain("already adds reps");
   });
 

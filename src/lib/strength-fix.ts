@@ -121,11 +121,14 @@ async function loggedSessions(ex: Executor, userId: string, programExerciseId: n
     .select({ sessionId: workoutSessions.id, date: workoutSessions.date, reps: workoutSets.actualReps, weightKg: workoutSets.weightKg, rir: workoutSets.rir })
     .from(workoutSets)
     .innerJoin(workoutSessions, eq(workoutSessions.id, workoutSets.sessionId))
+    // plan-read: includes deleted (logged history). Rows from before an exercise swap belong to the old exercise, as in the engine.
+    .innerJoin(programExercises, eq(programExercises.id, workoutSets.programExerciseId))
     .where(
       and(
         eq(workoutSessions.userId, userId),
         eq(workoutSessions.isCompleted, true),
         eq(workoutSets.programExerciseId, programExerciseId),
+        eq(programExercises.exerciseId, workoutSets.exerciseId),
         eq(workoutSets.setType, "working"),
       ),
     )

@@ -478,6 +478,10 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       }
       const r = await strengthFixProposal(userId, a.data.programExerciseId, a.data.patch, today);
       if ("error" in r) return { error: r.error };
+      // Each card carries the program's version, and Apply on one changes it: a second card on the program could never apply.
+      if (ctx.proposals.some((p) => p.change.kind === "strength_fix" && p.change.programId === r.change.programId)) {
+        return { error: "This program already has a strength card in this answer. Propose the next exercise after the athlete applies or dismisses it." };
+      }
       const { steps = [], data = [], warning } = r.lines;
       return propose(
         ctx,

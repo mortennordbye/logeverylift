@@ -143,7 +143,8 @@ export type FixPlan = {
   /** The working weight before and after, when it changes. */
   weight: { from: number; to: number } | null;
   /** Reps after the patch, when they change: a number or "6 to 8". */
-  reps: { from: string; to: string } | null;
+  /** `lastFrom` is the last working set's reps before, which `to` is read against. */
+  reps: { from: string; to: string; lastFrom: string } | null;
   lines: CardLine[];
   /** One short phrase per change, for the title. */
   phrases: string[];
@@ -255,7 +256,7 @@ export function planStrengthFix(slot: FixSlot, patch: StrengthPatch, lastLoggedK
     const allBefore = new Set(working.map(repsText));
     if (after === before && allBefore.size === 1) return { error: `The reps of ${slot.exerciseName} are already ${before}.` };
     if (rangeMoved) stamp = true;
-    reps = { from: [...allBefore].join(", "), to: after };
+    reps = { from: [...allBefore].join(", "), to: after, lastFrom: before };
     phrases.push(`reps ${reps.from} → ${after}`);
   }
 
@@ -303,17 +304,19 @@ export function planStrengthFix(slot: FixSlot, patch: StrengthPatch, lastLoggedK
 
   // ── The progression settings ──
   const slotFields: Record<string, unknown> = {};
+  // Double progression needs a range on every working set, also when the patch keeps it and removes the range.
+  const advanceAfter = patch.progression?.advance !== undefined ? patch.progression.advance : slot.progression.advance;
+  const ranged = working.every((s) => {
+    const f = { ...s, ...next.get(s.id) };
+    return f.repRangeMin != null && f.repRangeMax != null;
+  });
+  if (advanceAfter === "double" && !ranged) return { error: "Double progression needs a rep range on the working sets: give repRangeMin and repRangeMax too." };
   if (patch.progression) {
     const p = patch.progression;
     const cur = slot.progression;
     const changed: string[] = [];
     const words = (map: Record<string, string>, v: string | null) => map[v ?? ""] ?? v ?? "default";
     if (p.advance !== undefined && p.advance !== cur.advance) {
-      const ranged = working.every((s) => {
-        const f = { ...s, ...next.get(s.id) };
-        return f.repRangeMin != null && f.repRangeMax != null;
-      });
-      if (p.advance === "double" && !ranged) return { error: "Double progression needs a rep range on the working sets: give repRangeMin and repRangeMax too." };
       slotFields.progressionAdvance = p.advance;
       changed.push(`${words(ADVANCE_WORDS, p.advance)} (was ${words(ADVANCE_WORDS, cur.advance)})`);
     }
@@ -419,8 +422,7 @@ export function engineMovesSameWay(plan: FixPlan, s: SetSuggestion | null, exerc
     return `The engine already ${lowers ? "lowers" : "raises"} ${exerciseName} to ${kg(s.suggestedWeightKg)} kg next session. No change is needed.`;
   }
   if (plan.reps && s.reason === "progressed-reps" && s.suggestedReps !== undefined) {
-    const to = Number(plan.reps.to.split(" ")[0]);
-    if (to > Number(plan.reps.from.split(" ")[0])) return `The engine already adds reps to ${exerciseName} next session (${s.suggestedReps}). No change is needed.`;
+    if (parseInt(plan.reps.to) > parseInt(plan.reps.lastFrom)) return `The engine already adds reps to ${exerciseName} next session (${s.suggestedReps}). No change is needed.`;
   }
   return null;
 }

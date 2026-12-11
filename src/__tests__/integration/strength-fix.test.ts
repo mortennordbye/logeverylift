@@ -55,12 +55,12 @@ afterEach(() => vi.useRealTimers());
 const working = () => setIds.slice(3);
 
 /** A completed session of the slot: 3 working sets of `reps` at `kg`, from `start` to `end` (UTC). */
-async function logSession(date: string, kg: number, start: string, end: string, reps = 5) {
+async function logSession(date: string, kg: number, start: string, end: string, reps = 5, loggedExerciseId = exerciseId) {
   const s = await createSession(me, programId, { date, startTime: new Date(start), endTime: new Date(end), isCompleted: true, feeling: "Good" });
   await db.insert(workoutSets).values(
     working().map((programSetId, i) => ({
       sessionId: s.id,
-      exerciseId,
+      exerciseId: loggedExerciseId,
       programExerciseId: slotId,
       programSetId,
       setNumber: i + 4,
@@ -184,6 +184,24 @@ describe("propose_strength_fix and Apply", () => {
       "A break · 21 days since the last session",
       "Reps, RIR, rest, sets and progression settings stay. The engine then builds from 70 kg.",
     ]);
+  });
+
+  it("reads no sessions logged before an exercise swap in the slot, as the engine does (code review of #325, round 2)", async () => {
+    const squat = (await createExercise({ name: "Back squat", equipment: "barbell", movementPattern: "squat" })).id;
+    await logSession("2026-12-01", 140, "2026-12-01T16:00:00Z", "2026-12-01T17:00:00Z", 5, squat);
+    const { card } = await propose({ weightKg: 85 });
+    expect(card!.lines!.data!.filter((l) => l.startsWith("Logged"))).toEqual([]);
+    await apply(card!);
+    // 85 kg is above the plan and nothing of this exercise is logged: the engine window stays.
+    expect((await slotRow()).progressionConfigAt).toBeNull();
+  });
+
+  it("proposes at most one strength card per program in one answer, since Apply on one changes the program's version (code review of #325, round 2)", async () => {
+    const ctx: ToolContext = { userId: me, today: "2026-12-10", proposals: [] };
+    await runChatTool(ctx, "propose_strength_fix", { programExerciseId: slotId, patch: { restSeconds: 180 }, reason: "x" });
+    const out = await runChatTool(ctx, "propose_strength_fix", { programExerciseId: slotId, patch: { weightKg: 70 }, reason: "x" });
+    expect(out).toMatchObject({ error: expect.stringContaining("already has a strength card in this answer") });
+    expect(ctx.proposals).toHaveLength(1);
   });
 
   it("refuses a lower weight when the engine already backs off", async () => {
