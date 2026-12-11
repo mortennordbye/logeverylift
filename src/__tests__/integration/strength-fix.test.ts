@@ -9,7 +9,7 @@ import { limitContext } from "@/lib/training-limits";
 import { COACH_CHAT_CLIENT_ID } from "@/lib/utils/coach";
 import type { ChatProposal } from "@/lib/utils/coach-chat";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createProgram, createSession, createUser } from "./factories";
 import { asUser } from "./setup";
@@ -202,6 +202,29 @@ describe("propose_strength_fix and Apply", () => {
     const out = await runChatTool(ctx, "propose_strength_fix", { programExerciseId: slotId, patch: { weightKg: 70 }, reason: "x" });
     expect(out).toMatchObject({ error: expect.stringContaining("already has a strength card in this answer") });
     expect(ctx.proposals).toHaveLength(1);
+  });
+
+  it("holds a plan weight lowered by hand, so the engine does not retry the heavier session (code review of #325, round 3)", async () => {
+    await db.update(programSets).set({ weightKg: "70" }).where(inArray(programSets.id, working()));
+    await logSession("2026-12-01", 80, "2026-12-01T16:00:00Z", "2026-12-01T17:00:00Z");
+    await logSession("2026-12-03", 70, "2026-12-03T16:00:00Z", "2026-12-03T17:00:00Z");
+    expect(await nextStep("2026-12-08T12:00:00Z")).toMatchObject({ reason: "retry", suggestedWeightKg: 80 });
+    const { out, card } = await propose({ weightKg: 70 });
+    expect(out.error).toBeUndefined();
+    vi.setSystemTime(new Date("2026-12-08T12:00:00Z"));
+    await apply(card!);
+    expect((await liveSets()).slice(3).map((r) => r.weightKg)).toEqual(["70.00", "70.00", "70.00"]);
+    expect(await nextStep("2026-12-09T12:00:00Z")).not.toMatchObject({ reason: "retry" });
+  });
+
+  it("refuses to remove the last working set while a workout in progress has it logged (code review of #325, round 3)", async () => {
+    const open = await createSession(me, programId, { date: "2026-12-10", startTime: new Date("2026-12-10T16:00:00Z"), isCompleted: false });
+    await db.insert(workoutSets).values({ sessionId: open.id, exerciseId, programExerciseId: slotId, programSetId: working()[2], setNumber: 6, setType: "working", targetReps: 5, actualReps: 5, weightKg: "80", restTimeSeconds: 150, isCompleted: true });
+    const before = await liveSets();
+    const { out, card } = await propose({ lastSet: "remove" });
+    expect(card).toBeUndefined();
+    expect(out.error).toContain("workout in progress");
+    expect(await liveSets()).toEqual(before);
   });
 
   it("refuses a lower weight when the engine already backs off", async () => {

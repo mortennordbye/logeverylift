@@ -141,7 +141,8 @@ export type FixPlan = {
   /** The engine's start date moves to now (`progressionConfigAt`). */
   stamp: boolean;
   /** The working weight before and after, when it changes. */
-  weight: { from: number; to: number } | null;
+  /** `loggedKg`: set when the weight holds (from equals to) against a heavier logged session. */
+  weight: { from: number; to: number; loggedKg?: number } | null;
   /** Reps after the patch, when they change: a number or "6 to 8". */
   /** `lastFrom` is the last working set's reps before, which `to` is read against. */
   reps: { from: string; to: string; lastFrom: string } | null;
@@ -155,6 +156,9 @@ export type FixPlan = {
 const kg = (n: number) => `${Math.round(n * 100) / 100}`;
 const repsText = (s: Pick<FixSet, "targetReps" | "repRangeMin" | "repRangeMax">) =>
   s.repRangeMin != null && s.repRangeMax != null ? `${s.repRangeMin} to ${s.repRangeMax}` : s.targetReps != null ? `${s.targetReps}` : "open";
+/** The rep target with its range, for a target that moves inside a range. */
+const targetText = (s: Pick<FixSet, "targetReps" | "repRangeMin" | "repRangeMax">) =>
+  s.repRangeMin != null && s.repRangeMax != null && s.targetReps != null ? `${s.targetReps} in ${s.repRangeMin} to ${s.repRangeMax}` : repsText(s);
 const rirText = (n: number | null) => (n == null ? "none" : `${n}`);
 const restText = (s: number) => (s >= 60 ? formatTime(s).replace(/^0/, "") : `${s} s`);
 
@@ -187,7 +191,8 @@ const READINESS_WORDS: Record<string, string> = { ignore: "ignores readiness", h
 
 /**
  * Plan a patch against the slot as it is now. `lastLoggedKg` is the heaviest
- * working weight of the slot's last finished session, or null.
+ * working weight of the slot's last two finished sessions, or null: the
+ * engine's retry goes back to the session before the last.
  *
  * A lower working weight stamps the engine's start date, or the engine offers
  * the heavier weight back as a retry. So do a new rep range, RIR cap or a
@@ -218,12 +223,16 @@ export function planStrengthFix(slot: FixSlot, patch: StrengthPatch, lastLoggedK
     }
     const from = weights[0];
     const to = snapWeight(patch.weightKg, slot.equipment, slot.weightStack);
-    if (to === from) return { error: `The working weight of ${slot.exerciseName} is already ${kg(from)} kg${to !== patch.weightKg ? ` (${kg(patch.weightKg)} kg snaps to it)` : ""}.` };
-    weight = { from, to };
-    for (const s of working) set(s.id, { weightKg: to });
-    if (to < Math.max(from, lastLoggedKg ?? 0)) stamp = true;
-    phrases.push(`working weight ${kg(from)} → ${kg(to)} kg`);
-    if (warmups.length > 0 && slot.equipment === "barbell") {
+    // The same weight still holds it when a heavier session would come back as the engine's retry.
+    const hold = to === from && (lastLoggedKg ?? 0) > to;
+    if (to === from && !hold) return { error: `The working weight of ${slot.exerciseName} is already ${kg(from)} kg${to !== patch.weightKg ? ` (${kg(patch.weightKg)} kg snaps to it)` : ""}.` };
+    weight = { from, to, ...(hold && { loggedKg: lastLoggedKg! }) };
+    if (!hold) for (const s of working) set(s.id, { weightKg: to });
+    if (to < Math.max(from, lastLoggedKg ?? 0) || hold) stamp = true;
+    phrases.push(hold ? `hold ${kg(to)} kg` : `working weight ${kg(from)} → ${kg(to)} kg`);
+    if (hold) {
+      // Nothing moves, so the warm-ups stay too.
+    } else if (warmups.length > 0 && slot.equipment === "barbell") {
       const after = warmups.map((w) => warmupWeight(w.weightKg ?? 0, from, to));
       warmups.forEach((w, i) => {
         if (after[i] !== (w.weightKg ?? 0)) updates.set(w.id, { weightKg: after[i] });
@@ -250,11 +259,17 @@ export function planStrengthFix(slot: FixSlot, patch: StrengthPatch, lastLoggedK
       if (f.repRangeMin !== undefined || f.repRangeMax !== undefined) rangeMoved = true;
       set(s.id, f);
     }
-    const before = repsText(last);
+    const moved = working.some((s) => {
+      const f = next.get(s.id)!;
+      return f.targetReps !== undefined || f.repRangeMin !== undefined || f.repRangeMax !== undefined;
+    });
+    if (!moved) return { error: `The reps of ${slot.exerciseName} are already ${[...new Set(working.map(repsText))].join(", ")}.` };
     const afterSet = { ...last, ...next.get(last.id) };
-    const after = repsText(afterSet);
-    const allBefore = new Set(working.map(repsText));
-    if (after === before && allBefore.size === 1) return { error: `The reps of ${slot.exerciseName} are already ${before}.` };
+    // Only the target moved inside an unchanged range: name the target with the range.
+    const show = repsText(afterSet) === repsText(last) ? targetText : repsText;
+    const before = show(last);
+    const after = show(afterSet);
+    const allBefore = new Set(working.map(show));
     if (rangeMoved) stamp = true;
     reps = { from: [...allBefore].join(", "), to: after, lastFrom: before };
     phrases.push(`reps ${reps.from} → ${after}`);
@@ -361,7 +376,11 @@ export function planStrengthFix(slot: FixSlot, patch: StrengthPatch, lastLoggedK
   if (weight || reps) {
     const r = reps?.to ?? repsText(last);
     const lead = `${count} × ${r.replace(" to ", "-")}`;
-    const text = weight ? `${kg(weight.to)} kg (was ${kg(weight.from)} kg)` : `${kg(last.weightKg ?? 0)} kg · reps ${r} (was ${reps!.from})`;
+    const text = weight
+      ? weight.loggedKg != null
+        ? `${kg(weight.to)} kg (holds, logged up to ${kg(weight.loggedKg)} kg)`
+        : `${kg(weight.to)} kg (was ${kg(weight.from)} kg)`
+      : `${kg(last.weightKg ?? 0)} kg · reps ${r} (was ${reps!.from})`;
     lines.unshift({ lead, text: weight && reps ? `${text} · reps ${r} (was ${reps.from})` : text });
   }
 
@@ -427,6 +446,16 @@ export function engineMovesSameWay(plan: FixPlan, s: SetSuggestion | null, exerc
   return null;
 }
 
+/**
+ * The refusal for the slot: only when the next step of every working set
+ * moves the same way as the patch, since under a per-set scope one set can
+ * back off while the others hold. Null otherwise.
+ */
+export function engineRefusal(plan: FixPlan, steps: readonly (SetSuggestion | null)[], exerciseName: string): string | null {
+  const each = steps.map((s) => engineMovesSameWay(plan, s, exerciseName));
+  return each.length > 0 && each.every((r) => r != null) ? each[0] : null;
+}
+
 /** The engine's own next step, in one line. */
 export function engineLine(s: SetSuggestion | null): string {
   if (!s) return "The engine has no step yet. Nothing of this exercise is logged in this program.";
@@ -479,7 +508,7 @@ export function staysLine(plan: FixPlan): string {
   const list = plan.stays.map((s, i) => (i === 0 ? s[0].toUpperCase() + s.slice(1) : s));
   const stays = list.length === 0 ? "" : `${list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`} stay.`;
   const engine = plan.stamp
-    ? plan.weight && plan.weight.to < plan.weight.from
+    ? plan.weight && plan.weight.to <= plan.weight.from
       ? ` The engine then builds from ${kg(plan.weight.to)} kg.`
       : " The engine then judges only sessions after this change."
     : "";
@@ -491,7 +520,7 @@ export function undoWarning(plan: FixPlan): { label: string; text: string } | nu
   if (!plan.stamp) return null;
   return {
     label: "Undo",
-    text: `puts ${plan.weight && plan.phrases.length === 1 ? `${kg(plan.weight.from)} kg${plan.lines.some((l) => l.lead === "Warm-up" && l.text !== "Stays as it is") ? " and the warm-ups" : ""}` : "the old values"} back. After Undo, sessions before this change still do not count for the engine.`,
+    text: `puts ${plan.weight && plan.weight.loggedKg == null && plan.phrases.length === 1 ? `${kg(plan.weight.from)} kg${plan.lines.some((l) => l.lead === "Warm-up" && l.text !== "Stays as it is") ? " and the warm-ups" : ""}` : "the old values"} back. After Undo, sessions before this change still do not count for the engine.`,
   };
 }
 

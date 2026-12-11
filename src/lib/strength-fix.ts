@@ -18,7 +18,7 @@ import { dateLabel } from "@/lib/utils/date-label";
 import {
   STRENGTH_BREAK_DAYS,
   engineLine,
-  engineMovesSameWay,
+  engineRefusal,
   loggedLine,
   planStrengthFix,
   scopeLine,
@@ -147,13 +147,31 @@ async function loggedSessions(ex: Executor, userId: string, programExerciseId: n
   return out.map(({ date, sets }) => ({ date, sets }));
 }
 
-const heaviest = (s: LoggedSession | undefined) => (s ? Math.max(...s.sets.map((x) => x.weightKg)) : null);
+/** The heaviest working weight of the given sessions: the engine's retry reaches back to the one before the last. */
+const heaviest = (sessions: LoggedSession[]) => (sessions.length ? Math.max(...sessions.flatMap((s) => s.sets.map((x) => x.weightKg))) : null);
 
-/** The engine's next step for the slot: the suggestion of its first working set. */
-async function engineStep(userId: string, programId: number, slot: FixSlot): Promise<SetSuggestion | null> {
-  const first = slot.sets.find((s) => s.setType === "working");
-  if (!first) return null;
-  return (await progressiveSuggestionsFor(userId, programId))[first.id] ?? null;
+/**
+ * The engine's next step for every working set, and the one the card shows:
+ * the set its scope reads (the last under "last", else the first).
+ */
+async function engineSteps(userId: string, programId: number, slot: FixSlot): Promise<{ step: SetSuggestion | null; all: (SetSuggestion | null)[] }> {
+  const working = slot.sets.filter((s) => s.setType === "working").sort((a, b) => a.setNumber - b.setNumber);
+  if (!working.length) return { step: null, all: [] };
+  const byId = await progressiveSuggestionsFor(userId, programId);
+  const all = working.map((s) => byId[s.id] ?? null);
+  return { step: slot.progression.scope === "last" ? all[all.length - 1] : all[0], all };
+}
+
+/** The refusal for removing a set that a workout in progress has logged: its rows would share a number with the set moved onto it. */
+async function removeRefusal(ex: Executor, userId: string, plan: FixPlan): Promise<string | null> {
+  if (plan.remove == null) return null;
+  const [row] = await ex
+    .select({ id: workoutSets.id })
+    .from(workoutSets)
+    .innerJoin(workoutSessions, eq(workoutSessions.id, workoutSets.sessionId))
+    .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.isCompleted, false), eq(workoutSets.programSetId, plan.remove)))
+    .limit(1);
+  return row ? "A workout in progress has this set logged. Remove the set after the workout is finished." : null;
 }
 
 /** The coming sessions that run the program: the first one's date and how many more. */
@@ -195,10 +213,10 @@ export async function strengthFixProposal(userId: string, programExerciseId: num
   const read = await readSlot(db, userId, programExerciseId);
   if (!read) return { error: "No such exercise in the athlete's programs. Read get_program for the programExerciseId." } as const;
   const history = await loggedSessions(db, userId, programExerciseId, 3);
-  const plan = planStrengthFix(read.slot, patch, heaviest(history[0]));
+  const plan = planStrengthFix(read.slot, patch, heaviest(history.slice(0, 2)));
   if ("error" in plan) return { error: plan.error } as const;
-  const step = await engineStep(userId, read.programId, read.slot);
-  const refused = engineMovesSameWay(plan, step, read.slot.exerciseName);
+  const { step, all } = await engineSteps(userId, read.programId, read.slot);
+  const refused = engineRefusal(plan, all, read.slot.exerciseName) ?? (await removeRefusal(db, userId, plan));
   if (refused) return { error: refused } as const;
 
   const [injuries, coming] = await Promise.all([listInjuries(userId, false), comingSessions(userId, read.programId, today)]);
@@ -270,18 +288,20 @@ export async function writeStrengthFix(
   const scope = await programLimitScope(db, ctx.userId, programId);
   // Read before the write: the engine reads with its own connection.
   const before = opts.guard ? await readSlot(db, ctx.userId, input.programExerciseId) : null;
-  const step = before ? await engineStep(ctx.userId, programId, before.slot) : null;
+  const steps = before ? (await engineSteps(ctx.userId, programId, before.slot)).all : [];
   const { result, versions } = await planWrite(ctx, async (w) => {
     await w.touch({ type: "program", id: programId }, { expectedVersion: input.expectedVersion });
     const read = await readSlot(w.tx, ctx.userId, input.programExerciseId);
     if (!read) throw new PlanNotFoundError({ type: "program", id: programId });
-    const last = await loggedSessions(w.tx, ctx.userId, input.programExerciseId, 1);
-    const plan = planStrengthFix(read.slot, input.patch, heaviest(last[0]));
+    const last = await loggedSessions(w.tx, ctx.userId, input.programExerciseId, 2);
+    const plan = planStrengthFix(read.slot, input.patch, heaviest(last));
     if ("error" in plan) throw new PlanStateError(plan.error);
     if (opts.guard) {
-      const refused = engineMovesSameWay(plan, step, read.slot.exerciseName);
+      const refused = engineRefusal(plan, steps, read.slot.exerciseName);
       if (refused) throw new PlanStateError(refused);
     }
+    const busy = await removeRefusal(w.tx, ctx.userId, plan);
+    if (busy) throw new PlanStateError(busy);
     const { check, unusedOverrides } = await withLimits(w, limits.lc, scope, limits.override, () => writePlan(w.tx, ctx.userId, input.programExerciseId, plan));
     return { plan, check, unusedOverrides };
   });

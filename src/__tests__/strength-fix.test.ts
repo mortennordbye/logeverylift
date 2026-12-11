@@ -2,6 +2,7 @@ import {
   engineAlreadyDoes,
   engineLine,
   engineMovesSameWay,
+  engineRefusal,
   loggedLine,
   planStrengthFix,
   scopeLine,
@@ -166,6 +167,27 @@ describe("planStrengthFix", () => {
     expect(planStrengthFix(slot(), { progression: { advance: "double" } }, null)).toMatchObject({ error: expect.stringContaining("needs a rep range") });
   });
 
+  it("changes the rep target inside a range, and says so (code review of #325, round 3)", () => {
+    const ranged = (id: number, n: number) => set(id, n, { targetReps: 6, repRangeMin: 6, repRangeMax: 8 });
+    const s = slot({ sets: [ranged(3, 1), ranged(4, 2), ranged(5, 3)] });
+    const p = plan(s, { targetReps: 8 });
+    expect(p.updates.map((u) => u.fields)).toEqual([{ targetReps: 8 }, { targetReps: 8 }, { targetReps: 8 }]);
+    expect(p.phrases).toEqual(["reps 6 in 6 to 8 → 8 in 6 to 8"]);
+    expect(planStrengthFix(s, { targetReps: 6 }, null)).toMatchObject({ error: "The reps of Bench press are already 6 to 8." });
+  });
+
+  it("holds the plan weight when a heavier session would come back as a retry (code review of #325, round 3)", () => {
+    const seventy = slot({ sets: [set(3, 1, { weightKg: 70 }), set(4, 2, { weightKg: 70 }), set(5, 3, { weightKg: 70 })] });
+    const p = plan(seventy, { weightKg: 70 }, 80);
+    expect(p.stamp).toBe(true);
+    expect(p.updates).toEqual([]);
+    expect(p.lines[0]).toEqual({ lead: "3 × 5", text: "70 kg (holds, logged up to 80 kg)" });
+    expect(strengthFixTitle("Bench press", p)).toBe("Bench press · hold 70 kg");
+    expect(staysLine(p)).toContain("The engine then builds from 70 kg.");
+    // Nothing heavier logged: the weight is already the plan.
+    expect(planStrengthFix(seventy, { weightKg: 70 }, 70)).toMatchObject({ error: "The working weight of Bench press is already 70 kg." });
+  });
+
   it("refuses to remove the rep range of a slot that stays on double progression (code review of #325, round 2)", () => {
     const ranged = (id: number, n: number) => set(id, n, { targetReps: 10, repRangeMin: 8, repRangeMax: 12 });
     const double = slot({
@@ -231,6 +253,14 @@ describe("engineMovesSameWay", () => {
     expect(engineAlreadyDoes(80, 85, 87.5, "as-far")).toBe(true);
     expect(engineAlreadyDoes(80, 70, 80, "direction")).toBe(false);
     expect(engineMovesSameWay(plan(slot(), { weightKg: 75 }), fromSeventy, "Bench press")).not.toBeNull();
+  });
+
+  it("refuses only when every working set's next step moves the same way (code review of #325, round 3)", () => {
+    const deload = suggestion({ reason: "deload", suggestedWeightKg: 72.5 });
+    const held = suggestion({ reason: "held" });
+    expect(engineRefusal(lower, [deload, held, held], "Bench press")).toBeNull();
+    expect(engineRefusal(lower, [deload, deload, deload], "Bench press")).toBe("The engine already lowers Bench press to 72.5 kg next session. No change is needed.");
+    expect(engineRefusal(lower, [], "Bench press")).toBeNull();
   });
 
   it("lets through a change against the engine's direction, or when it holds", () => {
