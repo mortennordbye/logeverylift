@@ -37,7 +37,7 @@ This brief is written to be built in fresh sessions with no conversation history
 | 2 | The coach sees planned against done, and reports off-plan training | done (#323) |
 | 3 | The chat can read what it needs (no notes) | done (#324) |
 | 4a | Guard library and the one-day workout card ("Today only") | done (#326) |
-| 4b | MCP `day_steps` and the threshold card | done |
+| 4b | MCP `day_steps` and the threshold card | done (#327) |
 | 5 | Strength correction card (a program change) | todo |
 
 ## 1. Why
@@ -314,7 +314,7 @@ As built (#326):
   (`docs/mcp/app-rules.md`) says so: today it says no tool makes a one-day copy.
 - The FTP or LTHR card (D5).
 
-As built:
+As built (#327):
 
 - `day_steps` (`src/lib/mcp/tools/planned-sessions.ts`) runs `dayWorkoutCard` of 4a and gives
   its error and problems as the refusal, then writes through `applySessionOp` as `change` does,
@@ -336,7 +336,8 @@ As built:
   (a typed value, a Garmin sync of the same day, a first value) refuses the card. A value equal
   to the current one is refused when the card is made.
 - `keepUnits` (`src/lib/utils/no-break.ts`) also keeps HR and NP with the number after them, and
-  the chat card title and reason, and the reason quoted in Changes, now run through it.
+  the chat card title, reason and scope, and the reason, change lines and limit lines in
+  Changes, now run through it.
 
 ### 5. Strength correction card
 

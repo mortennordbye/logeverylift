@@ -41,13 +41,13 @@ const set: JourneySet = {
     garmin: account("garmin", "FTP from a Garmin estimate, two programs on FTP, two Garmin rides, a card for a higher FTP"),
     manual: account("manual", "a run threshold HR typed in, a done threshold run and a Garmin run, a card for a higher value"),
     none: account("none", "no bike threshold HR yet, two Garmin rides, a card for a first value"),
-    changed: account("changed", "a card for FTP, then an FTP typed in before Apply"),
+    changed: account("changed", "a card for FTP, then an FTP typed in before Apply, and an assistant change to a bench press weight"),
   },
   journeys: [
     { id: 1, title: "A higher FTP over a Garmin estimate", summary: "The card with scope, rides, the current value and the Garmin note; Apply; Training numbers; Undo in Changes." },
     { id: 2, title: "A run threshold HR typed in", summary: "A card that rests on a done session and a Garmin run; Apply." },
     { id: 3, title: "No value yet", summary: "A card for a first bike threshold HR; Apply." },
-    { id: 4, title: "The value changed before Apply", summary: "An FTP typed in after the card: Could not apply." },
+    { id: 4, title: "The value changed before Apply", summary: "An FTP typed in after the card: Could not apply. Changes keeps 70 kg on one line." },
   ],
   flows: [
     {
@@ -132,6 +132,12 @@ const set: JourneySet = {
           await openCard(ctx);
           await apply(ctx);
           await ctx.shot(4, 1, "refused", "Apply after FTP was typed in: Could not apply, with why");
+        });
+        await ctx.step("J4 changes", async () => {
+          await ctx.go("/more/assistants/changes");
+          await ctx.page.getByTestId("change-set").first().waitFor();
+          await ctx.settle();
+          await ctx.shot(4, 2, "changes", "Changes with a strength change from an assistant: 70 kg stays on one line");
         });
       },
     },

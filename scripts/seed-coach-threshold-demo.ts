@@ -55,7 +55,9 @@ async function main() {
   const { workoutToRows } = await import("../src/lib/utils/program-steps");
   const { parseWorkout } = await import("../src/lib/utils/workout-steps");
   const { runChatTool } = await import("../src/lib/coach/chat-tools");
-  const { and, asc, eq, isNull } = await import("drizzle-orm");
+  const { and, asc, eq, ilike, isNull } = await import("drizzle-orm");
+  const { planWrite } = await import("../src/lib/plan-revisions");
+  const { assistantContext } = await import("../src/lib/mcp/revisions");
 
   const emails = NAMES.map(email);
   const old = await db.select({ id: s.users.id }).from(s.users).where(inArray(s.users.email, emails));
@@ -223,6 +225,15 @@ async function main() {
     await chatWithCard(id, today, "Is my FTP too low?", "Yes. Here is a new FTP as a card.", { kind: "ftp", value: 203, activityIds: [9601], reason: "Best 20 min 214 W times 0.95." });
     // Then the athlete types in a value from a test, before Apply.
     await db.insert(s.athleteThresholds).values({ userId: id, kind: "ftp", value: 198, measuredOn: today, source: "manual" });
+    // An assistant raised a bench press weight, so Changes shows a line with kg (keepUnits).
+    const [bench] = await db.select({ id: s.exercises.id }).from(s.exercises).where(and(isNull(s.exercises.userId), isNull(s.exercises.discipline), ilike(s.exercises.name, "%bench press%"))).orderBy(asc(s.exercises.id)).limit(1);
+    const [upper] = await db.insert(s.programs).values({ userId: id, name: "Upper body" }).returning();
+    const [slot] = await db.insert(s.programExercises).values({ programId: upper.id, exerciseId: bench.id, orderIndex: 0 }).returning();
+    const [set] = await db.insert(s.programSets).values({ programExerciseId: slot.id, setNumber: 1, targetReps: 5, weightKg: "70" }).returning();
+    await planWrite(assistantContext(id, undefined, "Five clean reps at 70 kg last week."), async (w) => {
+      await w.touch({ type: "program", id: upper.id });
+      await w.tx.update(s.programSets).set({ weightKg: "72.5" }).where(eq(s.programSets.id, set.id));
+    });
   }
   console.log(`Seeded ${emails.join(", ")} (password ${DEMO_PASSWORD})`);
   process.exit(0);
