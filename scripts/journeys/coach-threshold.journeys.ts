@@ -76,7 +76,7 @@ const set: JourneySet = {
           await ctx.go("/more/assistants/changes");
           await page.getByTestId("change-set").first().waitFor();
           await settle();
-          await shot(1, 5, "changes", "Changes lists the Coach chat change to FTP, with Undo");
+          await shot(1, 5, "changes", "Changes lists the Coach chat change as FTP 190 → 203 W · coach · date, with Undo");
         });
         await step("J1 undone", async () => {
           const set = page.getByTestId("change-set").filter({ hasText: "Coach chat" });
@@ -86,9 +86,9 @@ const set: JourneySet = {
           await page.getByRole("button", { name: "Undo", exact: true }).last().click();
           await page.getByTestId("change-set").filter({ hasText: "Undone" }).first().waitFor();
           await settle();
-          await shot(1, 7, "changes-undone", "Changes marks the set Undone");
+          await shot(1, 7, "changes-undone", "Changes marks the set Undone; the banner names plans and training numbers");
           await trainingNumbers(ctx);
-          await shot(1, 8, "numbers-undone", "Training numbers after Undo: FTP 190 W from Garmin again");
+          await shot(1, 8, "numbers-undone", "Training numbers after Undo: FTP 190 W from Garmin again, no Recently deleted");
         });
       },
     },
@@ -131,7 +131,7 @@ const set: JourneySet = {
         await ctx.step("J4 refused", async () => {
           await openCard(ctx);
           await apply(ctx);
-          await ctx.shot(4, 1, "refused", "Apply after FTP was typed in: Could not apply, with why");
+          await ctx.shot(4, 1, "refused", "Apply after FTP was typed in: Could not apply, with why and the coach's reason");
         });
         await ctx.step("J4 changes", async () => {
           await ctx.go("/more/assistants/changes");
