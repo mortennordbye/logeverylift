@@ -334,7 +334,7 @@ As built:
   (a typed value, a Garmin sync of the same day, a first value) refuses the card. A value equal
   to the current one is refused when the card is made.
 - `keepUnits` (`src/lib/utils/no-break.ts`) also keeps HR and NP with the number after them, and
-  the chat card title now runs through it.
+  the chat card title and reason now run through it.
 
 ### 5. Strength correction card
 

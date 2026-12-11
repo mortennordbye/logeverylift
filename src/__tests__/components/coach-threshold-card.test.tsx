@@ -112,4 +112,11 @@ describe("the threshold card", () => {
     const card = await screen.findByTestId("coach-chat-card");
     expect(within(card).getByText(/^FTP becomes/).textContent).toBe("FTP becomes 203\u00a0W");
   });
+
+  it("keeps a number with its unit in the coach's reason", async () => {
+    loadCoachChat.mockResolvedValue({ success: true, data: view([{ ...CARD, reason: "Best 20 min 214 W times 0.95 is 203 W." }]) });
+    render(<CoachChatClient sessionId={null} />);
+    const card = await screen.findByTestId("coach-chat-card");
+    expect(within(card).getByText(/^Best 20/).textContent).toBe("Best 20\u00a0min 214\u00a0W times 0.95 is 203\u00a0W.");
+  });
 });
