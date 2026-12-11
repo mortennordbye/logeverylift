@@ -102,9 +102,9 @@ export function currentThresholdLine(kind: ThresholdCardKind, current: { value: 
   return `Before ${formatThreshold(kind, current.value)} · ${THRESHOLD_SOURCE_TEXT[current.source]} · ${dateLabel(current.measuredOn, sameYear ? "d MMM" : "d MMM yyyy")}.`;
 }
 
-/** D5: the sync replaces only a current `garmin` row, so a coach value stops it. */
+/** D5: the sync replaces only a current `garmin` row, so a coach value stops it. True before and after Apply, with or without a value before. */
 export function garminStopsWarning(kind: ThresholdCardKind): { label: string; text: string } {
-  return { label: "Garmin", text: `stops updating ${inSentence(kind)} after this. The sync only replaces a value Garmin set.` };
+  return { label: "Garmin", text: `does not change ${inSentence(kind)} after this. The sync only replaces a value Garmin set.` };
 }
 
 /** Why a value cannot be proposed: the same as the current one. Null when it can. */

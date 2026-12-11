@@ -38,8 +38,8 @@ describe("the threshold card", () => {
     expect(thresholdScope("lthr_run", 0)).toBe("Every program that uses run threshold HR. No program uses it now.");
   });
 
-  it("says that Garmin then stops updating the value (D5)", () => {
-    expect(garminStopsWarning("ftp")).toEqual({ label: "Garmin", text: "stops updating FTP after this. The sync only replaces a value Garmin set." });
+  it("says that Garmin then no longer changes the value (D5)", () => {
+    expect(garminStopsWarning("ftp")).toEqual({ label: "Garmin", text: "does not change FTP after this. The sync only replaces a value Garmin set." });
   });
 
   it("shows the current value with its source and date, and the year when it is not this year", () => {
@@ -83,7 +83,7 @@ describe("the threshold card", () => {
 
   it("writes a heart rate name in lower case inside a sentence and keeps FTP as it is", () => {
     expect(thresholdScope("lthr_run", 2)).toBe("Every program that uses run threshold HR. 2 programs get new targets.");
-    expect(garminStopsWarning("lthr_bike").text).toBe("stops updating bike threshold HR after this. The sync only replaces a value Garmin set.");
+    expect(garminStopsWarning("lthr_bike").text).toBe("does not change bike threshold HR after this. The sync only replaces a value Garmin set.");
     expect(thresholdChangedText("lthr_run")).toBe("Your run threshold HR changed after this card. Ask the coach for a new one.");
     expect(thresholdChangedText("ftp")).toBe("Your FTP changed after this card. Ask the coach for a new one.");
     expect(thresholdCardTitle("lthr_run", 172)).toBe("Run threshold HR becomes 172 bpm");

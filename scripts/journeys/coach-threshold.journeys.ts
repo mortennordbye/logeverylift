@@ -62,7 +62,7 @@ const set: JourneySet = {
         });
         await step("J1 card", async () => {
           await openCard(ctx);
-          await shot(1, 2, "card", "The card: what it reaches, the rides with dates, the current value and that Garmin stops");
+          await shot(1, 2, "card", "The card: what it reaches, the rides with dates, the value before and that Garmin no longer changes it");
         });
         await step("J1 applied", async () => {
           await apply(ctx);

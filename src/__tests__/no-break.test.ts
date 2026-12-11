@@ -16,6 +16,10 @@ describe("keepUnits", () => {
     expect(keepUnits("hardest 30 min HR 149 · NP 182 W")).toBe("hardest 30\u00a0min HR\u00a0149\u00a0· NP\u00a0182\u00a0W");
   });
 
+  it("keeps a count with the programs it counts", () => {
+    expect(keepUnits("uses FTP. 2 programs get new targets. 1 program")).toBe("uses FTP. 2\u00a0programs get new targets. 1\u00a0program");
+  });
+
   it("leaves words alone", () => {
     expect(keepUnits("Warm-up · easy")).toBe("Warm-up · easy");
     expect(keepUnits("May the ride be easy")).toBe("May the ride be easy");

@@ -67,13 +67,13 @@ describe("the threshold card", () => {
     render(<CoachChatClient sessionId={null} />);
     const card = await screen.findByTestId("coach-chat-card");
     expect(within(card).getByText("FTP becomes 203 W")).toBeTruthy();
-    expect(within(card).getByTestId("card-scope").textContent).toBe("Every program that uses FTP. 3 programs get new targets.");
+    expect(plain(within(card).getByTestId("card-scope").textContent)).toBe("Every program that uses FTP. 3 programs get new targets.");
     expect(within(card).getAllByRole("listitem").map((li) => plain(li.textContent))).toEqual([
       "25 NovRide · 95 min · NP 176 W · HR 128",
       "1 DecIndoor ride · 62 min · best 20 min 214 W · NP 182 W · HR 131 · hardest 30 min HR 149",
     ]);
     expect(plain(within(card).getByTestId("card-data").textContent)).toBe("Before 190 W · Garmin estimate · 20 Nov.");
-    expect(plain(within(card).getByTestId("card-warning").textContent)).toBe("Garmin stops updating FTP after this. The sync only replaces a value Garmin set.");
+    expect(plain(within(card).getByTestId("card-warning").textContent)).toBe("Garmin does not change FTP after this. The sync only replaces a value Garmin set.");
     // App copy: no colons, no em dashes.
     expect(plain(card.textContent)).not.toMatch(/[:—]/);
 
@@ -104,6 +104,13 @@ describe("the threshold card", () => {
     expect(first).toContain("176 W");
     // A label stays with its number: "hardest 30 min HR 149" never ends a line on HR.
     expect(within(card).getAllByRole("listitem")[1].textContent).toContain("HR\u00a0149");
+  });
+
+  it("keeps the count with the programs on the scope line", async () => {
+    loadCoachChat.mockResolvedValue({ success: true, data: view([CARD]) });
+    render(<CoachChatClient sessionId={null} />);
+    const card = await screen.findByTestId("coach-chat-card");
+    expect(within(card).getByTestId("card-scope").textContent).toContain("3\u00a0programs");
   });
 
   it("keeps the new value with its unit in the title", async () => {

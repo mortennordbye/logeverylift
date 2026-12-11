@@ -122,7 +122,7 @@ describe("the threshold card", () => {
         { lead: "1 Nov", text: "Indoor ride · 62 min · best 20 min 214 W · NP 182 W · HR 131" },
       ],
       data: ["Before 190 W · Garmin estimate · 20 Oct."],
-      warning: { label: "Garmin", text: "stops updating FTP after this. The sync only replaces a value Garmin set." },
+      warning: { label: "Garmin", text: "does not change FTP after this. The sync only replaces a value Garmin set." },
     });
     expect(proposal.change).toMatchObject({ kind: "set_threshold", thresholdKind: "ftp", value: 203, current: { value: 190 } });
     expect(out).toMatchObject({ proposed: "FTP becomes 203 W", data: { evidence: ["25 Oct Ride · 95 min · NP 176 W · HR 128", "1 Nov Indoor ride · 62 min · best 20 min 214 W · NP 182 W · HR 131"] } });
