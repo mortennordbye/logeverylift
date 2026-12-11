@@ -372,8 +372,11 @@ of an exercise is a step or none is. The `workout` argument writes exactly this 
   `manage_planned_session` `change` (`programId`), or `add` with `programId`.
 - **A weekday slot:** `edit_cycle_slot` with `programId`. Every dated session of that slot runs
   the program, so a program edit reaches them all.
-- **One day only:** the user taps "Change this day only" on the session in the app. That day then
-  runs its own copy of the program, which you can edit like any program. There is no tool for it.
+- **One day only:** `manage_planned_session` `day_steps` with `workout`, a step tree, for one
+  planned session of today or later this week. The day runs a hidden program of its own; the
+  template and the other days stay. It is refused when the workout is harder or longer than the
+  plan (logeverylift://docs/app-rules, Structured session). In the app, the user can also tap
+  "Change this day only", and that day runs its own copy of the program.
 - **A brick:** two sessions on one day, the run after the ride. `manage_planned_session`
   `link_brick` with `brickParentId` (the ride), or `add` with `brickParentId`. On a slot,
   `brickWithNext` links the next slot of the day. A brick in one program is a ride exercise and

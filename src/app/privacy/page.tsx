@@ -109,7 +109,8 @@ export default function PrivacyPage() {
           its date, so you keep a history. An AI assistant you connected can propose a value with a short reason and
           the data it used (dates, Garmin activities and numbers). It becomes a threshold only when you tap Accept in
           Account → Training numbers. We keep each proposal, and whether you accepted or declined it, until you delete
-          your account.
+          your account. For admin accounts, the coach chat can propose an FTP or threshold heart rate on a card with the
+          rides or tests behind it; it becomes a threshold only when you tap Apply, and you can undo it in Changes.
         </li>
         <li>
           <strong>Athlete profile, if endurance features are on:</strong> the days and hours you can train, your
@@ -238,7 +239,9 @@ export default function PrivacyPage() {
           HRV, resting heart rate and body battery behind it, and the sets you logged for one exercise (reps,
           weight, RIR and RPE). When it proposes a workout for one day, it also gets that workout&apos;s steps in
           watts, heart rate or pace, the thresholds it used, and for a ride your average power and heart rate on up to
-          three recent steady indoor rides. No notes go with them.
+          three recent steady indoor rides. When it proposes an FTP or threshold heart rate, it also gets the date,
+          time, power and heart rate of the rides, runs or tests it named, and your current value with its source and
+          date. No notes go with them.
           Your name, email, birth year, body weight, body
           measurements, workout notes, fueling and sick-period notes are not sent.
         </li>

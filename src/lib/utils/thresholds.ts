@@ -10,7 +10,7 @@
  * reduces to the same tree").
  */
 
-import type { ThresholdKind, ThresholdProtocol } from "@/db/schema/athlete-profile";
+import type { ThresholdKind, ThresholdProtocol, ThresholdSource } from "@/db/schema/athlete-profile";
 import { FTP_FACTOR } from "@/lib/garmin/analytics/trends";
 import { DEFAULT_UNITS, METERS_PER_MILE, METERS_PER_YARD, type Units } from "@/lib/utils/units";
 
@@ -23,6 +23,14 @@ export const THRESHOLD_LABEL: Record<ThresholdKind, string> = {
   max_hr: "Max HR",
   bike_cadence: "Bike cadence",
   run_cadence: "Run cadence",
+};
+
+/** Where a value came from, as the app shows it. */
+export const THRESHOLD_SOURCE_TEXT: Record<ThresholdSource, string> = {
+  manual: "Entered",
+  test: "Field test",
+  garmin: "Garmin estimate",
+  coach: "Coach proposal",
 };
 
 /** How a kind is typed and shown: watts, bpm, run pace, swim pace, or cadence in rpm (bike) or steps per minute (run). */

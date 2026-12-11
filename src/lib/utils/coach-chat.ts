@@ -5,6 +5,7 @@
 
 import type { ThresholdKind } from "@/db/schema";
 import { COACH_MODEL_DEFAULT, coachChangeTitle, type ChangeOutcome, type CoachChange, type SessionName, weekday } from "@/lib/utils/coach";
+import { thresholdCardTitle, type ThresholdCardChange } from "@/lib/utils/threshold-card";
 import type { Workout } from "@/lib/utils/workout-steps";
 
 /** Sonnet 5.5 at full price; the chat never picks Opus (D4 holds the cost). */
@@ -37,7 +38,9 @@ export const CHAT_KEEPALIVE_MS = 5_000;
 export type ChatChange =
   | CoachChange
   | { kind: "miss_session"; sessionId: number; expectedVersion: number; missedReason: string; reason: string }
-  | DayWorkoutChange;
+  | DayWorkoutChange
+  // The threshold card (docs/plans/coach-gaps.md, 4b).
+  | ThresholdCardChange;
 
 /**
  * A workout for one dated session, that day only (docs/plans/coach-gaps.md,
@@ -80,6 +83,7 @@ export function chatProposalTitle(
     const s = sessions.get(c.sessionId);
     return { title: `${s?.name ?? "The session"}${s?.date ? ` on ${weekday(s.date, true)}` : ""} becomes ${c.workout.name}`, detail: null };
   }
+  if (c.kind === "set_threshold") return { title: thresholdCardTitle(c.thresholdKind, c.value), detail: null };
   if (c.kind !== "miss_session") return coachChangeTitle(c, sessions, programs);
   const s = sessions.get(c.sessionId);
   return { title: `${s?.name ?? "The session"}${s?.date ? ` on ${weekday(s.date, true)}` : ""} as swapped`, detail: c.missedReason };

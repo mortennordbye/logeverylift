@@ -2,6 +2,7 @@
 
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { undoPlanChangeSet } from "@/lib/actions/plan-revisions";
+import { keepUnits } from "@/lib/utils/no-break";
 import { callAction } from "@/lib/utils/stale-bundle";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -60,14 +61,14 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
     }
     setUndoneHere((prev) => new Set(prev).add(confirming.changeSetId));
     setConfirming(null);
-    setNotice("Undone. The undo is in each plan's history, so you can restore the changes again.");
+    setNotice("Undone. Plans keep the undo in their history, so you can restore those changes there. Training numbers go back to the value from before.");
     router.refresh();
   }
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pb-8 space-y-3">
       <p className="text-sm text-muted-foreground">
-        Changes your assistants made to your programs, cycles, dated sessions, coach memory and athlete profile, grouped by
+        Changes your assistants made to your programs, cycles, dated sessions, training numbers, coach memory and athlete profile, grouped by
         conversation. Logged workouts never change.
       </p>
       {notice && (
@@ -103,12 +104,12 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
             </div>
             {s.reasons.map((r, i) => (
               <p key={i} className="text-sm italic text-muted-foreground">
-                “{r}”
+                “{keepUnits(r)}”
               </p>
             ))}
             {s.overrides.map((line, i) => (
               <p key={i} className="text-sm text-amber-700 dark:text-amber-400" data-testid="limit-override">
-                {line}
+                {keepUnits(line)}
               </p>
             ))}
             {s.objects.map((o) => (
@@ -121,7 +122,7 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
                 </Link>
                 <ul className="mt-0.5 space-y-0.5">
                   {o.changes.slice(0, 6).map((c, i) => (
-                    <li key={i}>{c}</li>
+                    <li key={i}>{keepUnits(c)}</li>
                   ))}
                   {o.changes.length > 6 && <li className="text-muted-foreground">and {o.changes.length - 6} more</li>}
                 </ul>

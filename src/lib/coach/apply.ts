@@ -6,6 +6,7 @@
  */
 
 import { addCoachMemory } from "@/lib/coach-memory";
+import { applyThresholdCard } from "@/lib/coach/threshold-card";
 import { setCycleVolume } from "@/lib/cycle-volume";
 import { assistantContext } from "@/lib/mcp/revisions";
 import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
@@ -63,6 +64,10 @@ export async function applyCoachChange(userId: string, clientId: string, c: Appl
         { op: "day_steps", id: c.sessionId, workout: c.workout, label: c.workout.name, expectedVersion: c.expectedVersion, ...(c.clearKey && { priority: null }) },
         limits,
       );
+      return;
+    // The threshold card (docs/plans/coach-gaps.md, 4b): a value with source coach, refused when the current one changed.
+    case "set_threshold":
+      await applyThresholdCard(ctx, c);
       return;
   }
 }

@@ -12,6 +12,7 @@ import { plannedSessions, programs } from "@/db/schema";
 import { getAthleteProfile, listInjuries, listThresholds } from "@/lib/athlete-profile";
 import { listCoachMemory } from "@/lib/coach-memory";
 import { dayWorkoutCard, programChangeProblems } from "@/lib/coach/day-workout";
+import { thresholdCard } from "@/lib/coach/threshold-card";
 import { activeCycle } from "@/lib/coach/facts";
 import { complianceSummary, exerciseHistory, garminActivityDetail, garminActivityList, plannedSessionsDetail, programDetail, trainingCycleDetail } from "@/lib/coach/reads";
 import { enduranceEnabledFor } from "@/lib/endurance";
@@ -41,6 +42,7 @@ import {
 } from "@/lib/utils/coach-reads";
 import { SET_VOLUME_MAX, SET_VOLUME_MIN } from "@/lib/utils/cycle-volume";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
+import { THRESHOLD_CARD_KINDS, THRESHOLD_EVIDENCE_DAYS, THRESHOLD_EVIDENCE_MAX } from "@/lib/utils/threshold-card";
 import { currentThresholds, thresholdWarnings } from "@/lib/utils/thresholds";
 import type { ThresholdValues } from "@/lib/utils/workout-steps";
 import { and, eq, isNull, or } from "drizzle-orm";
@@ -185,6 +187,22 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
       required: ["sessionId", "workout", "reason"],
     },
   },
+  // The threshold card (docs/plans/coach-gaps.md, 4b, D5).
+  {
+    name: "propose_threshold",
+    description: `Propose a new FTP or threshold heart rate (bike or run) with source coach, when the athlete asks or agrees and their rides, runs or tests show the stored value is off. It changes the targets of every program that uses the value, and Garmin then stops updating it. Give the value in whole watts or bpm, and 1 to ${THRESHOLD_EVIDENCE_MAX} rides, runs or tests of the last ${THRESHOLD_EVIDENCE_DAYS} days it comes from, of the value's sport: activityIds from get_garmin_activities, sessionIds of done sessions from get_sessions. The server reads their numbers for the card. Refused when the value is the same as the stored one.`,
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: [...THRESHOLD_CARD_KINDS] },
+        value: { type: "number", description: "Watts for ftp, bpm for lthr_bike and lthr_run." },
+        activityIds: { type: "array", items: { type: "integer" }, maxItems: THRESHOLD_EVIDENCE_MAX },
+        sessionIds: { type: "array", items: { type: "integer" }, maxItems: THRESHOLD_EVIDENCE_MAX },
+        reason,
+      },
+      required: ["kind", "value", "reason"],
+    },
+  },
 ];
 
 /**
@@ -213,6 +231,13 @@ const inputs = {
   propose_swap: z.object({ sessionId: ids, did: text(120), reason: text(REASON_MAX) }),
   // The workout is checked by parseWorkout and the day card's guards.
   propose_day_workout: z.object({ sessionId: ids, workout: z.unknown(), reason: text(REASON_MAX) }),
+  propose_threshold: z.object({
+    kind: z.enum(THRESHOLD_CARD_KINDS),
+    value: z.number().finite(),
+    activityIds: z.array(ids).max(THRESHOLD_EVIDENCE_MAX).optional(),
+    sessionIds: z.array(ids).max(THRESHOLD_EVIDENCE_MAX).optional(),
+    reason: text(REASON_MAX),
+  }),
 };
 
 /** A planned session of the user's, with what a card needs. Null when it is not theirs. */
@@ -411,6 +436,14 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       if ("error" in card) return card;
       const { steps = [], data = [], warning } = card.lines;
       return propose(ctx, card.change, card.session, null, { steps: steps.map((s) => `${s.lead} ${s.text}`), lines: data, ...(warning && { warning: warning.text }) }, card.lines);
+    }
+    case "propose_threshold": {
+      const a = inputs.propose_threshold.safeParse(input);
+      if (!a.success) return { error: "Bad input", issues: a.error.issues.map((i) => i.path.join(".")) };
+      const card = await thresholdCard(userId, today, a.data);
+      if ("error" in card) return card;
+      const { steps = [], data = [] } = card.lines;
+      return propose(ctx, card.change, null, null, { evidence: steps.map((s) => `${s.lead} ${s.text}`), lines: [card.lines.scope, ...data] }, card.lines);
     }
     case "propose_volume": {
       const a = inputs.propose_volume.safeParse(input);
