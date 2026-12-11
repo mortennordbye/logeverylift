@@ -22,12 +22,14 @@ import {
 import { applyChatProposal } from "@/lib/actions/coach-chat";
 import { getAssistantChanges, undoPlanChangeSet } from "@/lib/actions/plan-revisions";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
+import { deleteThresholdValue } from "@/lib/actions/athlete-profile";
 import { listDeletedThresholds, listThresholds, syncGarminThreshold } from "@/lib/athlete-profile";
+import { restoreRevision } from "@/lib/plan-revisions";
 import { acceptProposal, listOpenProposals, proposeThreshold } from "@/lib/threshold-proposals";
 import { runChatTool, type ToolContext } from "@/lib/coach/chat-tools";
 import type { ChatProposal } from "@/lib/utils/coach-chat";
 import { currentThresholds } from "@/lib/utils/thresholds";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createStepProgram, createUser } from "./factories";
 import { asUser } from "./setup";
@@ -148,6 +150,16 @@ describe("the threshold card", () => {
     // The undone coach value is not a value the user deleted: Recently deleted does not list it.
     expect(await listDeletedThresholds(me)).toEqual([]);
     const [mine] = await db.insert(athleteThresholds).values({ userId: me, kind: "lthr_bike", value: 160, measuredOn: "2026-10-20", source: "manual", deletedAt: new Date() }).returning();
+    expect((await listDeletedThresholds(me)).map((r) => r.id)).toEqual([mine.id]);
+  });
+
+  it("keeps a value the user deleted in Recently deleted after Undo of an assistant's restore of it (code review of #327)", async () => {
+    const [mine] = await db.insert(athleteThresholds).values({ userId: me, kind: "ftp", value: 190, measuredOn: "2026-10-20", source: "manual" }).returning();
+    expect((await deleteThresholdValue({ id: mine.id })).success).toBe(true);
+    const [rev] = await db.select().from(planRevisions).where(and(eq(planRevisions.objectType, "threshold"), eq(planRevisions.objectId, mine.id))).orderBy(desc(planRevisions.id)).limit(1);
+    await restoreRevision({ userId: me, writer: "assistant", reason: "x", changeSetId: "mcp-restore-1" }, rev.id);
+    expect(await listDeletedThresholds(me)).toEqual([]);
+    expect((await undoPlanChangeSet({ changeSetId: "mcp-restore-1" })).success).toBe(true);
     expect((await listDeletedThresholds(me)).map((r) => r.id)).toEqual([mine.id]);
   });
 

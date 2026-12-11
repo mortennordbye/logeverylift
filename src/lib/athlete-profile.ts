@@ -101,13 +101,16 @@ export async function listInjuries(userId: string, includePast = true): Promise<
 const deletedSince = () => new Date(Date.now() - DELETED_PLAN_RETENTION_DAYS * 86_400_000);
 
 /**
- * Thresholds the user deleted and can still restore (90 days), newest first. A value whose last
- * revision is an Undo in Changes is left out: the user undid an assistant's change, not deleted a
- * value of their own.
+ * Thresholds the user deleted and can still restore (90 days), newest first. A value an assistant
+ * created and the user then undid in Changes is left out: the user undid an assistant's change,
+ * not deleted a value of their own. A value of the user's own that an assistant restored and the
+ * user undid stays in the list.
  */
 export async function listDeletedThresholds(userId: string) {
   const undone = sql`EXISTS (
     SELECT 1 FROM ${planRevisions} pr
+    JOIN ${planRevisions} made ON made.user_id = pr.user_id AND made.object_type = 'threshold' AND made.object_id = pr.object_id
+      AND made.action = 'create' AND made.change_set_id = substr(pr.change_set_id, 6)
     WHERE pr.object_type = 'threshold' AND pr.object_id = ${athleteThresholds.id} AND pr.action = 'delete' AND pr.change_set_id LIKE 'undo:%'
       AND pr.id = (SELECT max(p2.id) FROM ${planRevisions} p2 WHERE p2.object_type = 'threshold' AND p2.object_id = ${athleteThresholds.id}))`;
   return db
