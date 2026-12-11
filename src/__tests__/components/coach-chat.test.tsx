@@ -103,6 +103,8 @@ describe("CoachChatClient", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(await screen.findByText("Applied")).toBeTruthy();
     expect(applyChatProposal).toHaveBeenCalledWith({ turnId: 2, index: 0 });
+    // As on the 4a day card, an applied card keeps its data lines: they show what the change rested on.
+    expect(screen.getByText("Active injury · shoulder, since Sat 5 Dec")).toBeTruthy();
     expect(screen.getByText("70 kg (was 80 kg)")).toBeTruthy();
     expect(screen.getByText(/puts 80 kg and the warm-ups back/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Undo in Changes" })).toBeTruthy();

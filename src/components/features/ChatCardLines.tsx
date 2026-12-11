@@ -26,13 +26,16 @@ export function CardScope({ text }: { text: string }) {
   );
 }
 
-/** One line per step: how long, then what to do. */
+/**
+ * One line per step: how long, then what to do. The label column is as wide
+ * as the longest label (4.5rem to 8rem), the same in every row.
+ */
 export function CardSteps({ steps }: { steps: NonNullable<ChatCardLines["steps"]> }) {
   return (
-    <ul className="mt-2 text-sm" data-testid="card-steps">
+    <ul className="mt-2 grid grid-cols-[fit-content(8rem)_minmax(0,1fr)] gap-x-2 text-sm" data-testid="card-steps">
       {steps.map((s, i) => (
-        <li key={i} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 border-t border-hairline py-1.5 first:border-t-0 first:pt-0">
-          <span className="font-semibold">{keepUnits(s.lead)}</span>
+        <li key={i} className="col-span-2 grid grid-cols-subgrid border-t border-hairline py-1.5 first:border-t-0 first:pt-0">
+          <span className="min-w-[4.5rem] font-semibold">{keepUnits(s.lead)}</span>
           <span className="break-words">{keepUnits(s.text)}</span>
         </li>
       ))}

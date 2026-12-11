@@ -11,6 +11,15 @@ async function openCard({ page, go, settle }: Ctx) {
   await go("/more/ai-coach/chat");
   await page.getByTestId("coach-chat-card").waitFor();
   await settle();
+  await labelsFit(page);
+}
+
+/** Every step label fits its column, so a long one ("Progression") does not run into the step text. */
+async function labelsFit(page: Ctx["page"]) {
+  const over = await page.getByTestId("card-steps").locator("li > span:first-child").evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} (${el.scrollWidth} px in ${el.clientWidth} px)`),
+  );
+  if (over.length) throw new Error(`step label wider than its column: ${over.join(", ")}`);
 }
 
 async function apply({ page, settle }: Ctx) {
@@ -44,6 +53,7 @@ const set: JourneySet = {
     break: account("break", "overhead press last done 30 days ago, so the engine already lowers it; one set fewer and 3 reps"),
     stack: account("stack", "lat pulldown on a 5 kg stack, no coming sessions; four changes in one card"),
     sameway: account("sameway", "squat card for 90 kg, then a third miss, so the engine backs off by itself"),
+    progression: account("progression", "deadlift that moves too fast; card with three clears to move and steps of 1.25 kg"),
   },
   journeys: [
     { id: 1, title: "Barbell, injury and Undo", summary: "The card, the program before, Apply, the program after with warm-ups scaled, Changes and Undo." },
@@ -51,6 +61,7 @@ const set: JourneySet = {
     { id: 3, title: "After a break", summary: "One set fewer and fewer reps; the break and the engine's own lower step in the data." },
     { id: 4, title: "Weight stack, many changes", summary: "A stack weight, reps, one more set and rest in one card, no coming sessions." },
     { id: 5, title: "The engine already moves", summary: "Apply after a new miss: the card is refused with the reason." },
+    { id: 6, title: "Progression settings", summary: "A change to the progression settings: the long step label at 320 px, Apply, and the exercise's settings after." },
   ],
   flows: [
     {
@@ -171,6 +182,26 @@ const set: JourneySet = {
           await page.getByTestId("coach-chat-card").getByText(/engine already/i).waitFor();
           await settle();
           await shot(5, 2, "refused", "Apply is refused: the engine already lowers the squat by itself");
+        });
+      },
+    },
+    {
+      name: "progression",
+      account: "progression",
+      journeys: [6],
+      async run(ctx: Ctx) {
+        const { step, shot } = ctx;
+        await step("J6 card", async () => {
+          await openCard(ctx);
+          await shot(6, 1, "card", "Progression: three clears to move and steps of 1.25 kg; the label fits its column");
+        });
+        await step("J6 applied", async () => {
+          await apply(ctx);
+          await shot(6, 2, "applied", "The card after Apply");
+        });
+        await step("J6 program", async () => {
+          await program(ctx, "Pull A");
+          await shot(6, 3, "program", "The exercise after Apply: the weight and the sets stay");
         });
       },
     },

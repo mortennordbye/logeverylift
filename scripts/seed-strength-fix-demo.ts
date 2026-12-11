@@ -13,6 +13,8 @@
  *                                  with four changes (43 kg snaps to 45 kg, 8 reps, a set, rest)
  *   strength-sameway@demo.local    squat missed twice at 100 kg; card 100 → 90 kg, then a third
  *                                  miss, so the engine backs off by itself and Apply refuses
+ *   strength-progression@demo.local deadlift that moves too fast; card with three clears to move
+ *                                  and steps of 1.25 kg
  *
  * The chat page needs ANTHROPIC_API_KEY set (any value). Dates are relative to
  * the run day. Each run deletes the demo accounts (and with them all their
@@ -25,7 +27,7 @@
 import { inArray } from "drizzle-orm";
 
 const DEMO_PASSWORD = "strength-demo-password";
-const ACCOUNTS = ["barbell", "dumbbell", "break", "stack", "sameway"].map((n) => `strength-${n}@demo.local`);
+const ACCOUNTS = ["barbell", "dumbbell", "break", "stack", "sameway", "progression"].map((n) => `strength-${n}@demo.local`);
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "postgres"]);
 const DEMO_TZ = "Europe/Oslo";
 
@@ -230,6 +232,18 @@ async function main() {
     await chatCard(id, today, prog.slotId, { weightKg: 90 }, "Squats are stuck at 3 reps. Drop the weight?", "You missed 5 reps at 100 kg twice. I proposed 90 kg.", "Two misses at 100 kg");
     // A third miss after the card: the engine now backs off by itself, so Apply refuses.
     await logged(id, today, 1, prog, ex, 100, 3, [0, 0, 0]);
+  }
+  {
+    const { id, today } = await makeUser(ACCOUNTS[5], "Strength Progression");
+    const ex = await exercise(id, "Deadlift", "barbell", "hinge");
+    const prog = await program(id, "Pull A", ex, [
+      { kg: 120, reps: 5 },
+      { kg: 120, reps: 5 },
+      { kg: 120, reps: 5 },
+    ]);
+    await logged(id, today, 7, prog, ex, 120, 5, [1, 1, 0]);
+    await logged(id, today, 3, prog, ex, 120, 5, [1, 0, 0]);
+    await chatCard(id, today, prog.slotId, { progression: { requiredHits: 3, incrementKg: 1.25 } }, "The deadlift goes up too fast. My last sets were grinders.", "Your last two sessions ended at RIR 0. I proposed smaller steps that need three clears.", "Last sets at RIR 0");
   }
   console.log(`Seeded ${ACCOUNTS.join(", ")} (password ${DEMO_PASSWORD})`);
   process.exit(0);
