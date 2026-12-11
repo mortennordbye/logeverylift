@@ -83,7 +83,7 @@ test("the owner gets a ride for today on a card, applies it for that day only, a
   await expect(card).toContainText("becomes Easy ride Z2");
   await expect(card.getByTestId("card-scope")).toHaveText("This day only. The program and other days stay.");
   // The card keeps ranges and units in one piece with no-break characters.
-  await expect(card.getByTestId("card-steps")).toContainText(/120.144\sW\s·\sHR 130.143\s·\s80.90\srpm/);
+  await expect(card.getByTestId("card-steps")).toContainText(/120.144\sW\s·\sHR\s130.143\s·\s80.90\srpm/);
   await expect(card.getByTestId("card-data")).toContainText("From FTP 200 W (1 Oct)");
   // A proposal changes nothing.
   expect((await testDb().select().from(plannedSessions).where(eq(plannedSessions.id, session.id)))[0].programId).toBe(run);

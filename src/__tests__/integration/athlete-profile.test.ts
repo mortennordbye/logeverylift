@@ -95,7 +95,7 @@ describe("thresholds", () => {
     const revs = await revisionsOf("threshold", r.data.id);
     expect(revs.map((x) => x.action)).toEqual(["create", "update", "delete", "restore"]);
     const history = await listRevisions(me, { type: "threshold", id: r.data.id });
-    expect(history.find((h) => h.action === "update")?.changes[0]).toContain("168 bpm");
+    expect(history.find((h) => h.action === "update")?.changes[0]).toContain("168 → 170 bpm");
   });
 
   it("refuses a value past the cap per kind", async () => {

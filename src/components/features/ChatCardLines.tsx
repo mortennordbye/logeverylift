@@ -21,7 +21,7 @@ export function ChatCardLinesView({ lines }: { lines: ChatCardLines }) {
 export function CardScope({ text }: { text: string }) {
   return (
     <p className="mt-1 text-[13px] font-semibold" data-testid="card-scope">
-      {text}
+      {keepUnits(text)}
     </p>
   );
 }

@@ -228,7 +228,7 @@ describe("the interview over MCP", () => {
     const rev = mcpTools((s, u) => registerRevisionTools(s, u, CLIENT), me);
     const list = await rev("list_revisions", { objectType: "threshold", objectId: t.data.id });
     expect(list.isError, list.raw).toBe(false);
-    expect(list.data[0].changes[0]).toMatch(/^160 bpm on \S+ → 165 bpm on \S+$/);
+    expect(list.data[0].changes[0]).toMatch(/^Threshold HR, bike 160 → 165 bpm · entered · \d+ \w+/);
     const restored = await rev("restore_revision", { revisionId: list.data[1].revisionId, reason: "Back to the test value" });
     expect(restored.isError, restored.raw).toBe(false);
     const [row] = await db.select().from(athleteThresholds).where(eq(athleteThresholds.id, t.data.id));

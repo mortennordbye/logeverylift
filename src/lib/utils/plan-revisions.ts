@@ -10,6 +10,7 @@ import type { PlanWriter } from "@/db/schema/plan-revisions";
 import type { FieldSource } from "@/lib/utils/field-sources";
 import { PHASE_TYPE_LABELS, dayLabel, shortDay } from "@/lib/utils/seasons";
 import { THRESHOLD_LABEL, formatThreshold } from "@/lib/utils/thresholds";
+import { dateLabel, yearSuffix } from "@/lib/utils/date-label";
 
 export type Row = { id: number } & Record<string, unknown>;
 export type ExerciseSnap = Row & { exerciseName?: string | null; sets: Row[] };
@@ -21,7 +22,8 @@ export type MemorySnapshot = { v: 1; memory: Row };
 /** The athlete profile, one threshold value, one injury (docs/plans/athlete-profile.md, 2.2). */
 /** `availabilitySource`: who set the days then, so an undo restores it with them; absent in older snapshots. */
 export type AthleteSnapshot = { v: 1; athlete: Row; availabilitySource?: FieldSource | null };
-export type ThresholdSnapshot = { v: 1; threshold: Row };
+/** `replaced`: the value that was current before this row was added, for the Changes line; absent in older snapshots. */
+export type ThresholdSnapshot = { v: 1; threshold: Row; replaced?: { value: number } | null };
 export type InjurySnapshot = { v: 1; injury: Row };
 /** A sick period (docs/plans/workouts-and-compliance.md, 4.5). */
 export type IllnessSnapshot = { v: 1; illness: Row };
@@ -402,6 +404,25 @@ function exerciseLabel(e: ExerciseSnap): string {
  * The change from one snapshot to the next as short lines ("Bench Press,
  * set 2: weight 60 kg → 62.5 kg"). `before` null means the object was created.
  */
+const THRESHOLD_SOURCE_WORD: Record<string, string> = { manual: "entered", test: "field test", garmin: "Garmin", coach: "coach" };
+
+/**
+ * One threshold value in Changes: "FTP 190 → 203 W · coach · 11 Dec", the value before (when there
+ * was one) to the new one, who set it and its date. MCP and the coach chat use it alike; the
+ * wording lives only here.
+ */
+export function thresholdChangeLine(kind: ThresholdKind, from: number | null, to: Row): string {
+  const now = formatThreshold(kind, Number(to.value));
+  let value = now;
+  if (from != null && !sameValue(from, Number(to.value))) {
+    const old = formatThreshold(kind, from);
+    const unit = now.includes(" ") ? now.slice(now.lastIndexOf(" ")) : "";
+    value = `${unit && old.endsWith(unit) ? old.slice(0, -unit.length) : old} → ${now}`;
+  }
+  const day = String(to.measuredOn);
+  return `${THRESHOLD_LABEL[kind]} ${value} · ${THRESHOLD_SOURCE_WORD[String(to.source)] ?? to.source} · ${dateLabel(day, "d MMM")}${yearSuffix(day)}`;
+}
+
 export function diffSnapshots(before: PlanSnapshot | null, after: PlanSnapshot): string[] {
   if (isPlannedSessionSnapshot(after)) {
     const prev = before && isPlannedSessionSnapshot(before) ? before : null;
@@ -452,11 +473,10 @@ export function diffSnapshots(before: PlanSnapshot | null, after: PlanSnapshot):
   if (isThresholdSnapshot(after)) {
     const t = after.threshold;
     const kind = t.kind as ThresholdKind;
-    const text = (r: Row) => `${formatThreshold(kind, Number(r.value))} on ${r.measuredOn}`;
     const prev = before && isThresholdSnapshot(before) ? before.threshold : null;
-    if (!prev) return [`Added ${THRESHOLD_LABEL[kind]} ${text(t)} (${t.source})`];
+    if (!prev) return [thresholdChangeLine(kind, after.replaced?.value ?? null, t)];
     const out: string[] = [];
-    if (!sameValue(prev.value, t.value) || !sameValue(prev.measuredOn, t.measuredOn)) out.push(`${text(prev)} → ${text(t)}`);
+    if (!sameValue(prev.value, t.value) || !sameValue(prev.measuredOn, t.measuredOn)) out.push(thresholdChangeLine(kind, Number(prev.value), t));
     if (!sameValue(prev.source, t.source)) out.push(`source ${prev.source} → ${t.source}`);
     if (!sameValue(prev.notes ?? null, t.notes ?? null)) out.push("notes changed");
     if (!sameValue(prev.deletedAt ?? null, t.deletedAt ?? null)) out.push(t.deletedAt ? "Deleted" : "Restored");

@@ -311,9 +311,9 @@ function ProposalCard({ p, busy, onDecide }: { p: ChatTurnView["proposals"][numb
       <p className={`mt-1.5 text-[15px] font-semibold ${o && o.status !== "applied" && o.status !== "refused" ? "text-muted-foreground" : ""}`}>{keepUnits(p.title)}</p>
       {p.detail && (!o || o.status === "applied") && <p className="mt-0.5 text-sm">{p.detail}</p>}
       {p.lines && (!o || o.status === "applied") && <ChatCardLinesView lines={p.lines} />}
-      {!o && (
+      {(!o || o.status === "refused") && (
         <p className="mt-1.5 text-sm text-muted-foreground" data-testid="card-reason">
-          <span className="font-semibold text-foreground">Why</span> <span>{p.reason}</span>
+          <span className="font-semibold text-foreground">Why</span> <span>{keepUnits(p.reason)}</span>
         </p>
       )}
       {o?.status === "refused" && (

@@ -230,8 +230,10 @@ describe("athlete profile snapshots (docs/plans/athlete-profile.md, 2.2)", () =>
   });
 
   it("reads a threshold change in its units", () => {
-    expect(diffSnapshots(null, t())).toEqual(["Added FTP 250 W on 2026-11-01 (manual)"]);
-    expect(diffSnapshots(t(), t({ value: 265, measuredOn: "2026-11-10" }))).toEqual(["250 W on 2026-11-01 → 265 W on 2026-11-10"]);
+    expect(diffSnapshots(null, t())).toEqual(["FTP 250 W · entered · 1 Nov"]);
+    // A new value over the one that was current: old to new, the source and a readable date.
+    expect(diffSnapshots(null, { ...t({ value: 203, source: "coach" }), replaced: { value: 190 } })).toEqual(["FTP 190 → 203 W · coach · 1 Nov"]);
+    expect(diffSnapshots(t(), t({ value: 265, measuredOn: "2026-11-10" }))).toEqual(["FTP 250 → 265 W · entered · 10 Nov"]);
     expect(diffSnapshots(t(), t({ deletedAt: "2026-11-12T00:00:00.000Z" }))).toEqual(["Deleted"]);
   });
 
