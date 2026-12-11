@@ -2,6 +2,7 @@
 
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { undoPlanChangeSet } from "@/lib/actions/plan-revisions";
+import { keepUnits } from "@/lib/utils/no-break";
 import { callAction } from "@/lib/utils/stale-bundle";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -103,7 +104,7 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
             </div>
             {s.reasons.map((r, i) => (
               <p key={i} className="text-sm italic text-muted-foreground">
-                “{r}”
+                “{keepUnits(r)}”
               </p>
             ))}
             {s.overrides.map((line, i) => (

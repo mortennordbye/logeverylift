@@ -72,7 +72,7 @@ describe("the threshold card", () => {
       "25 NovRide · 95 min · NP 176 W · HR 128",
       "1 DecIndoor ride · 62 min · best 20 min 214 W · NP 182 W · HR 131 · hardest 30 min HR 149",
     ]);
-    expect(plain(within(card).getByTestId("card-data").textContent)).toBe("Now 190 W · Garmin estimate · 20 Nov.");
+    expect(plain(within(card).getByTestId("card-data").textContent)).toBe("Before 190 W · Garmin estimate · 20 Nov.");
     expect(plain(within(card).getByTestId("card-warning").textContent)).toBe("Garmin stops updating FTP after this. The sync only replaces a value Garmin set.");
     // App copy: no colons, no em dashes.
     expect(plain(card.textContent)).not.toMatch(/[:—]/);

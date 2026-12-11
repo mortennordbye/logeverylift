@@ -121,7 +121,7 @@ describe("the threshold card", () => {
         { lead: "25 Oct", text: "Ride · 95 min · NP 176 W · HR 128" },
         { lead: "1 Nov", text: "Indoor ride · 62 min · best 20 min 214 W · NP 182 W · HR 131" },
       ],
-      data: ["Now 190 W · Garmin estimate · 20 Oct."],
+      data: ["Before 190 W · Garmin estimate · 20 Oct."],
       warning: { label: "Garmin", text: "stops updating FTP after this. The sync only replaces a value Garmin set." },
     });
     expect(proposal.change).toMatchObject({ kind: "set_threshold", thresholdKind: "ftp", value: 203, current: { value: 190 } });
@@ -150,7 +150,7 @@ describe("the threshold card", () => {
     await activity(me, 7101, { type: "running", hr: 150, hr30: 171 });
     const { proposal } = await card({ kind: "lthr_run", value: 171, activityIds: [7101] });
     expect(proposal.title).toBe("Run threshold HR becomes 171 bpm");
-    expect(proposal.lines?.data).toEqual(["Now not set."]);
+    expect(proposal.lines?.data).toEqual(["Not set before."]);
     expect(proposal.lines?.scope).toBe("Every program that uses run threshold HR. No program uses it now.");
     expect(proposal.lines?.steps).toEqual([{ lead: "1 Nov", text: "Run · 62 min · HR 150 · hardest 30 min HR 171" }]);
     expect((await applyChatProposal({ turnId: await onTurn(me, [proposal]), index: 0 })).success).toBe(true);

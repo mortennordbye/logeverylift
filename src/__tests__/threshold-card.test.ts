@@ -43,9 +43,9 @@ describe("the threshold card", () => {
   });
 
   it("shows the current value with its source and date, and the year when it is not this year", () => {
-    expect(currentThresholdLine("ftp", { value: 196, source: "garmin", measuredOn: "2026-11-22" }, "2026-12-10")).toBe("Now 196 W · Garmin estimate · 22 Nov.");
-    expect(currentThresholdLine("lthr_run", { value: 168, source: "manual", measuredOn: "2025-12-01" }, "2026-12-10")).toBe("Now 168 bpm · Entered · 1 Dec 2025.");
-    expect(currentThresholdLine("lthr_bike", null, "2026-12-10")).toBe("Now not set.");
+    expect(currentThresholdLine("ftp", { value: 196, source: "garmin", measuredOn: "2026-11-22" }, "2026-12-10")).toBe("Before 196 W · Garmin estimate · 22 Nov.");
+    expect(currentThresholdLine("lthr_run", { value: 168, source: "manual", measuredOn: "2025-12-01" }, "2026-12-10")).toBe("Before 168 bpm · Entered · 1 Dec 2025.");
+    expect(currentThresholdLine("lthr_bike", null, "2026-12-10")).toBe("Not set before.");
   });
 
   it("shows each ride or test behind the value with its date and numbers", () => {
@@ -89,12 +89,20 @@ describe("the threshold card", () => {
     expect(thresholdCardTitle("lthr_run", 172)).toBe("Run threshold HR becomes 172 bpm");
   });
 
+  it("shows the Garmin line only when the sync would still update the value", () => {
+    const at = (source: "garmin" | "manual" | "test" | "coach" | null) =>
+      thresholdCardLines("ftp", { programs: 1, evidence: [RIDE], current: source ? { value: 190, source, measuredOn: "2026-11-22" } : null, today: "2026-12-10" }).warning;
+    expect(at("garmin")).toEqual(garminStopsWarning("ftp"));
+    expect(at(null)).toEqual(garminStopsWarning("ftp"));
+    for (const typed of ["manual", "test", "coach"] as const) expect(at(typed)).toBeUndefined();
+  });
+
   it("builds the card's lines with no colon and no em dash", () => {
     const lines = thresholdCardLines("ftp", { programs: 2, evidence: [RIDE, TEST], current: { value: 196, source: "garmin", measuredOn: "2026-11-22" }, today: "2026-12-10" });
     expect(lines).toEqual({
       scope: "Every program that uses FTP. 2 programs get new targets.",
       steps: [evidenceLine(RIDE), evidenceLine(TEST)],
-      data: ["Now 196 W · Garmin estimate · 22 Nov."],
+      data: ["Before 196 W · Garmin estimate · 22 Nov."],
       warning: garminStopsWarning("ftp"),
     });
     const texts = [lines.scope, ...lines.steps!.flatMap((l) => [l.lead, l.text]), ...lines.data!, lines.warning!.label, lines.warning!.text];

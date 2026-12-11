@@ -66,11 +66,11 @@ const set: JourneySet = {
         });
         await step("J1 applied", async () => {
           await apply(ctx);
-          await shot(1, 3, "applied", "After Apply: Applied, the lines stay, Undo in Changes");
+          await shot(1, 3, "applied", "After Apply: Applied, the card lines stay, the reason goes, Undo in Changes");
         });
         await step("J1 numbers", async () => {
           await trainingNumbers(ctx);
-          await shot(1, 4, "numbers-after", "Training numbers: FTP 203 W, Coach proposal, today");
+          await shot(1, 4, "numbers-after", "Training numbers: FTP 203 W from your coach, today");
         });
         await step("J1 changes", async () => {
           await ctx.go("/more/assistants/changes");
@@ -99,11 +99,11 @@ const set: JourneySet = {
       async run(ctx: Ctx) {
         await ctx.step("J2 card", async () => {
           await openCard(ctx);
-          await ctx.shot(2, 1, "card", "A run threshold HR card from a done threshold run and a Garmin run, over a typed value");
+          await ctx.shot(2, 1, "card", "A run threshold HR card from a done threshold run and a Garmin run, over a typed value, so no Garmin line");
         });
         await ctx.step("J2 applied", async () => {
           await apply(ctx);
-          await ctx.shot(2, 2, "applied", "After Apply", { small: false });
+          await ctx.shot(2, 2, "applied", "After Apply");
         });
       },
     },
@@ -114,7 +114,7 @@ const set: JourneySet = {
       async run(ctx: Ctx) {
         await ctx.step("J3 card", async () => {
           await openCard(ctx);
-          await ctx.shot(3, 1, "card", "A first bike threshold HR: Now not set");
+          await ctx.shot(3, 1, "card", "A first bike threshold HR, not set before");
         });
         await ctx.step("J3 applied", async () => {
           await apply(ctx);

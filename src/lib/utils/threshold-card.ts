@@ -92,11 +92,14 @@ export function thresholdScope(kind: ThresholdCardKind, programs: number): strin
   return `Every program that uses ${name}. ${programs === 1 ? "1 program gets" : `${programs} programs get`} new targets.`;
 }
 
-/** The current value with its source and date: "Now 186 W · Garmin estimate · 22 Nov." */
+/**
+ * The value before the card, with its source and date: "Before 186 W · Garmin estimate · 22 Nov."
+ * "Before" and not "Now", so the line stays true on the card after Apply.
+ */
 export function currentThresholdLine(kind: ThresholdCardKind, current: { value: number; source: ThresholdSource; measuredOn: string } | null, today: string): string {
-  if (!current) return "Now not set.";
+  if (!current) return "Not set before.";
   const sameYear = current.measuredOn.slice(0, 4) === today.slice(0, 4);
-  return `Now ${formatThreshold(kind, current.value)} · ${THRESHOLD_SOURCE_TEXT[current.source]} · ${dateLabel(current.measuredOn, sameYear ? "d MMM" : "d MMM yyyy")}.`;
+  return `Before ${formatThreshold(kind, current.value)} · ${THRESHOLD_SOURCE_TEXT[current.source]} · ${dateLabel(current.measuredOn, sameYear ? "d MMM" : "d MMM yyyy")}.`;
 }
 
 /** D5: the sync replaces only a current `garmin` row, so a coach value stops it. */
@@ -121,7 +124,11 @@ export function sameCurrent(card: ThresholdCardChange["current"], now: { id: num
   return card.id === now.id && Math.abs(card.value - now.value) < 1e-6;
 }
 
-/** The card's lines: scope, the rides or tests behind the value, the current value, and the Garmin note. */
+/**
+ * The card's lines: scope, the rides or tests behind the value, the current value, and the Garmin
+ * note. The note shows only when the sync would still update the value: it is Garmin's, or there
+ * is none. A typed, tested or coach value already stops the sync.
+ */
 export function thresholdCardLines(
   kind: ThresholdCardKind,
   input: { programs: number; evidence: ThresholdEvidence[]; current: { value: number; source: ThresholdSource; measuredOn: string } | null; today: string },
@@ -130,6 +137,6 @@ export function thresholdCardLines(
     scope: thresholdScope(kind, input.programs),
     steps: input.evidence.map(evidenceLine),
     data: [currentThresholdLine(kind, input.current, input.today)],
-    warning: garminStopsWarning(kind),
+    ...((!input.current || input.current.source === "garmin") && { warning: garminStopsWarning(kind) }),
   };
 }

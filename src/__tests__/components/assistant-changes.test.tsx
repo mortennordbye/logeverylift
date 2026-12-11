@@ -55,4 +55,9 @@ describe("AssistantChangesClient", () => {
     expect(within(set).getByText("Undone")).toBeTruthy();
     expect(within(set).queryByRole("button", { name: "Undo" })).toBeNull();
   });
+
+  it("keeps a number with its unit in the quoted reason", () => {
+    render(<AssistantChangesClient sets={[card({ reasons: ["Best 20 min 214 W times 0.95 is 203 W."] })]} />);
+    expect(screen.getByText(/Best 20/).textContent).toBe("“Best 20\u00a0min 214\u00a0W times 0.95 is 203\u00a0W.”");
+  });
 });

@@ -327,14 +327,16 @@ As built:
   The reads are in `thresholdCard` (`src/lib/coach/threshold-card.ts`), the lines in
   `thresholdCardLines` (`src/lib/utils/threshold-card.ts`).
 - The program count is the listed programs whose steps use the value; hidden day copies are
-  not counted. The Garmin line shows on every card.
+  not counted. The Garmin line shows only when the sync would still update the value (the current
+  value is Garmin's, or there is none). The current value reads "Before", so it stays true after
+  Apply.
 - Apply (`applyThresholdCard`) adds a `coach` row through `addThreshold` as the assistant
   writer, so it is a revision that Undo in Changes removes. The check that the current value is
   still the one the card showed runs inside that write, under the threshold lock, and a change
   (a typed value, a Garmin sync of the same day, a first value) refuses the card. A value equal
   to the current one is refused when the card is made.
 - `keepUnits` (`src/lib/utils/no-break.ts`) also keeps HR and NP with the number after them, and
-  the chat card title and reason now run through it.
+  the chat card title and reason, and the reason quoted in Changes, now run through it.
 
 ### 5. Strength correction card
 
