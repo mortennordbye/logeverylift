@@ -11,6 +11,7 @@ import { setCycleVolume } from "@/lib/cycle-volume";
 import { assistantContext } from "@/lib/mcp/revisions";
 import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
 import { applySessionOp } from "@/lib/planned-sessions";
+import { writeStrengthFix } from "@/lib/strength-fix";
 import { LimitRefusedError, NO_OVERRIDE, type LimitContext } from "@/lib/training-limits";
 import type { ChatChange } from "@/lib/utils/coach-chat";
 
@@ -64,6 +65,12 @@ export async function applyCoachChange(userId: string, clientId: string, c: Appl
         { op: "day_steps", id: c.sessionId, workout: c.workout, label: c.workout.name, expectedVersion: c.expectedVersion, ...(c.clearKey && { priority: null }) },
         limits,
       );
+      return;
+    // The coach chat's strength card (docs/plans/coach-gaps.md, package 5).
+    // The Apply check against the engine's next step is owned here, by
+    // `guard: true`, inside the write; `chatChangeRefusal` hands it off.
+    case "strength_fix":
+      await writeStrengthFix(ctx, { programExerciseId: c.programExerciseId, patch: c.patch, expectedVersion: c.expectedVersion }, limits, { guard: true });
       return;
     // The threshold card (docs/plans/coach-gaps.md, 4b): a value with source coach, refused when the current one changed.
     case "set_threshold":

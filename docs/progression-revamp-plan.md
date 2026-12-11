@@ -860,8 +860,8 @@ An earlier draft of this section called the result `NaN`, named the function `ge
 | `WorkoutSetsList.tsx:675` | sibling-apply dedup (`s.reason === target.reason`) |
 | `WorkoutSetsList.tsx:1419-1445` | the `*Pending` computations |
 | `WorkoutSetsList.tsx:1493-1635` | the render switch |
-| `workout-sets.ts:1712-1724` | `getWorkoutInsight` exercise status, ends in a catch-all `else status = "held"` |
-| `workout-sets.ts:1814-1820` | `getWorkoutInsight` `progressedCount` filter |
+| `workout-sets.ts:1549-1568` | `getWorkoutInsight` exercise status, ends in a catch-all `else status = "held"` |
+| `workout-sets.ts:1679-1685` | `getWorkoutInsight` `progressedCount` filter |
 
 Two consequences. **New codes** (`held-unknown`, `reset`, `re-approach`) fall into the insight's catch-all and report as *stalled* on the dashboard — `re-approach` means the opposite. **The rename** breaks the first two sites silently, with no type error; see the note under section 7's reason-code list, which is the authoritative statement of that hazard.
 

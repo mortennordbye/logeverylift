@@ -97,8 +97,8 @@ About 130 query sites read the five plan tables. The groups, with the sites open
   the peak-set read (`:214-225`), `wearableSuggestion` (`:312`).
 - Set logging: `resolvePlanSlot` reads the named set by id (`src/lib/actions/workout-sets.ts:124-153`)
   and falls back to the set at the same position (`:168-190`); `workingSetCount` counts the
-  slot's working sets (`:97-103`). Progression: `getProgressiveSuggestions` (`:1687`, plan sets at
-  `:1746`).
+  slot's working sets (`:97-103`). Progression: `progressiveSuggestionsFor` (`src/lib/progressive-suggestions.ts:38`, plan sets at
+  `:53`).
 - MCP: `list_programs` (`src/lib/mcp/tools/programs.ts:132-136`), `get_program` (`:154-161`), slot
   owner (`:111-118`), cycle list and get (`src/lib/mcp/tools/cycles.ts:30`, `:49`, `:69`).
 - Shares: `shareProgram` (`src/lib/actions/program-shares.ts:28`), `getIncomingShares` (`:86`),

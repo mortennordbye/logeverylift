@@ -20,6 +20,7 @@
     "db:seed-coach-demo": "tsx scripts/seed-coach-demo.ts",
     "db:seed-chat-demo": "tsx scripts/seed-chat-demo.ts",
     "db:seed-coach-day-demo": "tsx scripts/seed-coach-day-demo.ts",
+    "db:seed-strength-fix-demo": "tsx scripts/seed-strength-fix-demo.ts",
     "db:seed-coach-threshold-demo": "tsx scripts/seed-coach-threshold-demo.ts",
     "db:seed-steps-demo": "tsx scripts/seed-steps-demo.ts",
     "db:seed-showcase-demo": "tsx scripts/seed-showcase-demo.ts",

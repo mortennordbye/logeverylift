@@ -314,6 +314,11 @@ export type SessionHistory = {
    * resolve, in which case the count is not checked.
    */
   prescribedWorkingSets: number | null;
+  /**
+   * When the session was started, as an ISO timestamp. The config stamp is
+   * compared with it (E-13). Left out, the plain date is compared instead.
+   */
+  startedAt?: string | null;
 };
 
 /** How one session in the window came out. */
@@ -420,8 +425,8 @@ export type ProgramSetData = {
   peakDurationSeconds?: number | null;
   peakDistanceMeters?: number | null;
   /**
-   * When the judging rules last changed, as an ISO date. Sessions logged
-   * before it are inert: they were judged under a rule that no longer applies,
+   * When the judging rules last changed, as an ISO timestamp. Sessions
+   * started before it are inert: they were judged under a rule that no longer applies,
    * so counting them would move the dots the moment a lifter touches a setting
    * and nothing they did would explain it (E-13).
    *
@@ -644,6 +649,21 @@ export function decidingSets(
 }
 
 /**
+ * Whether a session was started before the judging rules changed (E-13). By
+ * time, so a correction made during a session, later that day, or just after
+ * midnight in the user's time zone holds that session inert: compared by the
+ * UTC date or by the end time, the engine judged it and offered its heavier
+ * weight back as a retry (docs/plans/coach-gaps.md, package 5). By the plain
+ * date only when the session or the stamp has no time.
+ */
+function startedBefore(session: SessionHistory, changedAt: string): boolean {
+  if (session.startedAt != null && changedAt.length > 10) {
+    return Date.parse(session.startedAt) < Date.parse(changedAt);
+  }
+  return session.date < changedAt.slice(0, 10);
+}
+
+/**
  * Decide one session: cleared, missed, or unknown.
  *
  * `judge` answers "did this set reach what it was prescribed", and returns the
@@ -679,7 +699,7 @@ export function evaluateSession(
 
   // E-13, and it is asked before anything else: a session logged under a rule
   // that has since changed cannot answer today's question, whatever it did.
-  if (configChangedAt != null && session.date < configChangedAt) {
+  if (configChangedAt != null && startedBefore(session, configChangedAt)) {
     return {
       ...base,
       status: "unknown",

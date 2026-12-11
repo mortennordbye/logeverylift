@@ -82,4 +82,4 @@ brief here before code. Inputs: the audit (`docs/triathlon-coach-audit.md`) and 
 | E1, E2 | [Nutrition and race-day plan](nutrition-and-race-day.md) | done |
 | (after E) | [Strict session targets: targets by place, coach proposals](strict-targets.md) | done (#269, #270, #271) |
 | (after E) | [Session check: Garmin match, target vs actual per step, home widget](session-check.md) | building |
-| (after E) | [Coach gaps: one-day workouts, strength fixes, off-plan reports](coach-gaps.md) | building (packages 1, 1b, 2, 3, 4a, 4b done) |
+| (after E) | [Coach gaps: one-day workouts, strength fixes, off-plan reports](coach-gaps.md) | done (packages 1, 1b, 2, 3, 4a, 4b, 5) |

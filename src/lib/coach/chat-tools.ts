@@ -21,12 +21,25 @@ import { garminToday, getOverviewData } from "@/lib/garmin/queries";
 import { livePlannedSessions, livePrograms } from "@/lib/plan-live";
 import { programWorkouts } from "@/lib/program-workouts";
 import { readinessSwapFor } from "@/lib/readiness-swap";
+import { strengthFixProposal } from "@/lib/strength-fix";
 import { plannedSessionCheck } from "@/lib/session-check";
 import { getTrainingLoad } from "@/lib/training-load";
 import { getUserSettings } from "@/lib/user-settings";
 import { missedReasonText } from "@/lib/utils/checkin";
 import { COACH_MEMORY_KINDS_OUT, MAX_CHANGES, REASON_MAX, coachChangeSchema } from "@/lib/utils/coach";
 import { chatProposalTitle, type ChatCardLines, type ChatChange, type ChatProposal } from "@/lib/utils/coach-chat";
+import {
+  MAX_BACKOFF_AFTER,
+  MAX_BACKOFF_PCT,
+  MAX_REQUIRED_HITS,
+  MIN_BACKOFF_AFTER,
+  MIN_BACKOFF_PCT,
+  MIN_REQUIRED_HITS,
+  PROGRESSION_READINESSES,
+  PROGRESSION_REGRESSES,
+  PROGRESSION_SCOPES,
+} from "@/lib/utils/progression";
+import { STRENGTH_ADVANCES, STRENGTH_REST_MAX, strengthPatchSchema } from "@/lib/utils/strength-fix";
 import {
   chatExerciseHistory,
   chatGarminActivity,
@@ -161,6 +174,44 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: "propose_strength_fix",
+    description:
+      "Propose a correction to one strength exercise in one program, when the progression engine's prescription is clearly wrong for the athlete: pain or an injury, a break, logged sets far from the plan. It reaches every coming session of the program. Give programExerciseId from get_program and in patch only what changes: weightKg (the working weight of every working set; it snaps to what the equipment loads, and barbell warm-ups follow), targetReps, or repRangeMin with repRangeMax, targetRir, restSeconds, lastSet ('add' copies the last working set, 'remove' drops it), or progression. Everything else stays. The answer has the card's lines, the engine's own next step and the logged sets. Refused when the engine already moves the same way. Never for an exercise swap, adding, removing or reordering exercises, a set's type, or one day only such as a hotel gym: skip that session instead.",
+    input_schema: {
+      type: "object",
+      properties: {
+        programExerciseId: { type: "integer", description: "The exercise's programExerciseId from get_program." },
+        patch: {
+          type: "object",
+          properties: {
+            weightKg: { type: "number", minimum: 0, maximum: 999 },
+            targetReps: { type: "integer", minimum: 1, maximum: 100 },
+            repRangeMin: { type: ["integer", "null"], minimum: 1, maximum: 100 },
+            repRangeMax: { type: ["integer", "null"], minimum: 1, maximum: 100 },
+            targetRir: { type: ["integer", "null"], minimum: 0, maximum: 5 },
+            restSeconds: { type: "integer", minimum: 0, maximum: STRENGTH_REST_MAX },
+            lastSet: { type: "string", enum: ["add", "remove"] },
+            progression: {
+              type: "object",
+              properties: {
+                advance: { type: "string", enum: [...STRENGTH_ADVANCES] },
+                scope: { type: "string", enum: [...PROGRESSION_SCOPES] },
+                requiredHits: { type: "integer", minimum: MIN_REQUIRED_HITS, maximum: MAX_REQUIRED_HITS },
+                regress: { type: "string", enum: [...PROGRESSION_REGRESSES] },
+                backoffPct: { type: "integer", minimum: MIN_BACKOFF_PCT, maximum: MAX_BACKOFF_PCT },
+                backoffAfter: { type: "integer", minimum: MIN_BACKOFF_AFTER, maximum: MAX_BACKOFF_AFTER },
+                readiness: { type: "string", enum: [...PROGRESSION_READINESSES] },
+                incrementKg: { type: ["number", "null"], minimum: 0, maximum: 99.99 },
+              },
+            },
+          },
+        },
+        reason,
+      },
+      required: ["programExerciseId", "patch", "reason"],
+    },
+  },
+  {
     name: "propose_swap",
     description:
       "Propose to record a planned session of today or earlier as swapped for another sport, such as a run done in place of a ride. It counts as missed with the reason, so the week stays honest. did: what the athlete did instead, short, such as 'Run 58 min'.",
@@ -231,6 +282,7 @@ const inputs = {
   propose_swap: z.object({ sessionId: ids, did: text(120), reason: text(REASON_MAX) }),
   // The workout is checked by parseWorkout and the day card's guards.
   propose_day_workout: z.object({ sessionId: ids, workout: z.unknown(), reason: text(REASON_MAX) }),
+  propose_strength_fix: z.object({ programExerciseId: ids, patch: strengthPatchSchema, reason: text(REASON_MAX) }).strict(),
   propose_threshold: z.object({
     kind: z.enum(THRESHOLD_CARD_KINDS),
     value: z.number().finite(),
@@ -239,6 +291,10 @@ const inputs = {
     reason: text(REASON_MAX),
   }),
 };
+
+/** What the strength card never does, said when the model sends a field for it. */
+const STRENGTH_FIX_REFUSES =
+  "The strength card changes only the working weight, reps or rep range, RIR cap, rest, the last working set and the progression settings of one exercise. It cannot swap, add, remove or reorder exercises, change a set's type, replace the set list or turn on apply to plan.";
 
 /** A planned session of the user's, with what a card needs. Null when it is not theirs. */
 async function ownSession(userId: string, id: number) {
@@ -288,6 +344,8 @@ async function propose(
   data?: Record<string, unknown>,
   /** The card's extra lines (scope, steps, data, warning). */
   lines?: ChatCardLines,
+  /** A title built with the change, when the change alone cannot name it (the strength card). */
+  title?: string,
 ) {
   if (ctx.proposals.length >= MAX_CHANGES) return { error: `At most ${MAX_CHANGES} proposals in one answer.` };
   // One card per day in one answer, so "skip the run" and "move the hard ride to today" cannot pass card by card (4a).
@@ -298,7 +356,7 @@ async function propose(
   for (const d of dates) ctx.dates.add(d);
   const sessions = new Map(session && "sessionId" in change ? [[change.sessionId, session]] : []);
   const progs = new Map(programName && change.kind === "change_session" && change.programId != null ? [[change.programId, programName]] : []);
-  const card = chatProposalTitle(change, sessions, progs);
+  const card = title ? { title, detail: null } : chatProposalTitle(change, sessions, progs);
   ctx.proposals.push({ change, ...card, ...(lines && { lines }) });
   return { proposed: card.title, note: "The athlete sees this as a card and decides. Nothing has changed yet.", ...(data && { data }) };
 }
@@ -436,6 +494,29 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       if ("error" in card) return card;
       const { steps = [], data = [], warning } = card.lines;
       return propose(ctx, card.change, card.session, null, { steps: steps.map((s) => `${s.lead} ${s.text}`), lines: data, ...(warning && { warning: warning.text }) }, card.lines);
+    }
+    case "propose_strength_fix": {
+      const a = inputs.propose_strength_fix.safeParse(input);
+      if (!a.success) {
+        const issues = a.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim());
+        return { error: "Bad input", issues, ...(a.error.issues.some((i) => i.code === "unrecognized_keys") && { note: STRENGTH_FIX_REFUSES }) };
+      }
+      const r = await strengthFixProposal(userId, a.data.programExerciseId, a.data.patch, today);
+      if ("error" in r) return { error: r.error };
+      // Each card carries the program's version, and Apply on one changes it: a second card on the program could never apply.
+      if (ctx.proposals.some((p) => p.change.kind === "strength_fix" && p.change.programId === r.change.programId)) {
+        return { error: "This program already has a strength card in this answer. Propose the next exercise after the athlete applies or dismisses it." };
+      }
+      const { steps = [], data = [], warning } = r.lines;
+      return propose(
+        ctx,
+        { kind: "strength_fix", ...r.change, reason: a.data.reason },
+        null,
+        null,
+        { scope: r.lines.scope, steps: steps.map((s) => `${s.lead} ${s.text}`), lines: data, ...(warning && { warning: `${warning.label} ${warning.text}` }) },
+        r.lines,
+        r.title,
+      );
     }
     case "propose_threshold": {
       const a = inputs.propose_threshold.safeParse(input);

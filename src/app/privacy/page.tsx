@@ -241,7 +241,10 @@ export default function PrivacyPage() {
           watts, heart rate or pace, the thresholds it used, and for a ride your average power and heart rate on up to
           three recent steady indoor rides. When it proposes an FTP or threshold heart rate, it also gets the date,
           time, power and heart rate of the rides, runs or tests it named, and your current value with its source and
-          date. No notes go with them.
+          date. When it proposes a change to a strength exercise, it also gets the change, the weight the
+          app&apos;s progression would set next, your last three sessions of that exercise (reps, weight and RIR),
+          your current injuries, the days since you last did it, and the dates of the coming sessions of that
+          program. No notes go with them.
           Your name, email, birth year, body weight, body
           measurements, workout notes, fueling and sick-period notes are not sent.
         </li>
