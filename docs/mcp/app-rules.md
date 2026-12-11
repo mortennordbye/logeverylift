@@ -199,8 +199,9 @@ what it describes, that package updates this file and the server instructions in
   decline closes it. A new proposal for a kind replaces the open one. `manage_thresholds` is
   only for a value the user states. The in-app coach chat has its own card for FTP and the
   threshold heart rates (`docs/plans/coach-gaps.md`, 4b): Apply in the chat stores the value with
-  source `coach` as the coach chat's write, which the user can undo in Changes. A `coach` row
-  stops the Garmin sync for that kind: it replaces only a current `garmin` row.
+  source `coach` as the coach chat's write, which the user can undo in Changes. That Apply closes
+  an open proposal of the same kind (status `declined`), so a later Accept cannot write over it.
+  A `coach` row stops the Garmin sync for that kind: it replaces only a current `garmin` row.
 - **Athlete profile** (endurance features only). Endurance experience, available days, hours
   per week, the longest day, the strength goal, injuries and limits (area, side, what to avoid,
   status active, managed or past), and whether the intake interview is done. The interview (the

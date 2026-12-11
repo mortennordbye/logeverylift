@@ -333,8 +333,15 @@ As built (#327):
 - Apply (`applyThresholdCard`) adds a `coach` row through `addThreshold` as the assistant
   writer, so it is a revision that Undo in Changes removes. The check that the current value is
   still the one the card showed runs inside that write, under the threshold lock, and a change
-  (a typed value, a Garmin sync of the same day, a first value) refuses the card. A value equal
-  to the current one is refused when the card is made.
+  (a typed value, a Garmin sync of the same day, a first value) refuses the card. So does a value
+  dated after today that stays current, since the new row would not count. Apply closes an open
+  MCP proposal of the same kind (`declined`), so a later Accept cannot write over the card. A
+  value equal to the current one is refused when the card is made.
+- MCP `day_steps` runs the training limits and takes the override as `change` does.
+- Changes shows a threshold write as "FTP 190 → 203 W · coach · 11 Dec" (`thresholdChangeLine`
+  in `src/lib/utils/plan-revisions.ts`, for the chat and MCP alike); the snapshot keeps the value
+  it replaced. An Undo in Changes does not put the value in Recently deleted on Training numbers.
+  A refused chat card keeps the coach's reason. The Changes intro names training numbers.
 - `keepUnits` (`src/lib/utils/no-break.ts`) also keeps HR and NP with the number after them, and
   the chat card title, reason and scope, and the reason, change lines and limit lines in
   Changes, now run through it.

@@ -93,6 +93,8 @@ describe("the threshold card", () => {
     expect(await within(card).findByText("Could not apply")).toBeTruthy();
     expect(within(card).getByRole("alert").textContent).toBe("Your FTP changed after this card. Ask the coach for a new one.");
     expect(within(card).queryByTestId("card-steps")).toBeNull();
+    // The coach's reason stays, so the refused card still says what it was for.
+    expect(within(card).getByText("Your steady rides hold more power at a zone 2 heart rate.")).toBeTruthy();
   });
 
   it("keeps a date, a number and its unit on one line", async () => {

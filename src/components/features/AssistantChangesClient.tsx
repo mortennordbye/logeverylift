@@ -61,14 +61,14 @@ export function AssistantChangesClient({ sets }: { sets: ChangeSetCard[] }) {
     }
     setUndoneHere((prev) => new Set(prev).add(confirming.changeSetId));
     setConfirming(null);
-    setNotice("Undone. The undo is in each plan's history, so you can restore the changes again.");
+    setNotice("Undone. Plans keep the undo in their history, so you can restore those changes there. Training numbers go back to the value from before.");
     router.refresh();
   }
 
   return (
     <div className="flex-1 overflow-y-auto px-4 pb-8 space-y-3">
       <p className="text-sm text-muted-foreground">
-        Changes your assistants made to your programs, cycles, dated sessions, coach memory and athlete profile, grouped by
+        Changes your assistants made to your programs, cycles, dated sessions, training numbers, coach memory and athlete profile, grouped by
         conversation. Logged workouts never change.
       </p>
       {notice && (

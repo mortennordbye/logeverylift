@@ -29,7 +29,7 @@ const card = (over: Partial<ChangeSetCard> = {}): ChangeSetCard => ({
 describe("AssistantChangesClient", () => {
   it("the intro names dated sessions, and the Undo sheet says plainly what goes back", () => {
     render(<AssistantChangesClient sets={[card()]} />);
-    expect(screen.getByText(/programs, cycles, dated sessions, coach memory and athlete profile/)).toBeTruthy();
+    expect(screen.getByText(/programs, cycles, dated sessions, training numbers, coach memory and athlete profile/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(
       screen.getByText("Each item on this card goes back to how it was before Coach chat changed it. Later changes to the same items are undone too. Logged workouts do not change."),
@@ -47,6 +47,8 @@ describe("AssistantChangesClient", () => {
     expect(undoPlanChangeSet).toHaveBeenCalledWith({ changeSetId: "chat:1" });
     expect(within(first).queryByRole("button", { name: "Undo" })).toBeNull();
     expect(within(second).getByRole("button", { name: "Undo" })).toBeTruthy();
+    // The banner covers plans and training numbers alike.
+    expect(screen.getByRole("status").textContent).toBe("Undone. Plans keep the undo in their history, so you can restore those changes there. Training numbers go back to the value from before.");
   });
 
   it("a set the server marks undone shows Undone with no Undo", () => {

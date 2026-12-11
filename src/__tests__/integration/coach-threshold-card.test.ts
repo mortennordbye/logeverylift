@@ -22,7 +22,7 @@ import {
 import { applyChatProposal } from "@/lib/actions/coach-chat";
 import { getAssistantChanges, undoPlanChangeSet } from "@/lib/actions/plan-revisions";
 import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
-import { listThresholds, syncGarminThreshold } from "@/lib/athlete-profile";
+import { listDeletedThresholds, listThresholds, syncGarminThreshold } from "@/lib/athlete-profile";
 import { acceptProposal, listOpenProposals, proposeThreshold } from "@/lib/threshold-proposals";
 import { runChatTool, type ToolContext } from "@/lib/coach/chat-tools";
 import type { ChatProposal } from "@/lib/utils/coach-chat";
@@ -140,11 +140,15 @@ describe("the threshold card", () => {
     expect(await ftpNow()).toMatchObject({ value: 203, source: "coach" });
 
     const changes = await getAssistantChanges();
-    expect(changes.success && changes.data.map((c) => [c.clientName, c.undone, c.objects.map((o) => o.name)])).toEqual([["Coach chat", false, ["FTP"]]]);
+    expect(changes.success && changes.data.map((c) => [c.clientName, c.undone, c.objects.map((o) => [o.name, o.changes])])).toEqual([["Coach chat", false, [["FTP", ["FTP 190 → 203 W · coach · 5 Nov"]]]]]);
     expect((await undoPlanChangeSet({ changeSetId: changes.success ? changes.data[0].changeSetId : "" })).success).toBe(true);
     expect(await ftpNow()).toMatchObject({ value: 190, source: "garmin", measuredOn: "2026-10-20" });
     const after = await getAssistantChanges();
     expect(after.success && after.data.map((c) => c.undone)).toEqual([true]);
+    // The undone coach value is not a value the user deleted: Recently deleted does not list it.
+    expect(await listDeletedThresholds(me)).toEqual([]);
+    const [mine] = await db.insert(athleteThresholds).values({ userId: me, kind: "lthr_bike", value: 160, measuredOn: "2026-10-20", source: "manual", deletedAt: new Date() }).returning();
+    expect((await listDeletedThresholds(me)).map((r) => r.id)).toEqual([mine.id]);
   });
 
   it("proposes a first value when none is set", async () => {

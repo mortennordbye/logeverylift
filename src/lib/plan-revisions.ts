@@ -74,12 +74,13 @@ import {
   type ProgramSnapshot,
   type Row,
   type SeasonSnapshot,
+  type ThresholdSnapshot,
 } from "@/lib/utils/plan-revisions";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import type { FieldSource } from "@/lib/utils/field-sources";
 import { nextPhase, replanFlag, replanFlagOf, seasonTimeline, type PhaseLike, type RaceLike } from "@/lib/utils/seasons";
 import { judgingRuleChanged } from "@/lib/utils/progression";
-import { THRESHOLDS_PER_KIND_MAX } from "@/lib/utils/thresholds";
+import { THRESHOLDS_PER_KIND_MAX, currentThresholds } from "@/lib/utils/thresholds";
 import { limitOverrideLine } from "@/lib/utils/training-limits";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -265,6 +266,16 @@ async function snapshotRow(ex: Executor, type: Exclude<RowType, "memory">, id: n
   if (type === "athlete" && row) {
     const [u] = await ex.select({ s: users.fieldSources }).from(users).where(eq(users.id, row.userId));
     (snap as AthleteSnapshot).availabilitySource = u?.s.availability ?? null;
+  }
+  if (type === "threshold" && row) {
+    // The value current before this row was added: the live rows of the kind added before it.
+    const kind = (row as typeof athleteThresholds.$inferSelect).kind;
+    const others = await ex
+      .select()
+      .from(athleteThresholds)
+      .where(and(eq(athleteThresholds.userId, row.userId), eq(athleteThresholds.kind, kind), isNull(athleteThresholds.deletedAt), lt(athleteThresholds.id, row.id)));
+    const before = currentThresholds(others)[kind];
+    (snap as ThresholdSnapshot).replaced = before ? { value: before.value } : null;
   }
   return snap;
 }
