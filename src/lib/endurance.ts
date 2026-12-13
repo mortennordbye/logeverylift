@@ -10,15 +10,8 @@
  * Server Actions after requireSession, and MCP tools.
  */
 
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { cache } from "react";
+import { getUserRow } from "@/lib/user-settings";
 
-export const enduranceEnabledFor = cache(async (userId: string): Promise<boolean> => {
-  const [row] = await db
-    .select({ on: users.enduranceEnabled })
-    .from(users)
-    .where(eq(users.id, userId));
-  return row?.on ?? false;
-});
+export async function enduranceEnabledFor(userId: string): Promise<boolean> {
+  return (await getUserRow(userId))?.enduranceEnabled ?? false;
+}

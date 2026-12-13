@@ -18,16 +18,30 @@ export type UserSettings = {
   homeLayout: unknown;
 };
 
-export const getUserSettings = cache(async (userId: string): Promise<UserSettings> => {
+/**
+ * The user columns that most pages need, in one read per request: settings,
+ * units and home layout, the endurance switch, and the terms and policy
+ * versions. Several checks on one page each read one of them; with this they
+ * share a single query.
+ */
+export const getUserRow = cache(async (userId: string) => {
   const [row] = await db
     .select({
       timeZone: users.timeZone,
       distanceUnit: users.distanceUnit,
       swimUnit: users.swimUnit,
       homeLayout: users.homeLayout,
+      enduranceEnabled: users.enduranceEnabled,
+      termsVersion: users.termsVersion,
+      policySeenVersion: users.policySeenVersion,
     })
     .from(users)
     .where(eq(users.id, userId));
+  return row ?? null;
+});
+
+export const getUserSettings = cache(async (userId: string): Promise<UserSettings> => {
+  const row = await getUserRow(userId);
   if (!row) return { timeZone: null, units: DEFAULT_UNITS, homeLayout: null };
   return {
     timeZone: row.timeZone,

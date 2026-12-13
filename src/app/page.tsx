@@ -30,17 +30,21 @@ import type { ReactNode } from "react";
  */
 export default async function Home({ searchParams }: { searchParams?: Promise<{ checkin?: string }> } = {}) {
   const session = await requireSession();
-  // New accounts and anyone behind on the terms accept them first. Asked here,
-  // not on every route, so it never interrupts a workout in progress.
-  if (await needsTermsConsent(session)) redirect("/consent");
+  // These three do not depend on each other, so they run at the same time:
+  // - New accounts and anyone behind on the terms accept them first. Asked
+  //   here, not on every route, so it never interrupts a workout in progress.
+  // - Failsafe write: close out any workout left open for >10h before rendering.
+  // - Today and this week in the user's zone (src/lib/utils/user-date.ts). The
+  //   same read carries the home layout, and the terms check shares it.
+  const [mustConsent, , settings] = await Promise.all([
+    needsTermsConsent(session),
+    closeStaleOpenSessions(),
+    getUserSettings(session.user.id),
+  ]);
+  if (mustConsent) redirect("/consent");
+  const today = todayIn(settings.timeZone, new Date());
 
   // -- writes, before any Suspense, in this order --
-  // Failsafe: close out any workout left open for >10h before rendering.
-  await closeStaleOpenSessions();
-  // Today and this week in the user's zone (src/lib/utils/user-date.ts). The
-  // same read carries the home layout.
-  const settings = await getUserSettings(session.user.id);
-  const today = todayIn(settings.timeZone, new Date());
   // The cycle next: it can start or end a block and write auto sessions,
   // which the reads below must see.
   const cycleResult = await activeCycle();
