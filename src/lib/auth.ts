@@ -122,7 +122,9 @@ export const auth = betterAuth({
       adminRole: ["admin"],
     }),
     // Signs the MCP access tokens; requireMcpAuth checks them against its JWKS.
-    jwt(),
+    // Not on each session check: that read the keys from the database and
+    // signed a JWT on every page and action, for a header nothing reads.
+    jwt({ disableSettingJwtHeader: true }),
     // OAuth provider for the MCP server (src/app/api/[transport]). MCP clients
     // register themselves, send the user through /login and /oauth/consent, and
     // get a token bound to MCP_RESOURCE. Tables: see src/db/schema/auth.ts.
