@@ -1,8 +1,7 @@
 "use client";
-import { AnimatePresence, MotionConfig, motion, useIsPresent } from "framer-motion";
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { usePathname } from "next/navigation";
-import { useContext, useRef } from "react";
+import { useContext, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { consumeHistoryNav, consumeNavIntent } from "@/lib/utils/nav-intent";
 import {
   type Direction,
@@ -10,70 +9,43 @@ import {
   resolveDirection,
 } from "@/lib/utils/page-transition";
 
-// Decisive ease-out: arrives and stops. The previous curve (0.16, 1, 0.3, 1)
-// spent 57% of its duration covering the last 5% of the distance, which reads
-// as the page drifting instead of landing.
-const EASE: [number, number, number, number] = [0.32, 0.72, 0, 1];
-const DURATION = 0.24;
-const SLIDE = { duration: DURATION, ease: EASE };
-const INSTANT = { duration: 0 };
+/*
+ * The slide itself is CSS: `.page-layer[data-slide=...]` in globals.css holds
+ * the duration, the easing and the parallax, with the reasons for each. This
+ * file decides which layers are on screen and which state each is in.
+ *
+ * Transitions, not keyframe animations: a navigation in the middle of a slide
+ * changes the target, and a transition moves on from where the page is now,
+ * while a keyframe animation would jump back to its first frame.
+ */
 
-// How far the outgoing page slides under the incoming one. iOS moves the
-// outgoing view about a third of the screen with a slight dim; that coupling is
-// most of what makes a push feel physical rather than like a card being dealt
-// on top of a static background.
-const PARALLAX = 30;
-
-// Variants are resolved from `custom` at the moment they run. That matters for
-// exit: AnimatePresence keeps the *previous* React element mounted while it
-// leaves, so a plain `exit={...}` prop would carry the direction of whatever
-// navigation brought that page in, not the one taking it away. Passing `custom`
-// on AnimatePresence overrides it for exiting children, so the page always
-// leaves in the direction of the navigation that replaced it.
-const variants = {
-  enter: (dir: Direction) => ({
-    x: dir === "forward" ? "100%" : dir === "back" ? "-100%" : 0,
-    opacity: 1,
-  }),
-  center: (dir: Direction) => ({
-    x: 0,
-    opacity: 1,
-    transition: dir === "none" ? INSTANT : SLIDE,
-  }),
-  exit: (dir: Direction) => ({
-    x: dir === "forward" ? `-${PARALLAX}%` : dir === "back" ? `${PARALLAX}%` : 0,
-    // Tab switches stay instant — the outgoing page is simply covered by the
-    // incoming one (every page paints an opaque bg-background).
-    opacity: dir === "none" ? 1 : 0.6,
-    transition: dir === "none" ? INSTANT : SLIDE,
-  }),
-};
+/** A page on its way out, and the navigation that replaced it. */
+type Exiting = { key: string; children: React.ReactNode; dir: Direction };
 
 /**
  * Holds the App Router context still for a page that is on its way out.
  *
  * `children` here is the router's children slot: a single element whose
- * identity is stable across navigations, so the element AnimatePresence keeps
- * mounted for the exit would otherwise re-render with the *new* route's
- * content. The result is a parallax between two copies of the same screen —
- * the outgoing page swaps to the destination before it slides away.
+ * identity is stable across navigations, so the element kept mounted for the
+ * exit would otherwise re-render with the *new* route's content. The result is
+ * a parallax between two copies of the same screen — the outgoing page swaps
+ * to the destination before it slides away.
  *
  * While the page is present the live context passes through untouched, so
- * `router.refresh()` and `revalidatePath()` reach it normally. Only once
- * framer-motion marks it absent does it fall back to the last context it saw.
+ * `router.refresh()` and `revalidatePath()` reach it normally. Only once it is
+ * leaving does it fall back to the last context it saw.
  *
  * `LayoutRouterContext` is a Next internal with no public equivalent; this is
  * the standard workaround for App Router exit animations. Re-check it on a Next
  * major upgrade — if the import goes away, drop the exit animation rather than
  * ship the double-render.
  */
-function FrozenRouter({ children }: { children: React.ReactNode }) {
+function FrozenRouter({ present, children }: { present: boolean; children: React.ReactNode }) {
   const context = useContext(LayoutRouterContext);
-  const isPresent = useIsPresent();
   /* eslint-disable react-hooks/refs */
   const lastPresentRef = useRef(context);
-  if (isPresent) lastPresentRef.current = context;
-  const value = isPresent ? context : lastPresentRef.current;
+  if (present) lastPresentRef.current = context;
+  const value = present ? context : lastPresentRef.current;
 
   if (!value) return <>{children}</>;
   return (
@@ -84,108 +56,166 @@ function FrozenRouter({ children }: { children: React.ReactNode }) {
   /* eslint-enable react-hooks/refs */
 }
 
-export function PageTransition({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const prevPathRef = useRef(pathname);
-  const dirRef = useRef<Direction>("none");
+function PageLayer({
+  enter,
+  exit,
+  onExited,
+  children,
+}: {
+  /** How this page came in. */
+  enter: Direction;
+  /** How it is leaving, or null while it is the current page. */
+  exit: Direction | null;
+  onExited: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  // A page that slides in mounts at its start position and moves to rest one
+  // commit later, which is what makes the change a transition.
+  const [arrived, setArrived] = useState(enter === "none");
 
-  // Compute direction synchronously during render so the animation is
-  // correct when the motion.div mounts with the new key. Using refs (not
-  // state) here is intentional — state would force an extra render before
-  // the new direction can be picked up.
-  /* eslint-disable react-hooks/refs */
-  if (prevPathRef.current !== pathname) {
-    // Set by the pre-hydration listener in the root layout, which is
-    // guaranteed to have run before the router's own.
-    const popped = consumeHistoryNav();
-    // Consume unconditionally so a marked call that never navigated cannot
-    // survive to colour the next gesture. (It also self-clears on a timer.)
-    const intent = consumeNavIntent();
-    // Our Back (a pop or a replace with the parent) and a tab bar tap say what
-    // they are; an unmarked pop is the platform's (the edge swipe).
-    const source: NavSource =
-      intent === "back" ? "programmatic-back" : intent === "tab" ? "tab" : popped ? "history" : "push";
-    dirRef.current = resolveDirection(prevPathRef.current, pathname, source);
-    prevPathRef.current = pathname;
-  }
+  useLayoutEffect(() => {
+    if (arrived) return;
+    // Resolve the start position's style first, or the browser sees only the
+    // end position and there is nothing to transition from.
+    ref.current?.getBoundingClientRect();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the move to rest has to come after the start position is styled
+    setArrived(true);
+  }, [arrived]);
 
-  const dir = dirRef.current;
-  /* eslint-enable react-hooks/refs */
+  // A leaving page is taken out of flow where it stands, so the two pages do
+  // not stack vertically while they cross. Measured after the commit: the new
+  // page is inserted after this one, and earlier leaving pages are already out
+  // of flow, so nothing has moved it yet.
+  const leaving = exit !== null;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !leaving) return;
+    const { offsetTop, offsetLeft, offsetWidth, offsetHeight } = el;
+    Object.assign(el.style, {
+      position: "absolute",
+      top: `${offsetTop}px`,
+      left: `${offsetLeft}px`,
+      width: `${offsetWidth}px`,
+      height: `${offsetHeight}px`,
+    });
+    // Back to this page before it was gone: into flow again.
+    return () => {
+      Object.assign(el.style, { position: "", top: "", left: "", width: "", height: "" });
+    };
+  }, [leaving]);
+
+  const slide =
+    exit === "forward"
+      ? "out-left"
+      : exit === "back"
+        ? "out-right"
+        : !arrived
+          ? enter === "forward"
+            ? "from-right"
+            : "from-left"
+          : enter === "none"
+            ? "rest"
+            : "in";
 
   return (
-    // reducedMotion="user" drops transform animations for users who ask for
-    // them app-wide: page pushes here, plus every BottomSheet, since sheets
-    // render inside this subtree.
-    <MotionConfig reducedMotion="user">
-      {/* overflow-hidden clips both pages while they cross;
-          relative gives the exiting (absolutely positioned) page a stable
-          containing block. */}
-      <div className="relative overflow-hidden">
-        {/* popLayout takes the outgoing page out of flow so the two do not
-            stack vertically during the crossover. */}
-        {/* presenceAffectsLayout={false}: the default (true) makes
-            framer-motion put `Math.random()` in a useMemo dep array to force
-            surrounding components to re-render on a layout shift. Under
-            cacheComponents that is a prerender error on every route, since
-            this sits in the root layout with no Suspense above it. We use no
-            `layout` animations anywhere, so the re-render it buys is worth
-            nothing here. */}
-        <AnimatePresence
-          initial={false}
-          mode="popLayout"
-          custom={dir}
-          presenceAffectsLayout={false}
-        >
-          <motion.div
-            key={pathname}
-            custom={dir}
-            // `relative` is load-bearing, not cosmetic — do not remove it.
-            // popLayout gives the outgoing page `position: absolute`, and a
-            // positioned element paints above an in-flow one whatever the DOM
-            // order, so without this the old page is drawn *over* the new one
-            // for the whole slide. Making both positioned puts them back in
-            // DOM order, and the incoming page (rendered second) covers it.
-            //
-            // This also hides a framer-motion artifact: opacity is driven by
-            // the Web Animations API, so when the exit animation ends its
-            // effect is released and computed opacity snaps from 0.6 back to
-            // the inline 1 for one frame before React unmounts the element.
-            // Measured on a prod build, the incoming page covers the full
-            // viewport ~60 ms before that happens, so the frame is occluded.
-            // Painted on top, it was a visible flash of the old screen.
-            //
-            // `page-layer` is the hook for the placeholder→content crossfade
-            // in globals.css. See the comment there.
-            className="page-layer relative"
-            variants={variants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            // A page at rest must not carry a transform: a transformed ancestor
-            // becomes the containing block for `position: fixed` descendants,
-            // which would break every bottom sheet. framer-motion would leave
-            // `translateX(0%)` behind, so emit `none` once the page has landed.
-            //
-            // Derived from the current value rather than cleared imperatively
-            // in onAnimationComplete. That callback fires per animation, but
-            // both pages render from this one JSX node and so shared a single
-            // ref — a navigation interrupted mid-slide could fire the outgoing
-            // page's callback and wipe the *incoming* page's transform in
-            // flight, snapping it to its final position. Reading the value
-            // instead is correct at every frame, interrupted or not.
-            transformTemplate={(latest, generated) =>
-              latest.x === undefined ||
-              latest.x === 0 ||
-              latest.x === "0%" ||
-              latest.x === "0px"
-                ? "none"
-                : generated
-            }
-          >
-            <FrozenRouter>{children}</FrozenRouter>
-          </motion.div>
-        </AnimatePresence>
-      </div>
-    </MotionConfig>
+    <div
+      ref={ref}
+      // `relative` is load-bearing, not cosmetic — do not remove it. The
+      // leaving page is `position: absolute`, and a positioned element paints
+      // above an in-flow one whatever the DOM order, so without this the old
+      // page is drawn *over* the new one for the whole slide. Making both
+      // positioned puts them back in DOM order, and the incoming page
+      // (rendered second) covers it.
+      //
+      // `page-layer` is the hook for the slide and for the
+      // placeholder→content crossfade in globals.css.
+      className="page-layer relative"
+      data-slide={slide}
+      onTransitionEnd={(e) => {
+        // Transitions of the page's own content bubble up here too.
+        if (exit !== null && e.target === e.currentTarget && e.propertyName === "transform") onExited();
+      }}
+    >
+      <FrozenRouter present={exit === null}>{children}</FrozenRouter>
+    </div>
   );
+}
+
+export function PageTransition({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+
+  // What the screen shows now. Updated only on commit, so a render that React
+  // throws away (an interrupted transition) leaves it alone.
+  const shownRef = useRef<{ path: string; enter: Direction; children: React.ReactNode; exiting: Exiting[] }>({
+    path: pathname,
+    enter: "none",
+    children,
+    exiting: [],
+  });
+  // The direction of a navigation that is rendering but not yet on screen.
+  // The nav-intent reads below clear what they read, so they run once per
+  // navigation even when React renders it more than once.
+  const pendingRef = useRef<{ from: string; to: string; dir: Direction } | null>(null);
+
+  /* eslint-disable react-hooks/refs */
+  const shown = shownRef.current;
+  let enter = shown.enter;
+  let exiting = shown.exiting;
+  if (shown.path !== pathname) {
+    const pending = pendingRef.current;
+    if (!pending || pending.from !== shown.path || pending.to !== pathname) {
+      // Set by the pre-hydration listener in the root layout, which is
+      // guaranteed to have run before the router's own.
+      const popped = consumeHistoryNav();
+      // Consume unconditionally so a marked call that never navigated cannot
+      // survive to colour the next gesture. (It also self-clears on a timer.)
+      const intent = consumeNavIntent();
+      // Our Back (a pop or a replace with the parent) and a tab bar tap say what
+      // they are; an unmarked pop is the platform's (the edge swipe).
+      const source: NavSource =
+        intent === "back" ? "programmatic-back" : intent === "tab" ? "tab" : popped ? "history" : "push";
+      pendingRef.current = { from: shown.path, to: pathname, dir: resolveDirection(shown.path, pathname, source) };
+    }
+    enter = pendingRef.current!.dir;
+    // A page leaves in the direction of the navigation that replaced it, not
+    // the one that brought it in. Tab switches stay instant: the outgoing page
+    // is simply covered by the incoming one (every page paints an opaque
+    // bg-background), so it and any page still leaving go at once.
+    exiting =
+      enter === "none"
+        ? []
+        : [
+            ...shown.exiting.filter((e) => e.key !== pathname && e.key !== shown.path),
+            { key: shown.path, children: shown.children, dir: enter },
+          ];
+  }
+
+  useLayoutEffect(() => {
+    shownRef.current = { path: pathname, enter, children, exiting };
+  });
+
+  const removeExiting = (key: string) => {
+    shownRef.current.exiting = shownRef.current.exiting.filter((e) => e.key !== key);
+    rerender();
+  };
+
+  // One keyed list, leaving pages first: a page keeps its DOM and state as it
+  // turns from current to leaving, and the incoming page is painted on top.
+  const layers = [
+    ...exiting.map((e) => (
+      <PageLayer key={e.key} enter="none" exit={e.dir} onExited={() => removeExiting(e.key)}>
+        {e.children}
+      </PageLayer>
+    )),
+    <PageLayer key={pathname} enter={enter} exit={null} onExited={() => {}}>
+      {children}
+    </PageLayer>,
+  ];
+  /* eslint-enable react-hooks/refs */
+
+  // overflow-hidden clips both pages while they cross; relative gives the
+  // leaving (absolutely positioned) page a stable containing block.
+  return <div className="relative overflow-hidden">{layers}</div>;
 }

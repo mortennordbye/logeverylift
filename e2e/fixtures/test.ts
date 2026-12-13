@@ -80,26 +80,6 @@ export const test = base.extend<
         },
       });
     });
-    // framer-motion starts its Web Animations (the page slide's fade) at its own
-    // frame time, which is `performance.now`. A spec that moves the page clock
-    // (`page.clock`) puts that ahead of the animation timeline, so the fade of
-    // the page being left waited out the jump, about 30 s, and that page stayed
-    // mounted with its effects running. Start such an animation now instead.
-    // On a real clock the two times agree and this changes nothing.
-    await context.addInitScript(() => {
-      const desc = Object.getOwnPropertyDescriptor(Animation.prototype, "startTime");
-      if (!desc?.set || !desc.get) return;
-      const { get, set } = desc;
-      Object.defineProperty(Animation.prototype, "startTime", {
-        configurable: true,
-        get,
-        set(this: Animation, value: CSSNumberish | null) {
-          const now = this.timeline?.currentTime;
-          const ahead = typeof value === "number" && typeof now === "number" && value > now;
-          set.call(this, ahead ? now : value);
-        },
-      });
-    });
     // The browser takes `navigator.onLine` from the host's network, but the
     // server it talks to is on loopback. When the host's Wi-Fi drops for a
     // moment, the app decides it is offline and queues its writes (the finish
