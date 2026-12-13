@@ -222,3 +222,156 @@ test("a tab bar tap from inside a workout does not slide", async ({ page }) => {
   console.log(`TRANSITION tab from workout: maxSlide=${Math.round(slide)}px`);
   expect(slide, "a tab switch does not slide, as in iOS").toBeLessThan(SLID);
 });
+
+/**
+ * Samples every frame while two page layers are on screen: whether the page
+ * that should be on top is the one drawn at a point both pages cover, and
+ * whether the leaving page shows at a point only it covers. Returns the frames
+ * where either was wrong.
+ *
+ * By paint order (`elementsFromPoint`), not hit testing: the layers' container
+ * is hit above a leaving page, but draws nothing there.
+ */
+async function stackingDuring(page: Page, action: () => Promise<void>, topPath: string): Promise<string[]> {
+  await page.evaluate((topPath) => {
+    const w = window as unknown as { __bad: string[]; __frames: number; __stopStack?: () => void };
+    w.__bad = [];
+    w.__frames = 0;
+    let stop = false;
+    w.__stopStack = () => {
+      stop = true;
+    };
+    // The first page layer drawn at the point, and whether anything drawn over
+    // it there has a colour.
+    const layerAt = (x: number, y: number) => {
+      const stack = document.elementsFromPoint(x, y);
+      const i = stack.findIndex((el) => el.closest(".page-layer"));
+      if (i < 0) return null;
+      const covered = stack.slice(0, i).some((el) => {
+        const style = getComputedStyle(el);
+        return style.backgroundImage !== "none" || !/rgba\(.*,\s*0\)$|transparent/.test(style.backgroundColor);
+      });
+      return covered ? null : stack[i].closest(".page-layer");
+    };
+    const tick = () => {
+      const all = Array.from(document.querySelectorAll<HTMLElement>(".page-layer"));
+      const top = location.pathname === topPath ? all.find((l) => !l.dataset.slide?.startsWith("out-")) : undefined;
+      const under = all.find((l) => l.dataset.slide?.startsWith("out-"));
+      if (all.length === 2 && top && under) {
+        const a = top.getBoundingClientRect();
+        const b = under.getBoundingClientRect();
+        const y = Math.min(a.bottom, b.bottom, innerHeight) / 2;
+        const left = Math.max(a.left, b.left, 0);
+        const right = Math.min(a.right, b.right, innerWidth);
+        if (right - left > 4) {
+          w.__frames++;
+          if (layerAt((left + right) / 2, y) !== top) w.__bad.push(`overlap ${Math.round(a.left)}/${Math.round(b.left)}`);
+          // The strip only the leaving page covers, if there is one on screen.
+          const only = b.left < a.left ? [Math.max(b.left, 0), Math.min(a.left, b.right)] : [Math.max(a.right, b.left), Math.min(b.right, innerWidth)];
+          if (only[1] - only[0] > 4 && layerAt((only[0] + only[1]) / 2, y) !== under) w.__bad.push(`under ${Math.round(a.left)}/${Math.round(b.left)}`);
+        }
+      }
+      if (!stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, topPath);
+  await action();
+  // A sampling window, as in maxSlide: it must outlast the 240ms slide.
+  // eslint-disable-next-line no-restricted-syntax
+  await page.waitForTimeout(700);
+  const { bad, frames } = await page.evaluate(() => {
+    const w = window as unknown as { __bad: string[]; __frames: number; __stopStack?: () => void };
+    w.__stopStack?.();
+    return { bad: w.__bad, frames: w.__frames };
+  });
+  expect(frames, "the slide was sampled").toBeGreaterThan(0);
+  return bad;
+}
+
+test("the incoming page is drawn over the leaving one, both ways", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/more");
+  await transitionsSettled(page);
+
+  const forward = await stackingDuring(
+    page,
+    async () => {
+      await page.getByRole("link", { name: /Settings/ }).first().click();
+      await page.waitForURL((u) => u.pathname === "/settings");
+    },
+    "/settings",
+  );
+  expect(forward, "forward slide").toEqual([]);
+  await transitionsSettled(page);
+
+  const back = await stackingDuring(
+    page,
+    async () => {
+      await backLink(page).click();
+      await page.waitForURL((u) => u.pathname === "/more");
+    },
+    "/more",
+  );
+  expect(back, "back slide").toEqual([]);
+});
+
+test("Back during a slide turns the page around where it is", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/more");
+  // Once there and back first, so the second visit shows Settings, and its
+  // Back control, from the router cache while the slide still runs.
+  await page.getByRole("link", { name: /Settings/ }).first().click();
+  await backLink(page).click();
+  await page.waitForURL((u) => u.pathname === "/more");
+  await transitionsSettled(page);
+  await expect(page.locator(".page-layer")).toHaveCount(1);
+
+  // In the page, not through Playwright, so Back lands while the slide runs:
+  // tap Settings, and as soon as /more has slid 30px, tap Back.
+  const result = await page.evaluate(
+    () =>
+      new Promise<{ moved: number; before: number; after: number[] }>((resolve) => {
+        const more = document.querySelector<HTMLElement>(".page-layer")!;
+        let moved = 0;
+        const observer = new MutationObserver((records) => {
+          for (const r of records) {
+            for (const n of Array.from(r.removedNodes)) if (n === more && more.isConnected) moved++;
+          }
+        });
+        observer.observe(more.parentElement!, { childList: true });
+        const tx = () => {
+          const m = getComputedStyle(more).transform.match(/matrix\(([^)]+)\)/);
+          return m ? parseFloat(m[1].split(",")[4]) : 0;
+        };
+        Array.from(document.querySelectorAll<HTMLAnchorElement>("a"))
+          .find((a) => /Settings/.test(a.textContent ?? ""))!
+          .click();
+        let before = 0;
+        const after: number[] = [];
+        const waitToGoBack = () => {
+          const back = document.querySelector<HTMLElement>('.page-layer:last-child [data-testid="back-link"]');
+          if (location.pathname === "/settings" && back && Math.abs(tx()) > 30) {
+            before = tx();
+            back.click();
+            requestAnimationFrame(sampleBack);
+          } else requestAnimationFrame(waitToGoBack);
+        };
+        const sampleBack = () => {
+          if (location.pathname === "/more" && more.dataset.slide === "in") after.push(tx());
+          if (after.length >= 3 || !more.isConnected) {
+            observer.disconnect();
+            resolve({ moved, before, after });
+          } else requestAnimationFrame(sampleBack);
+        };
+        requestAnimationFrame(waitToGoBack);
+      }),
+  );
+
+  console.log(`TRANSITION back mid-slide: ${JSON.stringify(result)}`);
+  expect(result.moved, "the page coming back keeps its place in the DOM").toBe(0);
+  // It turns around from where it was: the first frames after Back still
+  // show it off to the left, not snapped to rest.
+  expect(result.after.length).toBeGreaterThan(0);
+  expect(Math.abs(result.after[0]), "no snap to rest").toBeGreaterThan(10);
+  await expect(page.locator(".page-layer")).toHaveCount(1);
+});

@@ -4,7 +4,7 @@ import { consumeHistoryNav, consumeNavIntent } from "@/lib/utils/nav-intent";
 import { act, render } from "@testing-library/react";
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { useContext } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The page layers PageTransition keeps on screen during a navigation: the
@@ -64,13 +64,17 @@ function navigate(rerender: (ui: React.ReactElement) => void, container: HTMLEle
 }
 
 /** A `transitionend` of `propertyName` on `el`. jsdom has no TransitionEvent, so the field is set by hand. */
-function endSlide(el: HTMLElement, propertyName = "transform") {
-  const event = new Event("transitionend", { bubbles: true });
+function endSlide(el: HTMLElement, propertyName = "transform", type = "transitionend") {
+  const event = new Event(type, { bubbles: true });
   Object.defineProperty(event, "propertyName", { value: propertyName });
   act(() => {
     el.dispatchEvent(event);
   });
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.mocked(consumeHistoryNav).mockReturnValue(false);
@@ -145,7 +149,125 @@ describe("PageTransition", () => {
     vi.mocked(consumeNavIntent).mockReturnValue("back");
     navigate(rerender, container, "/programs");
 
-    expect(describeLayers(container)).toEqual(["/programs/1 out-right", "/programs in"]);
-    expect(layers(container)[1].style.position).toBe("");
+    expect(describeLayers(container)).toEqual(["/programs in", "/programs/1 out-right"]);
+    expect(layers(container)[0].style.position).toBe("");
+  });
+
+  it("a leaving page whose slide never ends is still removed after the slide time", () => {
+    // The browser starts no transition while the app is in the background,
+    // and then no transitionend comes: the old page would stay mounted under
+    // the new one for good, its timers and polling still running.
+    vi.useFakeTimers();
+    const { container, rerender } = open("/programs");
+    navigate(rerender, container, "/programs/1");
+    expect(describeLayers(container)).toEqual(["/programs out-left", "/programs/1 in"]);
+
+    act(() => vi.advanceTimersByTime(200));
+    expect(layers(container)).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(140));
+    expect(describeLayers(container)).toEqual(["/programs/1 in"]);
+  });
+
+  it("a cancelled slide removes the leaving page", () => {
+    const { container, rerender } = open("/programs");
+    navigate(rerender, container, "/programs/1");
+    const [old] = layers(container);
+
+    // A transition of the page's content that is cancelled does not count.
+    endSlide(old.querySelector("p")!, "transform", "transitioncancel");
+    expect(layers(container)).toHaveLength(2);
+
+    endSlide(old, "transform", "transitioncancel");
+    expect(describeLayers(container)).toEqual(["/programs/1 in"]);
+  });
+
+  it("a cancel because a new slide replaced the running one keeps the page", () => {
+    // Left mid-slide, a page's slide in is replaced by its slide out, and the
+    // browser reports the replaced one as cancelled.
+    const { container, rerender } = open("/programs");
+    navigate(rerender, container, "/programs/1");
+    navigate(rerender, container, "/programs/1/edit");
+    const leaving = layers(container)[1];
+    Object.assign(leaving, { getAnimations: () => [{ transitionProperty: "transform" }] });
+
+    endSlide(leaving, "transform", "transitioncancel");
+    expect(describeLayers(container)).toEqual(["/programs out-left", "/programs/1 out-left", "/programs/1/edit in"]);
+  });
+
+  it("Back during a slide turns both pages around without moving either in the DOM", () => {
+    // Moving a node cancels its running transition and restarts the content
+    // fade, so the page would snap to rest instead of turning around.
+    vi.useFakeTimers();
+    const { container, rerender } = open("/programs");
+    const first = layers(container)[0];
+    navigate(rerender, container, "/programs/1");
+    const second = layers(container)[1];
+
+    const parent = first.parentElement!;
+    const observer = new MutationObserver(() => {});
+    observer.observe(parent, { childList: true });
+    act(() => vi.advanceTimersByTime(100));
+    vi.mocked(consumeNavIntent).mockReturnValue("back");
+    navigate(rerender, container, "/programs");
+    const removed = observer.takeRecords().flatMap((r) => Array.from(r.removedNodes));
+    observer.disconnect();
+
+    expect(removed).not.toContain(first);
+    expect(removed).not.toContain(second);
+    expect(layers(container)).toEqual([first, second]);
+    expect(describeLayers(container)).toEqual(["/programs in", "/programs/1 out-right"]);
+
+    // The current page is drawn over the one leaving, as before.
+    expect(first.style.zIndex).toBe("");
+    expect(Number(second.style.zIndex)).toBeLessThan(0);
+
+    // The fallback timer of the slide /programs started out on is gone with it.
+    act(() => vi.advanceTimersByTime(1000));
+    expect(describeLayers(container)).toEqual(["/programs in"]);
+    expect(layers(container)[0]).toBe(first);
+  });
+
+  it("pages that leave later are drawn over pages that left before them", () => {
+    const { container, rerender } = open("/programs");
+    navigate(rerender, container, "/programs/1");
+    vi.mocked(consumeNavIntent).mockReturnValue("back");
+    navigate(rerender, container, "/programs");
+    vi.mocked(consumeNavIntent).mockReturnValue(null);
+    navigate(rerender, container, "/programs/2");
+
+    // /programs/1 left first, /programs after it, /programs/2 is the current page.
+    const [programs, one, two] = layers(container);
+    expect(describeLayers(container)).toEqual(["/programs out-left", "/programs/1 out-right", "/programs/2 in"]);
+    expect(Number(one.style.zIndex)).toBeLessThan(Number(programs.style.zIndex));
+    expect(Number(programs.style.zIndex)).toBeLessThan(0);
+    expect(two.style.zIndex).toBe("");
+  });
+
+  it("a page sent away by Back mid-slide leaves from where it stands, not below the page coming back", () => {
+    // jsdom has no layout: each in-flow page before an element puts it 100px lower.
+    const offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", {
+      configurable: true,
+      get(this: HTMLElement) {
+        let top = 0;
+        for (let s = this.previousElementSibling; s; s = s.previousElementSibling) {
+          if ((s as HTMLElement).style.position !== "absolute") top += 100;
+        }
+        return top;
+      },
+    });
+    try {
+      const { container, rerender } = open("/programs");
+      navigate(rerender, container, "/programs/1");
+      vi.mocked(consumeNavIntent).mockReturnValue("back");
+      navigate(rerender, container, "/programs");
+
+      const [back, leaving] = layers(container);
+      expect(back.style.position).toBe("");
+      expect(leaving.style.position).toBe("absolute");
+      expect(leaving.style.top).toBe("0px");
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetTop", offsetTop);
+    }
   });
 });
