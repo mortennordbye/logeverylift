@@ -165,7 +165,7 @@ Rules it cannot enforce, which still apply when writing docs:
 
 A pre-push git hook (lefthook) runs `pnpm verify` automatically — install it once with `pnpm install` (the `prepare` script wires it up). Pre-commit is intentionally empty so commits stay fast for AI loops.
 
-For changes that touch a critical user flow (workout logging, rest picker, set editing, drag-reorder, login), additionally run `make e2e` (or `make verify-full` for both). It needs only the compose Postgres up: Playwright prepares a separate `logeverylift_test` database, builds the app and serves the production build on port 3917, and runs specs in parallel workers, each logged in as its own e2e account and resetting it before every spec, on WebKit and Chromium. CI splits the suite across six machines, and the unit and integration tests across four. Every PR runs the whole suite while its image builds; the image is tagged `tested-<tree>` only when everything passes. A push to main with the same file tree reuses that image and skips the tests; any other push to main runs everything before it builds. Specs live in `e2e/` and import `test` from `e2e/fixtures/test.ts`, which also fails a spec on any uncaught page exception; add a spec when you ship a critical flow that doesn't have coverage.
+For changes that touch a critical user flow (workout logging, rest picker, set editing, drag-reorder, login), additionally run `make e2e` (or `make verify-full` for both). It needs only the compose Postgres up: Playwright prepares a separate `logeverylift_test` database, builds the app and serves the production build on port 3917, and runs specs in parallel workers, each logged in as its own e2e account and resetting it before every spec, on WebKit and Chromium. CI splits the suite across six machines, and the unit and integration tests across four. Every PR runs the whole suite while its image builds; the image is tagged `tested-<tree>` only when everything passes. A push to main with the same file tree reuses that image and skips the tests; any other push to main runs everything before it builds. Specs live in `e2e/` and import `test` from `e2e/fixtures/test.ts`, which also fails a spec on any uncaught page exception and on a history push that makes Back loop; add a spec when you ship a critical flow that doesn't have coverage.
 
 ## Pre-deploy smoke pass (Playwright MCP)
 
@@ -355,6 +355,7 @@ src/
 - `src/lib/utils/format.ts` (`buildSetSummary`, `setToken`, `restToken`, `formatTime`) — shared formatters used across components
 - Drag & drop via `@dnd-kit`
 - Back controls use `BackLink` (`src/components/ui/BackLink.tsx`) with the page's parent as `fallback`, never a hand-drawn back link: Back pops to where the user came from when that is in the app (docs/plans/back-navigation.md)
+- Never push the page you are on or a page above it (`router.push`, a `<Link>` without `replace`): Back then loops between the two. Refresh in place with `router.refresh()`, open a mode of the same page (`?hand=1`) with `replace`, and leave for a page above with `BackLink`, `useReturnTo` or `router.replace`. The e2e fixture `failOnLoopPush` fails a spec that does it (`isLoopPush` in `src/lib/utils/back-nav.ts`)
 - `revalidatePath()` is called after mutations to refresh Server Component data
 
 ### UI rules

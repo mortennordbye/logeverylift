@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/programs/1/workout/exercises/2" }));
-vi.mock("@/components/ui/BackLink", () => ({ BackLink: ({ fallback }: { fallback: { label: string } }) => <span>{fallback.label}</span> }));
+vi.mock("@/components/ui/BackLink", () => ({ BackLink: ({ fallback }: { fallback: { label: string } }) => <span>{fallback.label}</span>, useReturnTo: () => vi.fn() }));
 vi.mock("@/lib/actions/rides", () => ({ startRide: vi.fn(), setRideEndReason: vi.fn() }));
 vi.mock("@/components/features/bike/useRide", () => ({ armRide: vi.fn(), disarmRide: vi.fn() }));
 vi.mock("@/lib/actions/ride-garmin", () => ({ pickRideGarminActivity: vi.fn(), undoRideGarminFill: vi.fn() }));

@@ -16,7 +16,7 @@
 
 import { RideDoneChart, RideZoneBar } from "@/components/features/bike/RideProfileChart";
 import { GarminFill } from "@/components/features/bike/GarminFill";
-import { BackLink } from "@/components/ui/BackLink";
+import { BackLink, useReturnTo } from "@/components/ui/BackLink";
 import { saveRideFtp } from "@/lib/actions/ride-ftp";
 import { startRide } from "@/lib/actions/rides";
 import { armRide, disarmRide } from "@/components/features/bike/useRide";
@@ -64,6 +64,7 @@ export function RideSummary({
   rideAgainHref?: string | null;
 }) {
   const pathname = usePathname();
+  const returnTo = useReturnTo();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,6 +240,7 @@ export function RideSummary({
         {!rideAgain && rideAgainHref && (
           <Link
             href={rideAgainHref}
+            replace
             className="min-h-12 rounded-2xl bg-muted px-4 text-base font-semibold inline-flex items-center justify-center active:opacity-70"
             data-testid="summary-ride-again"
           >
@@ -247,6 +249,13 @@ export function RideSummary({
         )}
         <Link
           href={saveTheRide ? `${pathname}?ride=1` : doneHref}
+          replace={saveTheRide}
+          // Done returns to the workout (a pop when it is the page before), never a push of it.
+          onClick={(e) => {
+            if (saveTheRide) return;
+            e.preventDefault();
+            returnTo(doneHref);
+          }}
           className="min-h-12 rounded-2xl bg-brand-fill px-4 text-base font-semibold text-white inline-flex items-center justify-center active:opacity-80"
           data-testid="summary-done"
         >

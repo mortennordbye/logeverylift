@@ -185,3 +185,24 @@ export function planLeave(prevs: string[], target: string, deleted: string[]): L
   }
   return { kind: "popThenReplace", steps: k };
 }
+
+/** The tab pages: they have no Back control, so a push to one cannot loop. */
+const TAB_ROOTS = new Set(["/", "/cycles", "/programs", "/more"]);
+
+/**
+ * Whether a push from `from` to `to` makes Back loop: `to` is the same page,
+ * or a page above it (by path) that has a Back control. The new entry then
+ * names `from` as the page before it, so its Back returns there, and `from`'s
+ * own Back leads up to `to` again. Leave for a page above with `BackLink`,
+ * `useReturnTo` or `router.replace`, and refresh the same page in place.
+ * The e2e fixture `failOnLoopPush` fails a spec on such a push.
+ */
+export function isLoopPush(from: string, to: string): boolean {
+  if (!isAppPath(from) || !isAppPath(to)) return false;
+  // Sign-in and welcome pages have no Back control (a language switch there is a push).
+  if (NEVER.some((p) => pathOf(from) === p || pathOf(from).startsWith(`${p}/`))) return false;
+  const fromParts = segments(pathOf(from));
+  const toParts = segments(pathOf(to));
+  if (TAB_ROOTS.has(pathOf(to))) return false;
+  return toParts.length <= fromParts.length && toParts.every((p, i) => p === fromParts[i]);
+}

@@ -100,7 +100,7 @@ export default async function ProgramExerciseDetailPage({ params, searchParams }
       weightStack={pe.weightStack}
       footer={
         sport && plain ? (
-          <Link href={`/programs/${programId}/exercises/${peId}?steps=1`} className="mt-2 mb-4 block w-full min-h-11 rounded-xl bg-muted px-3 py-3 text-center text-sm font-semibold text-primary active:opacity-70" data-testid="edit-as-steps">
+          <Link href={`/programs/${programId}/exercises/${peId}?steps=1`} replace className="mt-2 mb-4 block w-full min-h-11 rounded-xl bg-muted px-3 py-3 text-center text-sm font-semibold text-primary active:opacity-70" data-testid="edit-as-steps">
             Edit as steps
           </Link>
         ) : undefined

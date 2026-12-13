@@ -178,6 +178,7 @@ export function BikeExercise({
             <p className="text-sm text-center text-muted-foreground">Ride running</p>
             <Link
               href={`${pathname}?ride=1`}
+              replace
               onClick={() => armRide()}
               className="min-h-12 rounded-2xl bg-brand-fill px-4 text-base font-semibold text-white inline-flex items-center justify-center active:opacity-80"
             >
@@ -195,7 +196,7 @@ export function BikeExercise({
               Start ride
             </button>
             {/* Hidden while a ride runs (4.3). */}
-            <Link href={`${pathname}?hand=1&mode=${mode}`} className="min-h-11 inline-flex items-center justify-center text-sm font-medium text-primary active:opacity-70">
+            <Link href={`${pathname}?hand=1&mode=${mode}`} replace className="min-h-11 inline-flex items-center justify-center text-sm font-medium text-primary active:opacity-70">
               Log by hand
             </Link>
           </>
