@@ -1,4 +1,5 @@
 import { BottomNav } from "@/components/ui/bottom-nav";
+import { ForegroundRefresh } from "@/components/features/ForegroundRefresh";
 import { ImpersonationBanner } from "@/components/features/ImpersonationBanner";
 import { OnboardingTutorialLoader } from "@/components/features/OnboardingTutorialLoader";
 import { PageTransition } from "@/components/features/PageTransition";
@@ -98,6 +99,7 @@ export default function RootLayout({
             ↩ Rotate your phone to portrait mode
           </div>
           <ViewportFix />
+          <ForegroundRefresh />
           <ImpersonationBanner />
           <ToastProvider>
             <PendingQueueProvider>
