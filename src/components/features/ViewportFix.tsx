@@ -24,7 +24,8 @@ import { useEffect } from "react";
  *    When the keyboard opens, the browser auto-scrolls the nearest overflow
  *    container to bring the input into view — but positions it at the bottom
  *    of the full-screen layout viewport (behind the keyboard). This corrects
- *    that scroll so the input sits 16 px above the keyboard.
+ *    that scroll so the input sits 16 px above the keyboard, using the keyboard
+ *    height read 300 ms after the last resize or field focus.
  */
 const PRESS_EXPIRY_MS = 1000;
 const CLICK_SETTLE_MS = 100;
@@ -108,39 +109,39 @@ export function ViewportFix() {
       resetScroll();
     }
 
-    /**
-     * Called whenever the visual viewport resizes (keyboard open or close).
-     * - Keyboard close → reset zoom + scroll.
-     * - Keyboard open  → scroll focused input above the keyboard.
-     */
-    function onViewportResize() {
-      const kbHeight = Math.max(0, window.innerHeight - (vv?.height ?? window.innerHeight));
+    function readKbHeight() {
+      return Math.max(0, window.innerHeight - (vv?.height ?? window.innerHeight));
+    }
 
-      // Keep a CSS variable in sync so BottomSheet can shift above the keyboard.
+    // Keep a CSS variable in sync so screens can shift above the keyboard.
+    function setKbHeight(kbHeight: number) {
       document.documentElement.style.setProperty("--kb-height", `${kbHeight}px`);
+    }
 
-      if (kbHeight < 50) {
-        // Keyboard closed — cancel any pending scroll correction and reset offsets.
-        if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; }
-        resetZoom();
-        resetScroll();
-        setTimeout(resetScroll, 300);
-        return;
-      }
-
-      // Keyboard opened — debounce: only the last resize event during the
-      // keyboard animation fires the scroll correction. Without this, every
-      // intermediate vv.resize fires a separate setTimeout, they all execute
-      // ~150 ms later, and each calls scrollBy() independently — the scroll
-      // amounts add up and overshoot the target (intermittent "jump" bug).
+    /**
+     * Reads the keyboard height again 300 ms (longer than the keyboard
+     * animation) after the last resize or field focus, then moves the focused
+     * field above the keyboard. On the first keyboard open iOS can fire
+     * vv.resize before the keyboard is fully up, and then no more, so a height
+     * read at that resize is too small. useKeyboardHeight uses the same timing.
+     *
+     * Debounced: only the last resize event during the keyboard animation
+     * moves the field. Without this, every intermediate vv.resize fires a
+     * separate scrollBy(), the scroll amounts add up and overshoot the target
+     * (intermittent "jump" bug).
+     */
+    function scheduleLift() {
       if (scrollTimer) clearTimeout(scrollTimer);
       scrollTimer = setTimeout(() => {
         scrollTimer = null;
+        const finalKbHeight = readKbHeight();
+        setKbHeight(finalKbHeight);
+        if (finalKbHeight < 50) return;
+
         const el = document.activeElement as HTMLElement | null;
         if (!el || !["INPUT", "TEXTAREA"].includes(el.tagName)) return;
 
         const rect = el.getBoundingClientRect();
-        const finalKbHeight = Math.max(0, window.innerHeight - (vv?.height ?? window.innerHeight));
         const safeBottom = window.innerHeight - finalKbHeight - 16;
         if (rect.bottom <= safeBottom) return; // already visible above keyboard
 
@@ -157,7 +158,33 @@ export function ViewportFix() {
         }
 
         scrollable?.scrollBy({ top: scrollAmount, behavior: "smooth" });
-      }, 150);
+      }, 300);
+    }
+
+    /**
+     * Called whenever the visual viewport resizes (keyboard open or close).
+     * - Keyboard close → reset zoom + scroll.
+     * - Keyboard open  → scroll focused input above the keyboard.
+     */
+    function onViewportResize() {
+      const kbHeight = readKbHeight();
+      setKbHeight(kbHeight);
+
+      if (kbHeight < 50) {
+        // Keyboard closed — cancel any pending scroll correction and reset offsets.
+        if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; }
+        resetZoom();
+        resetScroll();
+        setTimeout(resetScroll, 300);
+        return;
+      }
+
+      scheduleLift();
+    }
+
+    /** A field got focus: the keyboard opens now, or is open already. */
+    function onFocusIn(e: FocusEvent) {
+      if (opensKeyboard(e.target)) scheduleLift();
     }
 
     function onPressStart() {
@@ -189,6 +216,7 @@ export function ViewportFix() {
     vv.addEventListener("scroll", onVVScroll);
     vv.addEventListener("resize", onViewportResize);
     document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("focusin", onFocusIn);
     document.addEventListener("pointerdown", onPressStart, true);
     document.addEventListener("pointerup", onPressEnd, true);
     document.addEventListener("pointercancel", onPressEnd, true);
@@ -200,6 +228,7 @@ export function ViewportFix() {
       vv.removeEventListener("scroll", onVVScroll);
       vv.removeEventListener("resize", onViewportResize);
       document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("pointerdown", onPressStart, true);
       document.removeEventListener("pointerup", onPressEnd, true);
       document.removeEventListener("pointercancel", onPressEnd, true);
