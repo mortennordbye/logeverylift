@@ -70,7 +70,6 @@
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "echarts": "6.1.0",
-    "framer-motion": "^14.9.1",
     "lucide-react": "^1.68.0",
     "maplibre-gl": "^6.16.0",
     "mcp-handler": "^1.1.0",
