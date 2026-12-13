@@ -5,6 +5,7 @@ import { CHAT_TEXT_MAX, chatCostLine, chatToolLabel, parseSse, type ChatTurnView
 import { ChatCardLinesView } from "@/components/features/ChatCardLines";
 import { keepUnits } from "@/lib/utils/no-break";
 import { BackLink } from "@/components/ui/BackLink";
+import { useKeyboardHeight } from "@/components/ui/use-keyboard-height";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { ArrowLeftRight, ArrowUp, Check, Sparkles, Square } from "lucide-react";
 import Link from "next/link";
@@ -33,6 +34,8 @@ export function CoachChatClient({ sessionId }: Props) {
   const [busyCard, setBusyCard] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
+  // Read again after the iOS keyboard animation; --kb-height can stay short.
+  const keyboard = useKeyboardHeight(true);
 
   const load = useCallback(async (sid: number | null) => {
     const r = await callAction(loadCoachChat(sid ? { sessionId: sid } : {}));
@@ -54,7 +57,7 @@ export function CoachChatClient({ sessionId }: Props) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [turns, live, failed]);
+  }, [turns, live, failed, keyboard]);
 
   async function send(text: string) {
     const body = text.trim();
@@ -237,7 +240,8 @@ export function CoachChatClient({ sessionId }: Props) {
 
       <div
         className="shrink-0 border-t border-hairline px-3 pt-2"
-        style={{ paddingBottom: "calc(4.75rem + env(safe-area-inset-bottom, 0px) + var(--kb-height, 0px))" }}
+        // An open keyboard covers the bottom nav, so the field sits just above the keyboard.
+        style={{ paddingBottom: keyboard > 0 ? `${keyboard + 8}px` : "calc(4.75rem + env(safe-area-inset-bottom, 0px))" }}
       >
         {blocked ? (
           <p role="status" className="px-1 pb-1 text-[15px] leading-relaxed" data-testid="coach-chat-blocked">

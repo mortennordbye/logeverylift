@@ -2,7 +2,7 @@
 import { CoachChatClient } from "@/components/features/CoachChatClient";
 import type { CoachChatView } from "@/lib/actions/coach-chat";
 import { sseEvent, type ChatTurnView } from "@/lib/utils/coach-chat";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -64,6 +64,35 @@ describe("CoachChatClient", () => {
     loadCoachChat.mockResolvedValue({ success: true, data: view([user(1, "Hi"), { id: 2, role: "assistant", text: "", status: "failed", proposals: [] }]) });
     render(<CoachChatClient sessionId={null} />);
     expect(await screen.findByText("The coach could not answer.")).toBeTruthy();
+  });
+
+  it("keeps the message field above the keyboard once it is fully open", async () => {
+    // iOS: the first visual viewport resize comes before the keyboard is fully
+    // up, and no resize follows. The input stayed behind the keyboard.
+    let vvHeight = 800;
+    const vv = new EventTarget();
+    Object.defineProperty(vv, "height", { get: () => vvHeight });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
+    loadCoachChat.mockResolvedValue({ success: true, data: view([]) });
+    render(<CoachChatClient sessionId={null} />);
+    const field = await screen.findByRole("textbox", { name: "Message" });
+    const composer = field.closest("form")!.parentElement!;
+    expect(composer.style.paddingBottom).toContain("4.75rem");
+
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        field.focus();
+        vvHeight = 700;
+        vv.dispatchEvent(new Event("resize"));
+      });
+      vvHeight = 420;
+      act(() => vi.advanceTimersByTime(400));
+      expect(composer.style.paddingBottom).toBe("388px");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows a limit in place of the input from the start", async () => {
