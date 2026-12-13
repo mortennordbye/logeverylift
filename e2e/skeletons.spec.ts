@@ -209,8 +209,16 @@ async function checkSkeleton(page: Page, gate: Awaited<ReturnType<typeof holdPag
   await testInfo.attach("skeleton", { body: await page.screenshot(), contentType: "image/png" });
   soft(skeleton, `${c.to} (from ${c.from}): the skeleton shows no "${c.title}"`).not.toBeNull();
 
+  // A held request can be another one (a refresh) while the page came whole:
+  // then the layer has no placeholders and does not change.
+  const placeholders = await page.locator(".page-layer").last().locator(".animate-pulse").count();
   gate.release();
-  await expect.poll(() => layerHtml(page), { message: `${c.to}: the page never came` }).not.toBe(skeletonHtml);
+  const came = await expect
+    .poll(() => layerHtml(page), { timeout: placeholders ? 10_000 : 3_000 })
+    .not.toBe(skeletonHtml)
+    .then(() => true, () => false);
+  if (!came && !placeholders) return;
+  expect(came, `${c.to}: the page never came`).toBe(true);
   if (!skeleton) return;
   await soft
     .poll(async () => {
