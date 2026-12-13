@@ -39,7 +39,7 @@ export async function register() {
   // Drain the DB pool on SIGTERM so K8s rolling deploys don't drop in-flight
   // requests. Lives in a separate file so the Edge Runtime build never sees
   // the `process.once` calls (which Edge flags as unsupported).
-  const { registerShutdown } = await import("@/lib/shutdown");
+  const { registerShutdown, stopOnShutdown } = await import("@/lib/shutdown");
   await registerShutdown();
 
   // Expired sessions hold an IP address and user agent, and expired MCP
@@ -54,7 +54,7 @@ export async function register() {
     purgePlanRevisions().catch((err) => console.error("[purgePlanRevisions] failed", err));
   };
   void purge();
-  setInterval(purge, 24 * 60 * 60 * 1000).unref();
+  stopOnShutdown(setInterval(purge, 24 * 60 * 60 * 1000)).unref();
 
   // Plain bike and run sets of endurance users become steps, once per program
   // (docs/plans/bike-ride-logger.md, D3; docs/plans/run-logger.md, step 1). A
@@ -76,28 +76,28 @@ export async function register() {
         console.error("[importGyms] failed", err instanceof Error ? err.message : "unknown"),
       );
     void importGyms();
-    setInterval(importGyms, 60 * 60 * 1000).unref();
+    stopOnShutdown(setInterval(importGyms, 60 * 60 * 1000)).unref();
   }
 
   // Garmin background import: per-day data, activity files and history
   // (src/lib/garmin/worker.ts). Only where the Garmin feature is enabled.
   if (env.GARMIN_KEY_ENCRYPTION_KEY) {
     const { garminWorkerLoop, TICK_MS } = await import("@/lib/garmin/worker");
-    setInterval(() => void garminWorkerLoop(), TICK_MS).unref();
+    stopOnShutdown(setInterval(() => void garminWorkerLoop(), TICK_MS)).unref();
     console.log(`[garmin] background import checks every ${TICK_MS / 1000}s`);
   }
 
   // Ride step alerts (docs/plans/bike-ride-logger.md, 4.7): sends the due
   // pushes every 5 s. Only when the VAPID keys are set; else push is off.
   const { startRidePushLoop, RIDE_PUSH_TICK_MS } = await import("@/lib/push");
-  if (startRidePushLoop()) console.log(`[ridePush] alerts send every ${RIDE_PUSH_TICK_MS / 1000}s`);
+  if (stopOnShutdown(startRidePushLoop())) console.log(`[ridePush] alerts send every ${RIDE_PUSH_TICK_MS / 1000}s`);
 
   // The evening check-in (src/lib/checkin.ts): at 20:00 in each user's time
   // zone, one push when a workout planned today is not logged. Only with push on.
   const { pushKeys } = await import("@/lib/push");
   if (pushKeys()) {
     const { checkinTick, CHECKIN_TICK_MS } = await import("@/lib/checkin");
-    setInterval(() => void checkinTick(), CHECKIN_TICK_MS).unref();
+    stopOnShutdown(setInterval(() => void checkinTick(), CHECKIN_TICK_MS)).unref();
     console.log(`[checkin] runs every ${CHECKIN_TICK_MS / 1000}s`);
   }
 
@@ -105,7 +105,7 @@ export async function register() {
   // checks sent as Message Batches, results collected. Only with the API key.
   if (env.ANTHROPIC_API_KEY) {
     const { coachTick, COACH_TICK_MS } = await import("@/lib/coach/jobs");
-    setInterval(() => void coachTick(), COACH_TICK_MS).unref();
+    stopOnShutdown(setInterval(() => void coachTick(), COACH_TICK_MS)).unref();
     console.log(`[coach] checks run every ${COACH_TICK_MS / 1000}s`);
   }
 
