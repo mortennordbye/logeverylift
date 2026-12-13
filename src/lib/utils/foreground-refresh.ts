@@ -8,16 +8,20 @@
  * change from elsewhere does not: another phone, the coach over MCP, a Garmin
  * import. A return after a minute away refetches, so the user sees those.
  *
- * Never on a live workout page or while the user types: a refetch there gives
- * the page new props mid-set, and the timers and fields must not see that.
+ * Only on overview pages that hold no form. A refetch gives the page new
+ * props, and a form that copies its props into state (the step results form,
+ * the set editor) would lose what the user typed; a workout page's timers
+ * must not see new props mid-set either. Not offline: a refetch that fails
+ * becomes a full browser navigation, which offline shows the browser's error
+ * page in place of the page the user had.
  */
 
 /** Away for at least this long before the return refetches. */
 export const FOREGROUND_REFRESH_AFTER_MS = 60_000;
 
-/** The workout pages (set list, set editor, ride and run mode) and the guided player. */
-const LIVE = /^\/programs\/\d+\/workout(\/|$)|^\/planned\/\d+\/(play|pool)$/;
+/** Home, the week, the program and cycle lists, history and Progress. */
+const OVERVIEW = /^\/(week|programs|history|cycles|more\/metrics)?$/;
 
-export function shouldRefreshOnReturn(pathname: string, awayMs: number, typing: boolean): boolean {
-  return awayMs >= FOREGROUND_REFRESH_AFTER_MS && !typing && !LIVE.test(pathname);
+export function shouldRefreshOnReturn(pathname: string, awayMs: number, typing: boolean, online: boolean): boolean {
+  return awayMs >= FOREGROUND_REFRESH_AFTER_MS && !typing && online && OVERVIEW.test(pathname);
 }

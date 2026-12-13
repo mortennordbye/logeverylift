@@ -14,6 +14,14 @@ describe("database pool", () => {
     expect(pool.options.idleTimeoutMillis).toBeGreaterThanOrEqual(10 * 60_000);
     // Scripts that never call pool.end() still exit.
     expect(pool.options.allowExitOnIdle).toBe(true);
+    // An idle connection the network dropped is found, not waited on.
+    expect(pool.options.keepAlive).toBe(true);
+  });
+
+  it("is one pool across module reloads outside production", async () => {
+    vi.resetModules();
+    const again = await import("@/db");
+    expect(again.pool).toBe(pool);
   });
 
   it("survives a broken idle connection", async () => {
