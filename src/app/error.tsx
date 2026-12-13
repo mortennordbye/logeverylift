@@ -1,6 +1,5 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import Link from "next/link";
 
@@ -18,7 +17,11 @@ export default function Error({
       message: error.message,
       path: typeof window !== "undefined" ? window.location.pathname : undefined,
     });
-    Sentry.captureException(error);
+    // Loaded on demand so the SDK stays out of the shared bundle. Without a
+    // DSN, Sentry is not initialised and captureException does nothing.
+    import("@sentry/nextjs")
+      .then((Sentry) => Sentry.captureException(error))
+      .catch(() => {});
   }, [error]);
 
   return (

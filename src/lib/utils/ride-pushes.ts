@@ -9,6 +9,7 @@
 
 import type { RidePushKind } from "@/db/schema/push";
 import { bikeStepRows } from "@/lib/utils/bike-ride-view";
+import { pushTime } from "@/lib/utils/format";
 import type { RidePlan, RidePlanStep, RideTimeline } from "@/lib/utils/ride-timeline";
 import { BRICK_EASY_S } from "@/lib/utils/run-screen";
 import { KEEP_BELT, runOutdoorShown, runRowOfStep, runStepTitle, runTargetText } from "@/lib/utils/run-view";
@@ -18,14 +19,6 @@ export type RidePushPlan = { sendAt: number; kind: RidePushKind; title: string; 
 
 /** The payload the service worker shows (public/push-sw.js). */
 export type PushPayload = { title: string; body: string; tag: string; url: string };
-
-/** "45 s", "5 min", "1 min 30 s": a time with no colon, for push text. */
-export function pushTime(seconds: number): string {
-  if (seconds < 60) return `${seconds} s`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return s === 0 ? `${m} min` : `${m} min ${s} s`;
-}
 
 /** The title of the last alert: "Ride done · 35 min", the active time when the plan ends at `end`. */
 function doneTitle(what: string, t: RideTimeline, end: number, now: number): string {

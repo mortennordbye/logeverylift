@@ -3,7 +3,7 @@
  * "Rest done", and a body that names the next set. Pure.
  */
 
-import { pushTime } from "@/lib/utils/ride-pushes";
+import { pushTime } from "@/lib/utils/format";
 
 export const REST_DONE_TITLE = "Rest done";
 /** The body when the next set is not known (the last set of an exercise, or after a reload). */
