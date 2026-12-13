@@ -1,7 +1,7 @@
 "use client";
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { usePathname } from "next/navigation";
-import { useContext, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { consumeHistoryNav, consumeNavIntent } from "@/lib/utils/nav-intent";
 import {
   type Direction,
@@ -18,6 +18,9 @@ import {
  * changes the target, and a transition moves on from where the page is now,
  * while a keyframe animation would jump back to its first frame.
  */
+
+/** The slide's duration, as `.page-layer` in globals.css. */
+const SLIDE_MS = 240;
 
 /** A page on its way out, and the navigation that replaced it. */
 type Exiting = { key: string; children: React.ReactNode; dir: Direction };
@@ -59,6 +62,7 @@ function FrozenRouter({ present, children }: { present: boolean; children: React
 function PageLayer({
   enter,
   exit,
+  stack,
   onExited,
   children,
 }: {
@@ -66,6 +70,8 @@ function PageLayer({
   enter: Direction;
   /** How it is leaving, or null while it is the current page. */
   exit: Direction | null;
+  /** The z-index of a leaving page; none for the current page. */
+  stack: number | undefined;
   onExited: () => void;
   children: React.ReactNode;
 }) {
@@ -84,9 +90,10 @@ function PageLayer({
   }, [arrived]);
 
   // A leaving page is taken out of flow where it stands, so the two pages do
-  // not stack vertically while they cross. Measured after the commit: the new
-  // page is inserted after this one, and earlier leaving pages are already out
-  // of flow, so nothing has moved it yet.
+  // not stack vertically while they cross. Here, in its own layout effect,
+  // so it is done before the effects of the page that comes in after it:
+  // those measure their parts, and autoFocus scrolls to them. A page that
+  // comes back goes into flow again in PageTransition's effect, after this.
   const leaving = exit !== null;
   useLayoutEffect(() => {
     const el = ref.current;
@@ -99,9 +106,33 @@ function PageLayer({
       width: `${offsetWidth}px`,
       height: `${offsetHeight}px`,
     });
-    // Back to this page before it was gone: into flow again.
+  }, [leaving]);
+
+  // A leaving page is removed when its slide ends (onTransitionEnd below), or
+  // is cancelled, or at the latest a little after the slide's time: the
+  // browser starts no transition while the app is in the background, and
+  // then sends no transitionend. The page would otherwise stay mounted under
+  // the current one, its timers and polling still running.
+  const onExitedRef = useRef(onExited);
+  useLayoutEffect(() => {
+    onExitedRef.current = onExited;
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !leaving) return;
+    // React has no onTransitionCancel.
+    const onCancel = (e: TransitionEvent) => {
+      if (e.target !== el || e.propertyName !== "transform") return;
+      // A page left mid-slide has its slide in replaced by its slide out, and
+      // the browser reports the replaced one as cancelled.
+      const running = el.getAnimations?.().some((a) => (a as CSSTransition).transitionProperty === "transform");
+      if (!running) onExitedRef.current();
+    };
+    el.addEventListener("transitioncancel", onCancel);
+    const timer = setTimeout(() => onExitedRef.current(), SLIDE_MS + 100);
     return () => {
-      Object.assign(el.style, { position: "", top: "", left: "", width: "", height: "" });
+      el.removeEventListener("transitioncancel", onCancel);
+      clearTimeout(timer);
     };
   }, [leaving]);
 
@@ -123,14 +154,17 @@ function PageLayer({
       ref={ref}
       // `relative` is load-bearing, not cosmetic — do not remove it. The
       // leaving page is `position: absolute`, and a positioned element paints
-      // above an in-flow one whatever the DOM order, so without this the old
-      // page is drawn *over* the new one for the whole slide. Making both
-      // positioned puts them back in DOM order, and the incoming page
-      // (rendered second) covers it.
+      // above an in-flow one, so without this the old page is drawn *over*
+      // the new one for the whole slide. Making both positioned lets the
+      // negative z-index of the leaving page (`stack`) put it under the
+      // current page, which has none. A z-index on the current page would
+      // trap its bottom sheets under the BottomNav (see `.page-layer > *` in
+      // globals.css).
       //
       // `page-layer` is the hook for the slide and for the
       // placeholder→content crossfade in globals.css.
       className="page-layer relative"
+      style={{ zIndex: stack }}
       data-slide={slide}
       onTransitionEnd={(e) => {
         // Transitions of the page's own content bubble up here too.
@@ -148,11 +182,19 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
 
   // What the screen shows now. Updated only on commit, so a render that React
   // throws away (an interrupted transition) leaves it alone.
-  const shownRef = useRef<{ path: string; enter: Direction; children: React.ReactNode; exiting: Exiting[] }>({
+  // `order` is the DOM order of the layers on screen.
+  const shownRef = useRef<{
+    path: string;
+    enter: Direction;
+    children: React.ReactNode;
+    exiting: Exiting[];
+    order: string[];
+  }>({
     path: pathname,
     enter: "none",
     children,
     exiting: [],
+    order: [pathname],
   });
   // The direction of a navigation that is rendering but not yet on screen.
   // The nav-intent reads below clear what they read, so they run once per
@@ -192,30 +234,61 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
           ];
   }
 
+  // One keyed list, each page where it first came: a page keeps its DOM node
+  // and state as it turns from current to leaving and back. Moving a node
+  // would cancel its running slide and restart its content fade, so Back
+  // during a slide would snap the page to rest. Stacking is by z-index
+  // instead: leaving pages under the current page, a page that left later
+  // over one that left before it.
+  const onScreen = new Set([...exiting.map((e) => e.key), pathname]);
+  const order = [...shown.order.filter((key) => onScreen.has(key)), ...(shown.order.includes(pathname) ? [] : [pathname])];
+
   useLayoutEffect(() => {
-    shownRef.current = { path: pathname, enter, children, exiting };
+    shownRef.current = { path: pathname, enter, children, exiting, order };
+  });
+
+  // Back to a page before it was gone: into flow again. Here, after every
+  // layer's layout effects: the page that comes back sits before the one it
+  // sends away, so putting it into flow first would push that one down
+  // before it is measured (PageLayer).
+  const containerRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    for (const el of Array.from(containerRef.current?.children ?? []) as HTMLElement[]) {
+      if (el.dataset.slide?.startsWith("out-") || el.style.position !== "absolute") continue;
+      Object.assign(el.style, { position: "", top: "", left: "", width: "", height: "" });
+    }
   });
 
   const removeExiting = (key: string) => {
-    shownRef.current.exiting = shownRef.current.exiting.filter((e) => e.key !== key);
+    const shown = shownRef.current;
+    shown.exiting = shown.exiting.filter((e) => e.key !== key);
+    shown.order = shown.order.filter((k) => k === shown.path || shown.exiting.some((e) => e.key === k));
     rerender();
   };
 
-  // One keyed list, leaving pages first: a page keeps its DOM and state as it
-  // turns from current to leaving, and the incoming page is painted on top.
-  const layers = [
-    ...exiting.map((e) => (
-      <PageLayer key={e.key} enter="none" exit={e.dir} onExited={() => removeExiting(e.key)}>
+  const layers = order.map((key) => {
+    if (key === pathname) {
+      return (
+        <PageLayer key={key} enter={enter} exit={null} stack={undefined} onExited={() => {}}>
+          {children}
+        </PageLayer>
+      );
+    }
+    const i = exiting.findIndex((e) => e.key === key);
+    const e = exiting[i];
+    return (
+      <PageLayer key={key} enter="none" exit={e.dir} stack={i - exiting.length} onExited={() => removeExiting(key)}>
         {e.children}
       </PageLayer>
-    )),
-    <PageLayer key={pathname} enter={enter} exit={null} onExited={() => {}}>
-      {children}
-    </PageLayer>,
-  ];
+    );
+  });
   /* eslint-enable react-hooks/refs */
 
   // overflow-hidden clips both pages while they cross; relative gives the
   // leaving (absolutely positioned) page a stable containing block.
-  return <div className="relative overflow-hidden">{layers}</div>;
+  return (
+    <div ref={containerRef} className="relative overflow-hidden">
+      {layers}
+    </div>
+  );
 }
