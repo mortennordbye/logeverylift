@@ -10,7 +10,7 @@ import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
 import { getPrograms } from "@/lib/actions/programs";
 import NewWorkoutClient from "@/components/features/NewWorkoutClient";
 import { requireSession } from "@/lib/utils/session";
-import Link from "next/link";
+import { BackLink } from "@/components/ui/BackLink";
 
 export default async function NewWorkoutPage() {
   await requireSession();
@@ -26,9 +26,7 @@ export default async function NewWorkoutPage() {
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-6 pb-2 shrink-0">
-        <Link href="/" className="text-primary text-sm font-medium">
-          &lt; Home
-        </Link>
+        <BackLink fallback={{ href: "/", label: "Home" }} />
         <span className="w-16" />
       </div>
 
