@@ -327,41 +327,50 @@ test("Back during a slide turns the page around where it is", async ({ page }) =
   await expect(page.locator(".page-layer")).toHaveCount(1);
 
   // In the page, not through Playwright, so Back lands while the slide runs:
-  // tap Settings, and as soon as /more has slid 30px, tap Back.
+  // tap Settings, and as soon as /more has started to slide, tap Back. When
+  // /more turns current again, read its state in the same task as the
+  // commit, so a slow frame cannot hide the difference.
   const result = await page.evaluate(
     () =>
-      new Promise<{ moved: number; before: number; after: number[] }>((resolve) => {
+      new Promise<{ moved: number; before: number; at: number; turning: boolean }>((resolve) => {
         const more = document.querySelector<HTMLElement>(".page-layer")!;
         let moved = 0;
-        const observer = new MutationObserver((records) => {
-          for (const r of records) {
-            for (const n of Array.from(r.removedNodes)) if (n === more && more.isConnected) moved++;
-          }
-        });
-        observer.observe(more.parentElement!, { childList: true });
         const tx = () => {
           const m = getComputedStyle(more).transform.match(/matrix\(([^)]+)\)/);
           return m ? parseFloat(m[1].split(",")[4]) : 0;
         };
+        let before = 0;
+        const done = (at: number, turning: boolean) => {
+          children.disconnect();
+          slide.disconnect();
+          resolve({ moved, before, at, turning });
+        };
+        const children = new MutationObserver((records) => {
+          for (const r of records) {
+            for (const n of Array.from(r.removedNodes)) if (n === more && more.isConnected) moved++;
+          }
+          if (!more.isConnected) done(0, false);
+        });
+        children.observe(more.parentElement!, { childList: true });
+        // A page that turns around has a transform transition running from
+        // where it was. A moved node starts none: it snaps to rest.
+        const slide = new MutationObserver(() => {
+          if (more.dataset.slide !== "in") return;
+          const turning = more
+            .getAnimations()
+            .some((a) => (a as CSSTransition).transitionProperty === "transform");
+          done(tx(), turning);
+        });
+        slide.observe(more, { attributes: true, attributeFilter: ["data-slide"] });
         Array.from(document.querySelectorAll<HTMLAnchorElement>("a"))
           .find((a) => /Settings/.test(a.textContent ?? ""))!
           .click();
-        let before = 0;
-        const after: number[] = [];
         const waitToGoBack = () => {
           const back = document.querySelector<HTMLElement>('.page-layer:last-child [data-testid="back-link"]');
-          if (location.pathname === "/settings" && back && Math.abs(tx()) > 30) {
+          if (location.pathname === "/settings" && back && Math.abs(tx()) > 1) {
             before = tx();
             back.click();
-            requestAnimationFrame(sampleBack);
           } else requestAnimationFrame(waitToGoBack);
-        };
-        const sampleBack = () => {
-          if (location.pathname === "/more" && more.dataset.slide === "in") after.push(tx());
-          if (after.length >= 3 || !more.isConnected) {
-            observer.disconnect();
-            resolve({ moved, before, after });
-          } else requestAnimationFrame(sampleBack);
         };
         requestAnimationFrame(waitToGoBack);
       }),
@@ -369,9 +378,7 @@ test("Back during a slide turns the page around where it is", async ({ page }) =
 
   console.log(`TRANSITION back mid-slide: ${JSON.stringify(result)}`);
   expect(result.moved, "the page coming back keeps its place in the DOM").toBe(0);
-  // It turns around from where it was: the first frames after Back still
-  // show it off to the left, not snapped to rest.
-  expect(result.after.length).toBeGreaterThan(0);
-  expect(Math.abs(result.after[0]), "no snap to rest").toBeGreaterThan(10);
+  expect(result.turning, "it turns around from where it was, no snap to rest").toBe(true);
+  expect(Math.abs(result.at)).toBeGreaterThan(1);
   await expect(page.locator(".page-layer")).toHaveCount(1);
 });
