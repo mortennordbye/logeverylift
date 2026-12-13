@@ -46,12 +46,19 @@ const nextConfig: NextConfig = {
     return [{ source: "/more/prs", destination: "/more/metrics?tab=records", permanent: false }];
   },
 
-  // Cache dynamic page payloads in the client-side router cache for 30 seconds.
-  // Navigating back to a recently visited tab shows data instantly without
-  // hitting the server again.
+  // The client router keeps a page the user saw for 5 minutes, so opening it
+  // again (a program from the list, say) shows it at once with no fetch and no
+  // skeleton. Back already reads the cache at any age, and the tabs prefetch
+  // their pages in full for 5 minutes (`static`, default 300), so this is for
+  // pushes to other pages. A save in the app clears the whole cache (a Server
+  // Action that revalidates), and so does the refresh when the app comes back
+  // after a minute away (ForegroundRefresh), which picks up changes made
+  // elsewhere: another phone, the coach over MCP. A background job's change
+  // (a Garmin import) can take up to 5 minutes to show on a page opened again
+  // while the app stays open. e2e/router-cache.spec.ts.
   experimental: {
     staleTimes: {
-      dynamic: 30,
+      dynamic: 300,
     },
   },
 };
