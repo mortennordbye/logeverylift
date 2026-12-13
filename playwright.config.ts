@@ -49,6 +49,12 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // No service worker (public/sw.js) unless a spec asks for one. In WebKit,
+    // once a worker controls the page, page.route and context.route no longer
+    // see the page's requests, even those the worker leaves to the network,
+    // and many specs hold or rewrite requests. e2e/service-worker.spec.ts and
+    // e2e/stale-bundle.spec.ts turn it on.
+    serviceWorkers: "block",
   },
   webServer: {
     command: "pnpm e2e:serve",

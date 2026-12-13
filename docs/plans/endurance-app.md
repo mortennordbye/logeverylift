@@ -140,8 +140,8 @@ training limits that use load (D2).
 
 ### 1.5 Offline and browser storage
 
-- The service worker precaches the build and uses Serwist's default runtime caching
-  (`src/app/sw.ts:41-45`). Logged sets queue offline under `pendingMutationQueue`
+- The service worker (`public/sw.js`) caches only the build's static files under
+  `/_next/static/`; pages and data come from the network. Logged sets queue offline under `pendingMutationQueue`
   (`src/contexts/pending-queue-context.tsx:73`).
 - The privacy inventory lists every localStorage key (`docs/privacy/data-inventory.md:41`);
   `clearLocalUserData` empties them on sign-out (`src/lib/utils/local-data.ts:22`).

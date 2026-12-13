@@ -18,10 +18,18 @@ import { openFirstExercise, openWorkout, waitForLiveSession } from "./helpers";
  * POST until the page reloads, and the real server answers it. The set must
  * reach the database after the app reloads itself.
  */
-test("a set logged across a deploy is saved once the app has reloaded", async ({ page }) => {
+// In Chromium the app's service worker (public/sw.js) is in control, as on a
+// phone, so the reload first asks it to update. Not in WebKit: there the route
+// below no longer sees the page's requests once a worker controls the page.
+test.use({ serviceWorkers: async ({ browserName }, provide) => provide(browserName === "chromium" ? "allow" : "block") });
+
+test("a set logged across a deploy is saved once the app has reloaded", async ({ page, browserName }) => {
   await openWorkout(page);
   await openFirstExercise(page);
   await waitForLiveSession(page);
+  if (browserName === "chromium") {
+    await page.waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, { timeout: 15_000 });
+  }
   const sessionId = await page.evaluate(
     () => JSON.parse(localStorage.getItem("activeWorkout") ?? "{}").sessionId as number,
   );

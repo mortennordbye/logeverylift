@@ -94,10 +94,10 @@ function reloadedJustNow(): boolean {
  * under way, "later" when it holds off for now (see RELOAD_GUARD_MS), and
  * "failed" after MAX_STALE_RELOADS reloads that did not help.
  *
- * The reload is enough on its own: the Service Worker serves page navigations
- * network-first and JS chunks by content-hashed URL, so the new HTML brings
- * new chunk URLs that the old cache can't answer. Asking the worker to update
- * first just swaps the cached shell sooner.
+ * The reload is enough on its own: the Service Worker (public/sw.js) leaves
+ * pages to the network and caches only content-hashed static files, so the
+ * new page names new chunk URLs that the old cache can't answer. Asking the
+ * worker to update first just loads the newest worker sooner.
  */
 export function reloadForFreshBundle(): "reloading" | "later" | "failed" {
   if (typeof window === "undefined") return "later";
