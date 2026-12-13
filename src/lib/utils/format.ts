@@ -260,3 +260,12 @@ export function buildSetSummary(sets: ProgramSet[], isTimed = false): string {
     ? tokens.slice(0, 3).join("; ") + "; ..."
     : tokens.join("; ");
 }
+
+/** "45 s", "5 min", "1 min 30 s": a time with no colon, for push text
+ * (the rest alert and the ride pushes). */
+export function pushTime(seconds: number): string {
+  if (seconds < 60) return `${seconds} s`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return s === 0 ? `${m} min` : `${m} min ${s} s`;
+}
