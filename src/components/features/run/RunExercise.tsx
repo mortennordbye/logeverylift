@@ -288,6 +288,7 @@ export function RunExercise({
             </p>
             <Link
               href={data.liveRun ? `${pathname}?ride=1` : data.otherLive!.href}
+              replace={data.liveRun}
               onClick={() => armRide()}
               className="min-h-12 rounded-2xl bg-brand-fill px-4 text-base font-semibold text-white inline-flex items-center justify-center active:opacity-80"
             >
@@ -305,7 +306,7 @@ export function RunExercise({
               Start run
             </button>
             {/* Hidden while a run runs (4.3). */}
-            <Link href={`${pathname}?hand=1`} className="min-h-11 inline-flex items-center justify-center text-sm font-medium text-primary active:opacity-70">
+            <Link href={`${pathname}?hand=1`} replace className="min-h-11 inline-flex items-center justify-center text-sm font-medium text-primary active:opacity-70">
               Log by hand
             </Link>
           </>

@@ -140,7 +140,10 @@ Writing a spec:
   of a request cancelled by a page load the spec itself started. A request the
   app cancels on its own still fails the spec, and so does an unhandled
   rejection. Do not widen the filter; fix the app or wait for its writes before
-  navigating (`tapAndSave`, `trackActions`).
+  navigating (`tapAndSave`, `trackActions`). It also **fails the spec on a
+  history push that makes Back loop**: a push of the page the app is on, or of
+  a page above it (`isLoopPush` in `src/lib/utils/back-nav.ts`). Fix the app
+  (refresh in place, `replace`, `useReturnTo`), not the rule.
 - Find elements by role and accessible name (`getByRole("button", { name: "Log set 1" })`),
   or by `data-testid` where there is no good name (`set-row`, `exercise-row`).
   Never by Tailwind classes. Adding an `aria-label` to an unlabeled button is

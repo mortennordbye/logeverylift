@@ -337,7 +337,7 @@ test("1c: a run ended early shows its results, then the summary asks why, and Ru
   await expect.poll(async () => (await testDb().select().from(rides).where(eq(rides.userId, s.userId)))[0]?.endReason).toBe("time");
 
   // Run again opens the run page, where the mode can change, then Start run starts the new run.
-  await page.getByTestId("summary-run-again").click();
+  await visible(page, "summary-run-again").click();
   await expect(visible(page, "run-exercise")).toBeVisible();
   await page.getByRole("button", { name: "Start run" }).click();
   await expect(page.getByTestId("run-count")).toBeVisible();
@@ -385,7 +385,7 @@ test("1d: a one-step run ended by mistake: a tap on End ends nothing, a hold end
   expect(await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).toHaveLength(1);
 
   await page.goto(`/programs/${s.programId}/workout/exercises/${s.peId}`);
-  await page.getByTestId("summary-run-again").click();
+  await visible(page, "summary-run-again").click();
   await expect(visible(page, "run-exercise")).toBeVisible();
   await visible(page, "run-mode").getByRole("button", { name: "Treadmill" }).click();
   await page.getByRole("button", { name: "Start run" }).click();
@@ -438,7 +438,7 @@ test("1f: Run again after a finished run starts a new workout; the finished one 
   await page.getByTestId("results-done").click();
   await expect(visible(page, "run-summary-screen")).toContainText("Run done");
 
-  await page.getByTestId("summary-run-again").click();
+  await visible(page, "summary-run-again").click();
   await expect(visible(page, "run-exercise")).toBeVisible();
   await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).length).toBe(2);
   await waitForLiveSession(page);

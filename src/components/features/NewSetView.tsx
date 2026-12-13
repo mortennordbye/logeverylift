@@ -1,6 +1,7 @@
 "use client";
 
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { useReturnTo } from "@/components/ui/BackLink";
 import { useToast } from "@/contexts/toast-context";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { addProgramSet } from "@/lib/actions/programs";
@@ -13,7 +14,6 @@ import { disciplineConfig, type Discipline } from "@/lib/utils/discipline";
 import type { SetType } from "@/lib/validators/workout";
 import type { ProgramSet } from "@/types/workout";
 import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 // Interpolates orange → yellow → green across the range
@@ -69,7 +69,7 @@ export function NewSetView({
   equipment = null,
   weightStack = null,
 }: Props) {
-  const router = useRouter();
+  const returnTo = useReturnTo();
   const cfg = disciplineConfig(discipline);
   const units = useUnits();
   const unit = fieldUnit(cfg.inputUnit, units);
@@ -196,7 +196,9 @@ export function NewSetView({
       showToast({ variant: "error", message: "Couldn't add the set — try again" });
       return;
     }
-    router.push(
+    // Back to the sets it came from (a pop), not a push of them: a push left
+    // this form in history behind the list.
+    returnTo(
       isWorkout
         ? `/programs/${programId}/workout/exercises/${programExerciseId}?edit=true`
         : `/programs/${programId}/exercises/${programExerciseId}?edit=true`

@@ -1,4 +1,5 @@
 import { test as base, expect } from "@playwright/test";
+import { isLoopPush } from "../../src/lib/utils/back-nav";
 import { authFile, e2eUser, signUpClientIp } from "./env";
 import { closeResetPool, resetE2EUser } from "./reset";
 
@@ -12,8 +13,13 @@ import { closeResetPool, resetE2EUser } from "./reset";
  *   while the feature behind it is dead, and no assertion about the UI notices.
  *   That is the class of bug that used to pass the suite and then break in a
  *   real workout.
+ * - **failOnLoopPush** fails the spec when the app pushes a history entry for
+ *   the page it is on, or for a page above it (`isLoopPush` in
+ *   src/lib/utils/back-nav.ts). Back then loops between the two. A set delete
+ *   that pushed its own list made the program's Back loop (PR #330); this
+ *   catches the pattern in every flow the suite walks, not only in Back specs.
  */
-export const test = base.extend<{ resetData: void; failOnPageError: void }, { resetPool: void }>({
+export const test = base.extend<{ resetData: void; failOnPageError: void; failOnLoopPush: void }, { resetPool: void }>({
   resetPool: [
     async ({}, use) => {
       await use();
@@ -121,6 +127,39 @@ export const test = base.extend<{ resetData: void; failOnPageError: void }, { re
       });
       await use();
       expect(errors, "uncaught exceptions in the page").toEqual([]);
+    },
+    { auto: true },
+  ],
+  failOnLoopPush: [
+    async ({ context }, use) => {
+      const loops: string[] = [];
+      await context.exposeBinding("__e2ePush", (_source, from: string, to: string) => {
+        if (isLoopPush(from, to)) loops.push(`${from} → ${to}`);
+      });
+      // Runs before the app's own scripts, so the app's history tag script
+      // (nav-history.ts) wraps this wrapper and every router push passes here.
+      await context.addInitScript(() => {
+        const h = window.history;
+        const push = h.pushState;
+        h.pushState = function (data: unknown, unused: string, url?: string | URL | null) {
+          if (url != null) {
+            const to = new URL(String(url), location.href);
+            if (to.origin === location.origin) {
+              void (window as unknown as { __e2ePush: (from: string, to: string) => Promise<void> }).__e2ePush(
+                location.pathname + location.search,
+                to.pathname + to.search,
+              );
+            }
+          }
+          return push.call(h, data, unused, url);
+        };
+      });
+      await use();
+      expect(
+        loops,
+        "Back loop: the app pushed a page that is already behind it in history. " +
+          "Refresh the same page in place (router.refresh), and leave for a page above with BackLink, useReturnTo or router.replace",
+      ).toEqual([]);
     },
     { auto: true },
   ],

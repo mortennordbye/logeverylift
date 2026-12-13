@@ -14,7 +14,7 @@ const replace = vi.fn();
 const refresh = vi.fn();
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh, push }), usePathname: () => "/programs/1/workout/exercises/2" }));
-vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => <span>Workout</span> }));
+vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => <span>Workout</span>, useReturnTo: () => vi.fn() }));
 vi.mock("@/lib/actions/rides", () => ({ startRide: vi.fn() }));
 vi.mock("@/lib/actions/ride-garmin", () => ({ undoRideGarminFill: vi.fn(), pickRideGarminActivity: vi.fn() }));
 vi.mock("@/lib/actions/ride-ftp", () => ({ saveRideFtp: vi.fn() }));

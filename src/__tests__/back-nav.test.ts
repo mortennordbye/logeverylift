@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backLabelFor, planLeave, resolveBack, returnsByPop } from "@/lib/utils/back-nav";
+import { backLabelFor, isLoopPush, planLeave, resolveBack, returnsByPop } from "@/lib/utils/back-nav";
 
 const MORE = { href: "/more", label: "More" };
 
@@ -173,5 +173,40 @@ describe("planLeave", () => {
   it("covers the pages under the record but not a record that shares a prefix", () => {
     expect(planLeave(["/seasons/5/history", "/seasons/5", "/cycles"], "/cycles", SEASON)).toEqual({ kind: "pop", steps: 3 });
     expect(planLeave(["/seasons/55", "/cycles"], "/cycles", SEASON)).toEqual({ kind: "replace" });
+  });
+});
+
+describe("isLoopPush", () => {
+  it("flags a push of the same page, also with another query", () => {
+    // The set delete that made the program's Back loop (PR #330).
+    expect(isLoopPush("/programs/7/exercises/3", "/programs/7/exercises/3?edit=true")).toBe(true);
+    expect(isLoopPush("/programs/7", "/programs/7")).toBe(true);
+  });
+
+  it("flags a push of a page above that has a Back control", () => {
+    expect(isLoopPush("/programs/7/add-exercise", "/programs/7?editing=true")).toBe(true);
+    expect(isLoopPush("/planned/12/play", "/planned/12")).toBe(true);
+  });
+
+  it("lets a push go to a page below, beside or elsewhere", () => {
+    expect(isLoopPush("/programs/7", "/programs/7/exercises/3")).toBe(false);
+    expect(isLoopPush("/programs/7/exercises/3", "/programs/7/exercises/4")).toBe(false);
+    expect(isLoopPush("/programs/7/exercises/3", "/exercises/9")).toBe(false);
+    expect(isLoopPush("/programs/70", "/programs/7")).toBe(false);
+  });
+
+  it("lets a push go to a tab page, which has no Back control", () => {
+    expect(isLoopPush("/programs/7", "/programs")).toBe(false);
+    expect(isLoopPush("/more/metrics", "/more")).toBe(false);
+    expect(isLoopPush("/cycles/4", "/cycles")).toBe(false);
+    expect(isLoopPush("/history/5", "/")).toBe(false);
+  });
+
+  it("lets a sign-in or welcome page push itself, as its language switch does", () => {
+    expect(isLoopPush("/welcome?token=a", "/welcome?lang=no&token=a")).toBe(false);
+  });
+
+  it("ignores URLs outside the app", () => {
+    expect(isLoopPush("/programs/7", "https://example.com/programs/7")).toBe(false);
   });
 });

@@ -18,7 +18,7 @@ import { RideDoneChart, RideZoneBar } from "@/components/features/bike/RideProfi
 import { RunEndReason } from "@/components/features/run/RunEndReason";
 import { RunTestLine } from "@/components/features/run/RunTestLine";
 import type { RunTestView } from "@/lib/utils/run-test";
-import { BackLink } from "@/components/ui/BackLink";
+import { BackLink, useReturnTo } from "@/components/ui/BackLink";
 import type { EndReason } from "@/db/schema/rides";
 import type { RideGarminView } from "@/lib/ride-garmin";
 import type { RunSummary as Summary } from "@/lib/utils/run-results";
@@ -63,6 +63,7 @@ export function RunSummary({
   thresholdTest?: RunTestView | null;
 }) {
   const pathname = usePathname();
+  const returnTo = useReturnTo();
   const addHref = `${pathname}?results=1`;
   const s = summary;
   const cols = Math.min(3, s.tiles.length);
@@ -214,6 +215,7 @@ export function RunSummary({
         {runAgainHref && (
           <Link
             href={runAgainHref}
+            replace
             className="min-h-12 rounded-2xl bg-muted px-4 text-base font-semibold inline-flex items-center justify-center active:opacity-70"
             data-testid="summary-run-again"
           >
@@ -222,6 +224,13 @@ export function RunSummary({
         )}
         <Link
           href={saveTheRun ? `${pathname}?ride=1` : doneHref}
+          replace={saveTheRun}
+          // Done returns to the workout (a pop when it is the page before), never a push of it.
+          onClick={(e) => {
+            if (saveTheRun) return;
+            e.preventDefault();
+            returnTo(doneHref);
+          }}
           className="min-h-12 rounded-2xl bg-brand-fill px-4 text-base font-semibold text-white inline-flex items-center justify-center active:opacity-80"
           data-testid="summary-done"
         >

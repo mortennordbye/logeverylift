@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/history" }));
-vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => <span>Back</span> }));
+vi.mock("@/components/ui/BackLink", () => ({ BackLink: () => <span>Back</span>, useReturnTo: () => vi.fn() }));
 const pickRideGarminActivity = vi.fn();
 vi.mock("@/lib/actions/ride-garmin", () => ({ undoRideGarminFill: vi.fn(), pickRideGarminActivity: (d: unknown) => pickRideGarminActivity(d) }));
 
