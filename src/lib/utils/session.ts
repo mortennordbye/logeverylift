@@ -70,5 +70,5 @@ export function assertOwner<T extends { userId: string }>(
  * without triggering a redirect.
  */
 export async function getOptionalSession() {
-  return auth.api.getSession({ headers: await headers() });
+  return getSessionCached();
 }
