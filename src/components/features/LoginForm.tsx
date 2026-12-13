@@ -3,6 +3,7 @@
 import { authClient } from "@/lib/auth-client";
 import { signInRedirect } from "@/lib/utils/sign-in-redirect";
 import { Loader2 } from "lucide-react";
+import { HydratedFieldset } from "@/components/ui/HydratedFieldset";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -47,70 +48,72 @@ function LoginFormContent() {
   }
 
   return (
-    <form method="post" onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-2">
-        <label htmlFor="email" className="text-sm font-medium">
-          Email
-        </label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
-        />
-      </div>
+    <form method="post" onSubmit={handleSubmit}>
+      <HydratedFieldset className="space-y-4">
+        <div className="space-y-2">
+          <label htmlFor="email" className="text-sm font-medium">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
+          />
+        </div>
 
-      <div className="space-y-2">
-        <label htmlFor="password" className="text-sm font-medium">
-          Password
-        </label>
-        <input
-          id="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
-        />
-      </div>
+        <div className="space-y-2">
+          <label htmlFor="password" className="text-sm font-medium">
+            Password
+          </label>
+          <input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
+          />
+        </div>
 
-      {error && (
-        <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-base font-semibold text-primary-foreground active:opacity-80 disabled:opacity-50 transition-opacity"
-      >
-        {loading ? (
-          <>
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Signing in…
-          </>
-        ) : (
-          "Sign In"
+        {error && (
+          <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </p>
         )}
-      </button>
 
-      <p className="text-center text-sm text-muted-foreground">
-        New here?{" "}
-        <Link
-          href={inviteToken ? `/signup?token=${encodeURIComponent(inviteToken)}` : "/signup"}
-          className="text-primary font-medium"
+        <button
+          type="submit"
+          disabled={loading}
+          className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-base font-semibold text-primary-foreground active:opacity-80 transition-opacity ${loading ? "opacity-50" : ""}`}
         >
-          Create account
-        </Link>
-      </p>
+          {loading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin" />
+              Signing in…
+            </>
+          ) : (
+            "Sign In"
+          )}
+        </button>
+
+        <p className="text-center text-sm text-muted-foreground">
+          New here?{" "}
+          <Link
+            href={inviteToken ? `/signup?token=${encodeURIComponent(inviteToken)}` : "/signup"}
+            className="text-primary font-medium"
+          >
+            Create account
+          </Link>
+        </p>
+      </HydratedFieldset>
     </form>
   );
 }
