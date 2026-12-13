@@ -1,8 +1,6 @@
-import { db } from "@/db";
-import { users } from "@/db/schema";
 import { CONSENT_VERSION, LEGAL_VERSION, legalVersionBefore } from "@/lib/constants/legal";
+import { getUserRow } from "@/lib/user-settings";
 import type { requireSession } from "@/lib/utils/session";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 // Both boxes must be ticked: the terms, and explicit consent to health data
@@ -28,10 +26,7 @@ export function consentRecord(now = new Date()) {
  */
 export async function needsTermsConsent(session: Awaited<ReturnType<typeof requireSession>>) {
   if ((session.session as { impersonatedBy?: string | null }).impersonatedBy) return false;
-  const [row] = await db
-    .select({ termsVersion: users.termsVersion })
-    .from(users)
-    .where(eq(users.id, session.user.id));
+  const row = await getUserRow(session.user.id);
   return !row?.termsVersion || legalVersionBefore(row.termsVersion, CONSENT_VERSION);
 }
 
@@ -41,9 +36,6 @@ export async function needsTermsConsent(session: Awaited<ReturnType<typeof requi
  */
 export async function needsPolicyNotice(session: Awaited<ReturnType<typeof requireSession>>) {
   if ((session.session as { impersonatedBy?: string | null }).impersonatedBy) return false;
-  const [row] = await db
-    .select({ policySeenVersion: users.policySeenVersion })
-    .from(users)
-    .where(eq(users.id, session.user.id));
+  const row = await getUserRow(session.user.id);
   return row?.policySeenVersion !== LEGAL_VERSION;
 }
