@@ -123,3 +123,78 @@ describe("ViewportFix on focusout", () => {
     expect(scrollTo).toHaveBeenCalled();
   });
 });
+
+/**
+ * On iOS the visual viewport can resize before the keyboard is fully open, and
+ * then not again. A height read at that first resize is too small, so the field
+ * was lifted too little and stayed half behind the keyboard.
+ */
+describe("ViewportFix keyboard height", () => {
+  let vv: EventTarget & { height: number; offsetTop: number };
+  let scrollBy: ReturnType<typeof vi.fn>;
+  let input: HTMLInputElement;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+      fn(0);
+      return 0;
+    });
+    vi.stubGlobal("innerHeight", 800);
+    vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 });
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+
+    const list = document.createElement("div");
+    list.style.overflowY = "auto";
+    scrollBy = vi.fn();
+    list.scrollBy = scrollBy as unknown as typeof list.scrollBy;
+    input = document.createElement("input");
+    input.getBoundingClientRect = () => ({ top: 650, bottom: 700 }) as DOMRect;
+    list.appendChild(input);
+    document.body.appendChild(list);
+    render(<ViewportFix />);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+    document.documentElement.style.removeProperty("--kb-height");
+  });
+
+  const kbVar = () => document.documentElement.style.getPropertyValue("--kb-height");
+
+  it("uses the final height when the keyboard grows after the last resize", () => {
+    input.focus();
+    vv.height = 600; // keyboard partly open: 200 px
+    vv.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(200);
+    vv.height = 450; // fully open: 350 px, and no resize event
+    vi.advanceTimersByTime(300);
+
+    expect(kbVar()).toBe("350px");
+    // The field's bottom (700) goes 16 px above the keyboard top (450).
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 266, behavior: "smooth" });
+  });
+
+  it("lifts a field that gets focus while the keyboard is already open", () => {
+    vv.height = 450;
+    input.focus();
+    vi.advanceTimersByTime(300);
+
+    expect(kbVar()).toBe("350px");
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 266, behavior: "smooth" });
+  });
+
+  it("does not move a field that is already above the keyboard", () => {
+    input.getBoundingClientRect = () => ({ top: 100, bottom: 150 }) as DOMRect;
+    input.focus();
+    vv.height = 450;
+    vv.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(400);
+
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
