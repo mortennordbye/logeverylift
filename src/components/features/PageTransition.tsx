@@ -89,7 +89,24 @@ function PageLayer({
     setArrived(true);
   }, [arrived]);
 
+  // A leaving page is taken out of flow where it stands, so the two pages do
+  // not stack vertically while they cross. Here, in its own layout effect,
+  // so it is done before the effects of the page that comes in after it:
+  // those measure their parts, and autoFocus scrolls to them. A page that
+  // comes back goes into flow again in PageTransition's effect, after this.
   const leaving = exit !== null;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !leaving) return;
+    const { offsetTop, offsetLeft, offsetWidth, offsetHeight } = el;
+    Object.assign(el.style, {
+      position: "absolute",
+      top: `${offsetTop}px`,
+      left: `${offsetLeft}px`,
+      width: `${offsetWidth}px`,
+      height: `${offsetHeight}px`,
+    });
+  }, [leaving]);
 
   // A leaving page is removed when its slide ends (onTransitionEnd below), or
   // is cancelled, or at the latest a little after the slide's time: the
@@ -230,25 +247,14 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
     shownRef.current = { path: pathname, enter, children, exiting, order };
   });
 
-  // A leaving page is taken out of flow where it stands, so the two pages do
-  // not stack vertically while they cross; a page that comes back before it
-  // is gone goes into flow again. Here, after every layer's commit, and in
-  // this order: a page that comes back sits before the one it sends away, so
-  // putting it into flow first would push that one down before it is measured.
+  // Back to a page before it was gone: into flow again. Here, after every
+  // layer's layout effects: the page that comes back sits before the one it
+  // sends away, so putting it into flow first would push that one down
+  // before it is measured (PageLayer).
   const containerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const els = Array.from(containerRef.current?.children ?? []) as HTMLElement[];
-    const isOut = (el: HTMLElement) => el.dataset.slide?.startsWith("out-") ?? false;
-    const goingOut = els.filter((el) => isOut(el) && el.style.position !== "absolute");
-    const comingBack = els.filter((el) => !isOut(el) && el.style.position === "absolute");
-    const places = goingOut.map((el) => ({
-      top: `${el.offsetTop}px`,
-      left: `${el.offsetLeft}px`,
-      width: `${el.offsetWidth}px`,
-      height: `${el.offsetHeight}px`,
-    }));
-    goingOut.forEach((el, i) => Object.assign(el.style, { position: "absolute", ...places[i] }));
-    for (const el of comingBack) {
+    for (const el of Array.from(containerRef.current?.children ?? []) as HTMLElement[]) {
+      if (el.dataset.slide?.startsWith("out-") || el.style.position !== "absolute") continue;
       Object.assign(el.style, { position: "", top: "", left: "", width: "", height: "" });
     }
   });

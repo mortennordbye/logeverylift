@@ -3,7 +3,7 @@ import { PageTransition } from "@/components/features/PageTransition";
 import { consumeHistoryNav, consumeNavIntent } from "@/lib/utils/nav-intent";
 import { act, render } from "@testing-library/react";
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { useContext } from "react";
+import { useContext, useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -269,5 +269,31 @@ describe("PageTransition", () => {
     } finally {
       Object.defineProperty(HTMLElement.prototype, "offsetTop", offsetTop);
     }
+  });
+
+  it("the incoming page's own layout effects already see the leaving page out of flow", () => {
+    // Its effects measure where its parts sit, and autoFocus scrolls to them:
+    // with the old page still in flow above, all of that is one page too low.
+    const seen: string[] = [];
+    function Probe() {
+      useLayoutEffect(() => {
+        seen.push(layers(document.body).map((l) => l.style.position || "flow").join(","));
+      }, []);
+      return null;
+    }
+    pathname = "/programs";
+    const ui = (path: string) => (
+      <Ctx.Provider value={{ page: path }}>
+        <PageTransition>
+          <Slot />
+          <Probe />
+        </PageTransition>
+      </Ctx.Provider>
+    );
+    const { rerender } = render(ui("/programs"));
+    pathname = "/programs/1";
+    act(() => rerender(ui("/programs/1")));
+
+    expect(seen).toEqual(["flow", "absolute,flow"]);
   });
 });
