@@ -3,6 +3,7 @@ import { ForegroundRefresh } from "@/components/features/ForegroundRefresh";
 import { ImpersonationBanner } from "@/components/features/ImpersonationBanner";
 import { OnboardingTutorialLoader } from "@/components/features/OnboardingTutorialLoader";
 import { PageTransition } from "@/components/features/PageTransition";
+import { ServiceWorkerRegistrar } from "@/components/features/ServiceWorkerRegistrar";
 import { StaleWorkoutHealer } from "@/components/features/StaleWorkoutHealer";
 import { UserSettingsLoader } from "@/components/features/UserSettingsLoader";
 import { ViewportFix } from "@/components/features/ViewportFix";
@@ -100,6 +101,7 @@ export default function RootLayout({
           </div>
           <ViewportFix />
           <ForegroundRefresh />
+          <ServiceWorkerRegistrar />
           <ImpersonationBanner />
           <ToastProvider>
             <PendingQueueProvider>

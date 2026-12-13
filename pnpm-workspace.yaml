@@ -6,5 +6,5 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
 overrides:
-  # GHSA-mrhx-c7xc-m3w5. @serwist/build pins an older zod 4.
+  # GHSA-mrhx-c7xc-m3w5: no older zod 4 comes back in through a dependency.
   'zod@>=4.0.0 <4.6.6': ^4.6.6

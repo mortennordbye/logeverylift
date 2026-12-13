@@ -497,7 +497,7 @@ Sizes below are rough and from memory. Measure each with the bundle analyser in 
 - One Client Component per engine (*new*): `src/components/charts/StreamChart.tsx` (`uplot`), `src/components/charts/EChart.tsx` (`echarts`), `src/components/charts/RouteMap.tsx` (`maplibre-gl`). Each is loaded with `next/dynamic` and `ssr: false`, and each imports its library inside.
 - Tabs load what they use: Today loads `uplot`; Load, Sleep and Trends load `echarts`; Activities loads `echarts` for the heatmap; the deep view loads `uplot`, then `echarts` and the map when they scroll into view.
 - Each chart has a skeleton of the same height, so nothing jumps when the library arrives.
-- The service worker (`src/app/sw.ts`) caches the chunks after first use, so the cost is paid once.
+- The service worker (`public/sw.js`) caches the chunks after first use, so the cost is paid once.
 - Check after phase A: the home page and the workout screen bundles must not grow.
 
 #### Shared code (all pure, unit tested)

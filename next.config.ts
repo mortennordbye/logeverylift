@@ -1,16 +1,6 @@
 import { withSentryConfig } from "@sentry/nextjs";
-import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
 import { MCP_RESOURCE_DOCS } from "./src/lib/mcp/resource-docs";
-
-// Configure Serwist for PWA functionality
-const withSerwist = withSerwistInit({
-  swSrc: "src/app/sw.ts",
-  swDest: "public/sw.js",
-  cacheOnNavigation: true,
-  reloadOnOnline: true,
-  disable: process.env.NODE_ENV === "development", // Disable in development for faster iteration
-});
 
 const nextConfig: NextConfig = {
   // Enable standalone output for Docker deployments
@@ -65,7 +55,7 @@ const nextConfig: NextConfig = {
 
 // Sentry build-time wrapper. Source maps upload only when SENTRY_AUTH_TOKEN is
 // set; otherwise this is a no-op. Org/project read from SENTRY_ORG / SENTRY_PROJECT.
-export default withSentryConfig(withSerwist(nextConfig), {
+export default withSentryConfig(nextConfig, {
   silent: !process.env.CI,
   org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT,

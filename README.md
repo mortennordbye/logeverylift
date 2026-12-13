@@ -144,7 +144,7 @@ make logs             # Attach to logs only
 | **Validation** | Zod — required on all Server Actions |
 | **Styling** | Tailwind CSS 4 |
 | **UI** | shadcn/ui + Lucide React |
-| **PWA** | Serwist (Service Workers) |
+| **PWA** | Service worker for static files (`public/sw.js`) |
 | **Testing** | Vitest |
 
 ---

@@ -88,12 +88,6 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **Unblocked by:** Access to Garmin's Training API (a partner program) and a decision on how a ride the watch ran maps back to the app's ride and its steps.
 - **Touchpoints:** `src/lib/utils/workout-steps.ts` (the step model), `src/lib/utils/ride-timeline.ts` (`buildRidePlan`), `src/lib/garmin/`.
 
-### The Serwist service worker is not built
-- **What:** `src/app/sw.ts` (Serwist precache and runtime caching) is never emitted: `next build` runs Turbopack, and `@serwist/next` hooks only into webpack, so there is no `public/sw.js` and no worker registers. The offline page caching that `docs/plans/endurance-app.md` and the privacy page describe does not run. Ride step alerts use their own push-only worker (`public/push-sw.js`, scope `/push/`) and do not depend on it.
-- **Why deferred:** Found while building ride step alerts; it is older than that change and out of its scope.
-- **Unblocked by:** A decision between `next build --webpack`, `@serwist/turbopack`, or dropping Serwist. Any of them needs an offline test, as turning on caching changes how every page loads.
-- **Touchpoints:** `src/app/sw.ts`, `next.config.ts`, `src/lib/utils/stale-bundle.ts` (`reloadForFreshBundle` asks the worker to update), `src/app/privacy/page.tsx` ("caches pages so the app works offline").
-
 ### AI coach hub: points from the screenshot review
 - **What:** Points a fresh review of the AI coach hub screens found on pages the hub only links to. Changes (`/more/assistants/changes`): a memory change shows the note text twice and cuts it at about 30 characters, and "grouped by conversation" is unclear when each card holds one change. The undo sheet says "Each plan Claude changed" when the change can be a note. Memory dates are ISO ("2026-11-15") while other pages use "15 Nov". Connection and Connect use the words MCP, custom connector, CLI and OAuth, and long addresses break inside words at 320 px. The "Ask Claude" card on the hub has no action, since the app cannot open a chat in the assistant. From the final design review: "Build my plan" and "Start this plan" are at the bottom of long scrolls and could sit in pinned bottom bars; the preview lists every set and kg where the mockup showed one line per day and a separate "Ask your coach" screen; the builder's chip labels (Strength, Intermediate, Barbell + rack) are longer than the mockup's; the hub could show its "More options" rows under a section label in place of a toggle; Connect could have per-app steps (Claude, ChatGPT) once checked against each app. The disabled Save button in the Memory sheet shows a lighter band in its middle third in screenshots, and Memory bylines say "Added by you" but only "Claude" for the assistant.
 - **Why deferred:** The owner's rule: new findings during a change go to the backlog. The hub change (docs/plans/ai-coach-hub.md) kept these pages' content as it was.
@@ -169,7 +163,7 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **What:** The guided player needs its page opened online once: one server render loads the workout, the targets and the units. After that it runs, and keeps its result, offline. A phone with no network that opens the app cold cannot start a session.
 - **Why deferred:** Decision 7 in `docs/plans/endurance-app.md` (section 17). Caching the page and its data for offline start needs a service worker strategy for these routes and a test that runs offline.
 - **Unblocked by:** A real need (a pool with no signal). Then precache today's `/planned/[id]/play` and `/pool` when the home card renders, or keep the player's data in the saved run.
-- **Touchpoints:** `src/app/sw.ts`, `src/app/planned/[id]/play/page.tsx`, `src/components/features/guided/useGuidedPlayer.ts`.
+- **Touchpoints:** `public/sw.js`, `src/app/planned/[id]/play/page.tsx`, `src/components/features/guided/useGuidedPlayer.ts`.
 
 ### Guided player: spoken cues
 - **What:** The player cues each step with beeps, a screen flash and a screen-reader line. A voice that reads the next step and its target ("Work, 10 minutes, 220 to 233 watts") would help when the phone is out of sight.
@@ -470,10 +464,10 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 
 ### Two Dependabot alerts with no fix inside current ranges
-- **What:** minimatch 9.0.9 and 10.2.4 are in the GHSA-g3hv-75wg-m249 range (fixed in minimatch 11.0.1). They come in through `glob` (from `@serwist/build` and `@sentry/bundler-plugins`), `@ts-morph/common` (from `shadcn`) and `@typescript-eslint/typescript-estree`. deepmerge 4.3.1 (from `shadcn`) has a low advisory with no patched release. All of these run at build or lint time only, not in the server.
+- **What:** minimatch 9.0.9 and 10.2.4 are in the GHSA-g3hv-75wg-m249 range (fixed in minimatch 11.0.1). They come in through `glob` (from `@sentry/bundler-plugins`), `@ts-morph/common` (from `shadcn`) and `@typescript-eslint/typescript-estree`. deepmerge 4.3.1 (from `shadcn`) has a low advisory with no patched release. All of these run at build or lint time only, not in the server.
 - **Why deferred:** Each fix is a major bump of a transitive package that its dependents do not allow. A pnpm override to minimatch 11 could break them, and dependency review rejects minimatch 10.2.6 as still vulnerable.
 - **Unblocked by:** Releases of `glob`, `@ts-morph/common` or `@typescript-eslint/typescript-estree` that accept minimatch 11, or a `shadcn` release without deepmerge. Then run `pnpm update --depth Infinity minimatch deepmerge`.
-- **Touchpoints:** `pnpm-lock.yaml`, `pnpm-workspace.yaml` (`overrides`), `package.json` (`shadcn`, `@serwist/next`, `@sentry/nextjs`).
+- **Touchpoints:** `pnpm-lock.yaml`, `pnpm-workspace.yaml` (`overrides`), `package.json` (`shadcn`, `@sentry/nextjs`).
 
 ### `@types/node` held at the Node 24 major
 - **What:** `.github/dependabot.yml` ignores `@types/node` 25 and later. Dependabot PR #174 (24 to 26) was closed.
