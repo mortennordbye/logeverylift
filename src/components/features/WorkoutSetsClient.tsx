@@ -774,11 +774,9 @@ export function WorkoutSetsClient({
     }
     // The finish would otherwise flush this override to a set that is gone.
     workoutSession?.removeOverride(setId);
-    router.push(
-      isWorkout
-        ? `/programs/${programId}/workout/exercises/${programExerciseId}?edit=true`
-        : `/programs/${programId}/exercises/${programExerciseId}?edit=true`,
-    );
+    // Refresh in place. A push of this page made a second history entry, and
+    // the program's Back then looped to this list (e2e/back-nav.spec.ts).
+    router.refresh();
   }
 
   /**
