@@ -4,12 +4,13 @@ import { applyChatProposal, declineChatProposal, loadCoachChat, type CoachChatVi
 import { CHAT_TEXT_MAX, chatCostLine, chatToolLabel, parseSse, type ChatTurnView } from "@/lib/utils/coach-chat";
 import { ChatCardLinesView } from "@/components/features/ChatCardLines";
 import { keepUnits } from "@/lib/utils/no-break";
+import { parseChatMarkdown, type ChatLine } from "@/lib/utils/chat-markdown";
 import { BackLink } from "@/components/ui/BackLink";
 import { useKeyboardHeight } from "@/components/ui/use-keyboard-height";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { ArrowLeftRight, ArrowUp, Check, Sparkles, Square } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 const SUGGESTIONS = ["What is on today?", "I did another sport today", "Was last week too hard?"];
 
@@ -198,7 +199,7 @@ export function CoachChatClient({ sessionId }: Props) {
             ) : (
               <div key={t.id} className="flex flex-col gap-2.5" data-testid="coach-chat-answer">
                 <CoachName />
-                {t.text && <p className="whitespace-pre-wrap text-base leading-relaxed">{t.text}</p>}
+                {t.text && <CoachText text={t.text} />}
                 {t.status === "failed" && <p className="text-sm text-muted-foreground">{t.text ? "This answer was cut off." : "The coach could not answer."}</p>}
                 {t.proposals.map((p, i) => (
                   <ProposalCard key={i} p={p} busy={busyCard === `${t.id}:${i}`} onDecide={(apply) => void decide(t.id, i, apply)} />
@@ -210,7 +211,7 @@ export function CoachChatClient({ sessionId }: Props) {
           {live && (
             <div className="flex flex-col gap-2" data-testid="coach-chat-live">
               <CoachName />
-              {live.text && <p className="whitespace-pre-wrap text-base leading-relaxed">{live.text}</p>}
+              {live.text && <CoachText text={live.text} />}
               {(live.tool || !live.text) && (
                 <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                   <span className="flex gap-[3px]" aria-hidden>
@@ -290,6 +291,35 @@ export function CoachChatClient({ sessionId }: Props) {
         )}
       </div>
     </>
+  );
+}
+
+/** A coach answer: paragraphs, lists and bold parts (src/lib/utils/chat-markdown.ts), never HTML. */
+function CoachText({ text }: { text: string }) {
+  const line = (spans: ChatLine) => spans.map((s, i) => (s.bold ? <strong key={i} className="font-semibold">{s.text}</strong> : s.text));
+  return (
+    <div className="flex flex-col gap-2.5 text-base leading-relaxed">
+      {parseChatMarkdown(text).map((b, i) =>
+        b.kind === "p" ? (
+          <p key={i}>
+            {b.lines.map((l, j) => (
+              <Fragment key={j}>
+                {j > 0 && <br />}
+                {line(l)}
+              </Fragment>
+            ))}
+          </p>
+        ) : b.kind === "ul" ? (
+          <ul key={i} className="flex list-disc flex-col gap-1 pl-5">
+            {b.items.map((l, j) => <li key={j}>{line(l)}</li>)}
+          </ul>
+        ) : (
+          <ol key={i} start={b.start} className="flex list-decimal flex-col gap-1 pl-5">
+            {b.items.map((l, j) => <li key={j}>{line(l)}</li>)}
+          </ol>
+        ),
+      )}
+    </div>
   );
 }
 

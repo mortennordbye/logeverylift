@@ -2,7 +2,7 @@
 import { CoachChatClient } from "@/components/features/CoachChatClient";
 import type { CoachChatView } from "@/lib/actions/coach-chat";
 import { sseEvent, type ChatTurnView } from "@/lib/utils/coach-chat";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -64,6 +64,17 @@ describe("CoachChatClient", () => {
     loadCoachChat.mockResolvedValue({ success: true, data: view([user(1, "Hi"), { id: 2, role: "assistant", text: "", status: "failed", proposals: [] }]) });
     render(<CoachChatClient sessionId={null} />);
     expect(await screen.findByText("The coach could not answer.")).toBeTruthy();
+  });
+
+  it("shows a saved answer with bold text and a list, not Markdown signs", async () => {
+    const text = "Du er uthvilt.\n\n**Hva slags prøve er det?**\n- **Eksamen:** Sov godt.\n- **Fysisk test:** Hopp over knebøyen.";
+    loadCoachChat.mockResolvedValue({ success: true, data: view([user(1, "Hi"), { id: 2, role: "assistant", text, status: "done", proposals: [] }]) });
+    render(<CoachChatClient sessionId={null} />);
+    const answer = await screen.findByTestId("coach-chat-answer");
+    expect(answer.textContent).not.toContain("**");
+    expect(within(answer).getByText("Hva slags prøve er det?").tagName).toBe("STRONG");
+    const items = within(answer).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent)).toEqual(["Eksamen: Sov godt.", "Fysisk test: Hopp over knebøyen."]);
   });
 
   it("keeps the message field above the keyboard once it is fully open", async () => {
