@@ -1,93 +1,44 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   consumeHistoryNav,
-  consumeProgrammaticBack,
+  consumeNavIntent,
   markProgrammaticBack,
+  markTabSwitch,
   resetNavIntent,
 } from "@/lib/utils/nav-intent";
-import {
-  getDepth,
-  getDirection,
-  resolveDirection,
-} from "@/lib/utils/page-transition";
-
-describe("getDepth", () => {
-  it("counts path segments, ignoring leading and trailing slashes", () => {
-    expect(getDepth("/")).toBe(0);
-    expect(getDepth("/history")).toBe(1);
-    expect(getDepth("/programs/4/workout")).toBe(3);
-    expect(getDepth("/programs/4/workout/exercises/9")).toBe(5);
-    expect(getDepth("/programs/4/workout/")).toBe(3);
-  });
-});
-
-describe("getDirection", () => {
-  it("returns none when the path has not changed", () => {
-    expect(getDirection("/programs/4/workout", "/programs/4/workout")).toBe("none");
-  });
-
-  it("does not animate between bottom-nav tabs", () => {
-    expect(getDirection("/", "/cycles")).toBe("none");
-    expect(getDirection("/cycles", "/more")).toBe("none");
-    expect(getDirection("/more", "/")).toBe("none");
-  });
-
-  it("slides forward when going deeper", () => {
-    expect(getDirection("/programs/4/workout", "/programs/4/workout/exercises/9")).toBe(
-      "forward",
-    );
-    expect(getDirection("/history", "/history/12")).toBe("forward");
-  });
-
-  it("slides back when coming up a level", () => {
-    expect(getDirection("/programs/4/workout/exercises/9", "/programs/4/workout")).toBe(
-      "back",
-    );
-  });
-
-  it("returns none for a sideways move at equal depth", () => {
-    expect(
-      getDirection(
-        "/programs/4/workout/exercises/9",
-        "/programs/4/workout/exercises/10",
-      ),
-    ).toBe("none");
-  });
-});
+import { type Direction, type NavSource, resolveDirection } from "@/lib/utils/page-transition";
 
 describe("resolveDirection", () => {
-  const deep = "/programs/4/workout/exercises/9";
-  const shallow = "/programs/4/workout";
-
-  it("animates an in-app push", () => {
-    expect(resolveDirection(shallow, deep, "push")).toBe("forward");
-    expect(resolveDirection(deep, shallow, "push")).toBe("back");
+  // One case per kind of navigation (docs: the skeletons and slides plan).
+  // Opening a page slides forward whatever the depths; our Back slides back;
+  // a tab switch and the platform's own swipe do not slide.
+  const cases: [string, string, string, NavSource, Direction][] = [
+    ["a deeper page", "/programs/4/workout", "/programs/4/workout/exercises/9", "push", "forward"],
+    ["the exercise page from a set list's title (higher in the URL tree)", "/programs/4/workout/exercises/9", "/exercises/3", "push", "forward"],
+    ["a matched session from a Garmin activity", "/more/garmin/activity/9", "/history/5", "push", "forward"],
+    ["the exercise page from a History session (same depth)", "/history/5", "/exercises/3", "push", "forward"],
+    ["a sibling set list", "/programs/4/workout/exercises/9", "/programs/4/workout/exercises/10", "push", "forward"],
+    ["a tab bar tap between tabs", "/", "/cycles", "tab", "none"],
+    ["a tab bar tap from deep in a workout", "/programs/4/workout/exercises/9", "/programs", "tab", "none"],
+    ["the Workout tab to a deep workout page", "/more", "/programs/4/workout/exercises/9", "tab", "none"],
+    ["Finish to the home (a replace, not a Back)", "/programs/4/workout/finish", "/", "push", "none"],
+    ["a link to a tab page", "/more/metrics", "/more", "push", "none"],
+    ["our Back popping to the parent", "/programs/4/workout/exercises/9", "/programs/4/workout", "programmatic-back", "back"],
+    ["our Back linking to the parent with nothing to pop", "/history/12", "/history", "programmatic-back", "back"],
+    ["our Back to the home", "/history", "/", "programmatic-back", "back"],
+    ["our Back to a page as deep as this one", "/history/12", "/more/friends", "programmatic-back", "back"],
+    ["our Back to a deeper page", "/more", "/more/metrics", "programmatic-back", "back"],
+    ["the iOS edge swipe back", "/programs/4/workout/exercises/9", "/programs/4/workout", "history", "none"],
+    ["the browser's forward button", "/programs/4/workout", "/programs/4/workout/exercises/9", "history", "none"],
+  ];
+  it.each(cases)("%s", (_name, from, to, source, want) => {
+    expect(resolveDirection(from, to, source)).toBe(want);
   });
 
-  it("stands down for a platform history navigation", () => {
-    // The iOS edge swipe and the browser Back button both land here. The
-    // system is already animating; a second slide is the bug being fixed.
-    expect(resolveDirection(deep, shallow, "history")).toBe("none");
-    expect(resolveDirection(shallow, deep, "history")).toBe("none");
-  });
-
-  it("keeps the animation for a back we initiated ourselves", () => {
-    // Same popstate as a swipe, but no system gesture ran, so standing down
-    // would leave the transition dead.
-    expect(resolveDirection(deep, shallow, "programmatic-back")).toBe("back");
-  });
-
-  it("still refuses to animate a tab switch", () => {
-    expect(resolveDirection("/", "/cycles", "push")).toBe("none");
-  });
-
-  it("always slides a back we initiated backwards, whatever the depths", () => {
-    // A pop is never a tab switch: Back from History to the home, or between
-    // two pages at the same depth, is still a step back.
-    expect(resolveDirection("/history", "/", "programmatic-back")).toBe("back");
-    expect(resolveDirection("/history/12", "/more/friends", "programmatic-back")).toBe("back");
-    expect(resolveDirection("/more", "/more/metrics", "programmatic-back")).toBe("back");
-    expect(resolveDirection("/more", "/more", "programmatic-back")).toBe("none");
+  it("never slides when the path has not changed", () => {
+    for (const source of ["push", "history", "programmatic-back", "tab"] as const) {
+      expect(resolveDirection("/more", "/more", source)).toBe("none");
+    }
   });
 });
 
@@ -97,21 +48,27 @@ describe("nav intent", () => {
     resetNavIntent();
   });
 
-  it("is false when nothing marked it", () => {
-    expect(consumeProgrammaticBack()).toBe(false);
+  it("is null when nothing marked it", () => {
+    expect(consumeNavIntent()).toBe(null);
   });
 
   it("reports a marked back exactly once", () => {
     markProgrammaticBack();
-    expect(consumeProgrammaticBack()).toBe(true);
-    expect(consumeProgrammaticBack()).toBe(false);
+    expect(consumeNavIntent()).toBe("back");
+    expect(consumeNavIntent()).toBe(null);
+  });
+
+  it("reports a tab switch, and the latest mark wins", () => {
+    markProgrammaticBack();
+    markTabSwitch();
+    expect(consumeNavIntent()).toBe("tab");
   });
 
   it("expires so a marked call that never navigated cannot colour a later swipe", () => {
     vi.useFakeTimers();
     markProgrammaticBack();
     vi.advanceTimersByTime(1_500);
-    expect(consumeProgrammaticBack()).toBe(false);
+    expect(consumeNavIntent()).toBe(null);
     vi.useRealTimers();
   });
 
@@ -119,7 +76,7 @@ describe("nav intent", () => {
     vi.useFakeTimers();
     markProgrammaticBack();
     vi.advanceTimersByTime(200);
-    expect(consumeProgrammaticBack()).toBe(true);
+    expect(consumeNavIntent()).toBe("back");
     vi.useRealTimers();
   });
 });

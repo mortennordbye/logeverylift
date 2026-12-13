@@ -6,6 +6,8 @@
  * animate at all, and which way.
  */
 
+import { isTabRoot } from "@/lib/utils/back-nav";
+
 export type Direction = "forward" | "back" | "none";
 
 /** How a route change was triggered. */
@@ -18,28 +20,14 @@ export type NavSource =
    */
   | "history"
   /**
-   * `router.back()` called by our own code — a Back button we drew, or the
-   * return after saving a set. It arrives as `popstate`, exactly like a swipe,
-   * but the user pressed one of our controls and expects our animation.
+   * A Back control of ours (`BackLink`, `useBack`, `useReturnTo`): a
+   * `router.back()`, which arrives as `popstate` exactly like a swipe, or a
+   * replace with the page's parent when there is nothing to pop. The user
+   * pressed one of our controls and expects our back slide.
    */
-  | "programmatic-back";
-
-export function getDepth(path: string): number {
-  return path.split("/").filter(Boolean).length;
-}
-
-/** Direction implied purely by the two paths, ignoring what triggered it. */
-export function getDirection(from: string, to: string): Direction {
-  if (from === to) return "none";
-  const d1 = getDepth(from);
-  const d2 = getDepth(to);
-  // Both at tab level (depth 0 or 1) → instant switch, no animation.
-  // Native tab bars do not slide between tabs.
-  if (d1 <= 1 && d2 <= 1) return "none";
-  if (d2 > d1) return "forward";
-  if (d2 < d1) return "back";
-  return "none";
-}
+  | "programmatic-back"
+  /** A tab bar tap (`markTabSwitch`). */
+  | "tab";
 
 /**
  * Whether to animate this route change, and which way.
@@ -63,10 +51,15 @@ export function resolveDirection(
   to: string,
   source: NavSource,
 ): Direction {
-  if (source === "history") return "none";
-  // A pop we initiated is a step back whatever the depths: never a tab switch,
-  // and Back can return to a page as deep as this one (History to a friend's
-  // page) or to a tab root (History to the home).
-  if (source === "programmatic-back") return from === to ? "none" : "back";
-  return getDirection(from, to);
+  if (from === to) return "none";
+  if (source === "history" || source === "tab") return "none";
+  // Our Back is a step back wherever it lands: a page as deep as this one
+  // (History to a friend's page) or a tab root (History to the home).
+  if (source === "programmatic-back") return "back";
+  // Any other way to a tab page is a tab switch, which native tab bars do not
+  // slide: the tab bar from deep in a workout, or Finish to the home.
+  if (isTabRoot(to)) return "none";
+  // Opening a page is a step forward, whatever its depth: the exercise page
+  // from a set list is higher in the URL tree but still a new screen.
+  return "forward";
 }

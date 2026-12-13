@@ -4,7 +4,7 @@ import { authFile, e2eUser, signUpClientIp } from "./env";
 import { closeResetPool, resetE2EUser } from "./reset";
 
 /**
- * The `test` every spec imports. Two automatic fixtures:
+ * The `test` every spec imports. Its automatic fixtures:
  *
  * - **resetData** puts this worker's e2e account back to the seeded state
  *   before the spec, so specs are independent and order doesn't matter.
@@ -18,8 +18,20 @@ import { closeResetPool, resetE2EUser } from "./reset";
  *   src/lib/utils/back-nav.ts). Back then loops between the two. A set delete
  *   that pushed its own list made the program's Back loop (PR #330); this
  *   catches the pattern in every flow the suite walks, not only in Back specs.
+ * - **failOnActionLoop** fails the spec when one Server Action is sent more
+ *   than ACTION_LOOP_MAX times inside ACTION_LOOP_MS (page time) with no tap
+ *   or key in between. The Friends page sent its "seen" save without end:
+ *   the save's own refresh re-rendered the page, which sent it again.
+ *   Nothing on screen shows such a loop.
  */
-export const test = base.extend<{ resetData: void; failOnPageError: void; failOnLoopPush: void }, { resetPool: void }>({
+
+/** No flow sends one action this often; a loop does it in about a second. */
+const ACTION_LOOP_MAX = 20;
+const ACTION_LOOP_MS = 5_000;
+export const test = base.extend<
+  { resetData: void; failOnPageError: void; failOnLoopPush: void; failOnActionLoop: void },
+  { resetPool: void }
+>({
   resetPool: [
     async ({}, use) => {
       await use();
@@ -65,6 +77,26 @@ export const test = base.extend<{ resetData: void; failOnPageError: void; failOn
             silent.set(this, gain);
           }
           return gain;
+        },
+      });
+    });
+    // framer-motion starts its Web Animations (the page slide's fade) at its own
+    // frame time, which is `performance.now`. A spec that moves the page clock
+    // (`page.clock`) puts that ahead of the animation timeline, so the fade of
+    // the page being left waited out the jump, about 30 s, and that page stayed
+    // mounted with its effects running. Start such an animation now instead.
+    // On a real clock the two times agree and this changes nothing.
+    await context.addInitScript(() => {
+      const desc = Object.getOwnPropertyDescriptor(Animation.prototype, "startTime");
+      if (!desc?.set || !desc.get) return;
+      const { get, set } = desc;
+      Object.defineProperty(Animation.prototype, "startTime", {
+        configurable: true,
+        get,
+        set(this: Animation, value: CSSNumberish | null) {
+          const now = this.timeline?.currentTime;
+          const ahead = typeof value === "number" && typeof now === "number" && value > now;
+          set.call(this, ahead ? now : value);
         },
       });
     });
@@ -159,6 +191,58 @@ export const test = base.extend<{ resetData: void; failOnPageError: void; failOn
         loops,
         "Back loop: the app pushed a page that is already behind it in history. " +
           "Refresh the same page in place (router.refresh), and leave for a page above with BackLink, useReturnTo or router.replace",
+      ).toEqual([]);
+    },
+    { auto: true },
+  ],
+  failOnActionLoop: [
+    async ({ context }, use) => {
+      const loops = new Set<string>();
+      await context.exposeBinding("__e2eActionLoop", (_source, id: string, path: string) => {
+        loops.add(`${id} from ${path}`);
+      });
+      // In the page, before the app: a send of an action counts when no tap or
+      // key came since its last send. Time is the page's own: a loop waits a
+      // round trip per send, so its sends are at different times, while a
+      // test's fake clock jump fires the timers it skipped (a ride's
+      // heartbeats) all at one time, which counts once.
+      await context.addInitScript(
+        ({ max, ms }) => {
+          let input = 0;
+          for (const type of ["pointerdown", "keydown", "input"]) addEventListener(type, () => input++, true);
+          const last = new Map<string, { input: number; times: number[] }>();
+          const realFetch = window.fetch;
+          window.fetch = function (req: RequestInfo | URL, init?: RequestInit) {
+            const headers = init?.headers;
+            const id =
+              headers instanceof Headers
+                ? headers.get("next-action")
+                : headers && !Array.isArray(headers)
+                  ? (headers as Record<string, string>)["Next-Action"] ?? (headers as Record<string, string>)["next-action"]
+                  : null;
+            if (id) {
+              const now = Date.now();
+              const seen = last.get(id);
+              const times = seen && seen.input === input ? seen.times.filter((t) => now - t < ms) : [];
+              if (times.at(-1) !== now) times.push(now);
+              last.set(id, { input, times });
+              if (times.length > max) {
+                void (window as unknown as { __e2eActionLoop: (id: string, path: string) => Promise<void> }).__e2eActionLoop(
+                  id,
+                  location.pathname,
+                );
+              }
+            }
+            return realFetch.call(this, req, init);
+          };
+        },
+        { max: ACTION_LOOP_MAX, ms: ACTION_LOOP_MS },
+      );
+      await use();
+      expect(
+        [...loops],
+        `Server Action loop: one action sent more than ${ACTION_LOOP_MAX} times in ${ACTION_LOOP_MS / 1000} s with no tap or key in between. ` +
+          "An effect that saves and then refreshes runs again on the refreshed props; send it once",
       ).toEqual([]);
     },
     { auto: true },

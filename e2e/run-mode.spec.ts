@@ -608,6 +608,10 @@ test("4: the ride of a brick that ended early hands over to its run, which shows
   await expect(visible(page, "brick-ride-done")).toContainText("Ride numbers later");
   await page.getByRole("link", { name: "Start run" }).click();
   await expect(visible(page, "run-exercise")).toBeVisible();
+  // The run slides in over the ride on the page clock, which this spec drives:
+  // run it past the slide, so the ride's page is gone before Back is read.
+  await page.clock.runFor(1_000);
+  await expect(page.locator(".page-layer")).toHaveCount(1);
   // The ended ride is not a page to go back to: Back on the run reads Workout, as on every run screen.
   await expect(visible(page, "back-link")).toHaveText("Workout");
   await expect(visible(page, "run-t2")).toContainText(/T2 \d+:\d\d/);

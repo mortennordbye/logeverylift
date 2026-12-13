@@ -143,7 +143,18 @@ Writing a spec:
   navigating (`tapAndSave`, `trackActions`). It also **fails the spec on a
   history push that makes Back loop**: a push of the page the app is on, or of
   a page above it (`isLoopPush` in `src/lib/utils/back-nav.ts`). Fix the app
-  (refresh in place, `replace`, `useReturnTo`), not the rule.
+  (refresh in place, `replace`, `useReturnTo`), not the rule. And it **fails
+  the spec on a Server Action loop**: one action sent more than 20 times in
+  5 seconds with no tap or key in between, as when an effect saves, the
+  save's refresh re-renders it with new props, and it saves again. Send such
+  a save once per visit.
+- Every page opened slides in on the page clock. A spec that drives
+  `page.clock` runs it past the slide (`page.clock.runFor(1_000)`) after a
+  navigation, or the page it left is still mounted, with its timers running.
+- Every page has its own `loading.tsx` (`src/__tests__/page-skeletons.test.ts`),
+  and `e2e/skeletons.spec.ts` checks that each skeleton shows its page's title
+  in the same place and font. A new page goes in that spec's `CASES`, opened
+  from the page a user opens it from.
 - Find elements by role and accessible name (`getByRole("button", { name: "Log set 1" })`),
   or by `data-testid` where there is no good name (`set-row`, `exercise-row`).
   Never by Tailwind classes. Adding an `aria-label` to an unlabeled button is

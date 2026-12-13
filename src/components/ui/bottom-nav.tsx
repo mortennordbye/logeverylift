@@ -1,5 +1,6 @@
 "use client";
 
+import { markTabSwitch } from "@/lib/utils/nav-intent";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
 import { getFriendsBadgeCount } from "@/lib/actions/friends";
 import { isAiGenerating, subscribeAiGenerating } from "@/lib/utils/ai-generating";
@@ -136,6 +137,8 @@ export function BottomNav() {
               key={item.label}
               href={href}
               prefetch={true}
+              // A tab switch does not slide, even to a deep workout page.
+              onClick={markTabSwitch}
               suppressHydrationWarning
               aria-current={active ? "page" : undefined}
               className={`

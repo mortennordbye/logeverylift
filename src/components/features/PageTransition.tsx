@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion, useIsPresent } from "framer-moti
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { usePathname } from "next/navigation";
 import { useContext, useRef } from "react";
-import { consumeHistoryNav, consumeProgrammaticBack } from "@/lib/utils/nav-intent";
+import { consumeHistoryNav, consumeNavIntent } from "@/lib/utils/nav-intent";
 import {
   type Direction,
   type NavSource,
@@ -100,12 +100,11 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
     const popped = consumeHistoryNav();
     // Consume unconditionally so a marked call that never navigated cannot
     // survive to colour the next gesture. (It also self-clears on a timer.)
-    const wasProgrammatic = consumeProgrammaticBack();
-    const source: NavSource = popped
-      ? wasProgrammatic
-        ? "programmatic-back"
-        : "history"
-      : "push";
+    const intent = consumeNavIntent();
+    // Our Back (a pop or a replace with the parent) and a tab bar tap say what
+    // they are; an unmarked pop is the platform's (the edge swipe).
+    const source: NavSource =
+      intent === "back" ? "programmatic-back" : intent === "tab" ? "tab" : popped ? "history" : "push";
     dirRef.current = resolveDirection(prevPathRef.current, pathname, source);
     prevPathRef.current = pathname;
   }

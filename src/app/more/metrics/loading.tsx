@@ -1,9 +1,12 @@
+import { BackPlaceholder } from "@/components/ui/PageSkeletons";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 export default function MetricsLoading() {
   return (
     <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
-      <div className="flex items-center px-4 pt-6 pb-2 shrink-0" />
+      <div className="flex items-center px-4 pt-6 pb-2 shrink-0">
+        <BackPlaceholder back={{ href: "/more", label: "More" }} />
+      </div>
       <div className="px-4 pt-2 pb-4 shrink-0">
         <h1 className="text-3xl font-bold tracking-tight">Progress</h1>
       </div>
