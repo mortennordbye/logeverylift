@@ -80,7 +80,8 @@ describe("BackLink", () => {
     const link = screen.getByRole("link", { name: "Back to More" });
     expect(click(link)).toBe(false);
     expect(back).not.toHaveBeenCalled();
-    expect(markProgrammaticBack).not.toHaveBeenCalled();
+    // Still a step back, so the page slides back, not forward.
+    expect(markProgrammaticBack).toHaveBeenCalledTimes(1);
   });
 
   it("does not go back into a form it came from", async () => {

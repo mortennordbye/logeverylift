@@ -1,36 +1,52 @@
 /**
- * Marks a `router.back()` that our own UI initiated.
+ * Marks a navigation that our own UI initiated, so the page slide can follow
+ * what the user pressed rather than the URLs.
  *
- * `router.back()` and the iOS edge-swipe both arrive as a `popstate`, so the
- * event alone cannot tell them apart — and they need opposite treatment. A
- * swipe is already being animated by the system and we must not animate over
- * it; a Back button we drew has no system animation and must keep ours.
+ * - Back: `router.back()` and the iOS edge-swipe both arrive as a `popstate`,
+ *   so the event alone cannot tell them apart, and they need opposite
+ *   treatment. A swipe is already being animated by the system and we must not
+ *   animate over it; a Back button we drew has no system animation and must
+ *   keep ours. A Back that replaces with the parent slides back too.
+ * - Tab: a tab bar tap never slides, even when the Workout tab opens a deep
+ *   workout page.
  *
- * Call `markProgrammaticBack()` immediately before `router.back()`. The flag is
- * consumed by the next route change and self-clears shortly after, so a marked
- * call that never navigates (blocked, or the user is already at the first
- * entry) cannot leak into an unrelated swipe later.
+ * Call the mark immediately before the navigation. It is consumed by the next
+ * route change and self-clears shortly after, so a marked call that never
+ * navigates (blocked, or the user is already at the first entry) cannot leak
+ * into an unrelated swipe later.
  */
 
-let programmaticBack = false;
+export type NavIntent = "back" | "tab";
+
+let intent: NavIntent | null = null;
 let clearTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Window in which the marked navigation is expected to land. */
 const INTENT_TTL_MS = 1_000;
 
-export function markProgrammaticBack(): void {
-  programmaticBack = true;
+function mark(kind: NavIntent): void {
+  intent = kind;
   if (clearTimer) clearTimeout(clearTimer);
   clearTimer = setTimeout(() => {
-    programmaticBack = false;
+    intent = null;
     clearTimer = undefined;
   }, INTENT_TTL_MS);
 }
 
-/** Reads and clears the flag. */
-export function consumeProgrammaticBack(): boolean {
-  const was = programmaticBack;
-  programmaticBack = false;
+/** Before a navigation by one of our Back controls: a `router.back()`, or a replace with the parent. */
+export function markProgrammaticBack(): void {
+  mark("back");
+}
+
+/** Before a tab bar tap: a tab switch, which does not slide, even to a deep workout page. */
+export function markTabSwitch(): void {
+  mark("tab");
+}
+
+/** Reads and clears the mark. */
+export function consumeNavIntent(): NavIntent | null {
+  const was = intent;
+  intent = null;
   if (clearTimer) {
     clearTimeout(clearTimer);
     clearTimer = undefined;
@@ -40,11 +56,7 @@ export function consumeProgrammaticBack(): boolean {
 
 /** Test seam — resets module state between cases. */
 export function resetNavIntent(): void {
-  programmaticBack = false;
-  if (clearTimer) {
-    clearTimeout(clearTimer);
-    clearTimer = undefined;
-  }
+  consumeNavIntent();
 }
 
 type HistoryNavWindow = Window & { __lelHistoryNav?: boolean };

@@ -1,3 +1,5 @@
+import { HOME_UI } from "@/components/features/home/fonts";
+import { FormHeader } from "@/components/features/season-ui";
 import { BackLabel } from "@/components/ui/BackLink";
 import type { BackTarget } from "@/lib/utils/back-nav";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -12,6 +14,21 @@ import { ChevronLeftIcon } from "lucide-react";
  * the transition pops. Each one names the component it mirrors; change them
  * together.
  */
+
+/**
+ * Where the page's BackLink sits, drawn as it is drawn (src/components/ui/BackLink.tsx):
+ * same height, same truncation, so the title below starts on the same line.
+ */
+export function BackPlaceholder({ back }: { back: BackTarget }) {
+  return (
+    <span className="flex items-center gap-0.5 text-primary -ml-1 min-h-[44px] min-w-0">
+      <ChevronLeftIcon className="w-5 h-5 shrink-0" />
+      <span className="text-sm font-medium truncate max-w-[60vw]">
+        <BackLabel fallback={back} />
+      </span>
+    </span>
+  );
+}
 
 /**
  * Back / Edit header used by WorkoutSetsClient, ProgramDetailClient. `back` is
@@ -66,23 +83,37 @@ export function ExerciseSetsSkeleton({ back }: { back: BackTarget }) {
   );
 }
 
-/** Mirrors the Edit Set / New Set routes wrapping SetEditView. */
-export function SetEditSkeleton() {
+/**
+ * Mirrors the Edit Set and Add Set routes (the pages under `sets/`). The
+ * workout's Edit Set centres its title between two fixed slots (`slots`); the
+ * others put it between the Back link and a spacer. Add Set's title is a size
+ * larger, as on its pages.
+ */
+export function SetEditSkeleton({ title, slots = false }: { title: "Edit Set" | "Add Set"; slots?: boolean }) {
+  const back = { href: "", label: "Sets" };
+  const size = title === "Add Set" ? "text-xl" : "text-lg";
   return (
     <div className="h-[100dvh] bg-background flex flex-col pb-nav-safe overflow-hidden">
-      <div className="flex items-center justify-between px-4 pt-6 pb-4">
-        <span className="flex items-center gap-1 text-primary">
-          <ChevronLeftIcon className="h-5 w-5" />
-          <span className="text-sm font-medium">Sets</span>
-        </span>
-        <div className="text-lg font-bold">Edit Set</div>
-        <div className="w-16" />
-      </div>
+      {slots ? (
+        <div className="flex items-center px-4 pt-6 pb-4">
+          <div className="w-16 shrink-0">
+            <BackPlaceholder back={back} />
+          </div>
+          <div className={`flex-1 text-center ${size} font-bold`}>{title}</div>
+          <div className="w-16 shrink-0" />
+        </div>
+      ) : (
+        <div className="flex items-center justify-between px-4 pt-6 pb-4">
+          <BackPlaceholder back={back} />
+          <div className={`${size} font-bold`}>{title}</div>
+          <div className="w-16" />
+        </div>
+      )}
       <div className="px-4 pb-6 flex justify-center">
         <div className="inline-flex items-center gap-2">
           <span className="text-sm text-muted-foreground">SET</span>
           <div className="w-8 h-8 rounded-full bg-muted" />
-          <Skeleton className="h-4 w-10" />
+          {title === "Edit Set" && <Skeleton className="h-4 w-10" />}
         </div>
       </div>
       <div className="flex-1 px-4 space-y-4">
@@ -97,29 +128,57 @@ export function SetEditSkeleton() {
   );
 }
 
-/** Mirrors the exercise-picker routes (add-exercise): search field + long list. */
+/** Mirrors WorkoutAddExerciseClient: Back to the workout, big title, search, list. */
 export function ExercisePickerSkeleton() {
   return (
-    <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden">
-      <div className="flex items-center justify-between px-4 pt-6 pb-4 shrink-0">
-        <span className="flex items-center gap-1 text-primary">
-          <ChevronLeftIcon className="h-5 w-5" />
-          <span className="text-sm font-medium">Back</span>
-        </span>
-        <div className="text-lg font-bold">Add Exercise</div>
-        <div className="w-16" />
+    <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
+      <div className="flex items-center px-4 pt-6 pb-2 shrink-0">
+        <BackPlaceholder back={{ href: "", label: "Workout" }} />
+      </div>
+      <div className="px-4 pb-4 shrink-0">
+        <h1 className="text-3xl font-bold tracking-tight">Add Exercise</h1>
       </div>
       <div className="px-4 pb-3 shrink-0">
-        <Skeleton className="h-11 w-full rounded-xl" />
+        <Skeleton className="h-12 w-full rounded-xl" />
       </div>
-      <div className="flex-1 overflow-y-auto px-4">
-        <div className="divide-y divide-border">
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-            <div key={i} className="flex items-center gap-3 py-3.5">
-              <div className="flex-1 min-w-0 space-y-1.5">
-                <Skeleton className="h-5 w-44" />
-                <Skeleton className="h-3 w-24" />
-              </div>
+      <div className="flex-1 overflow-y-auto px-4 space-y-1">
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+          <div key={i} className="flex items-center justify-between px-4 py-3 rounded-xl bg-card min-h-[44px]">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-3 w-14" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Mirrors ExercisesClient's menu (the exercise library, and a program's Add
+ * exercise): Back, title with the add button, search, the category list.
+ * `back` is the library's own Back (More); a program's picker says "Back".
+ */
+export function ExerciseMenuSkeleton({ back }: { back: BackTarget | "Back" }) {
+  return (
+    // A program's picker covers the tab bar (ProgramAddExerciseWrapper).
+    <div className={`${back === "Back" ? "fixed inset-0 z-50" : "h-[100dvh]"} bg-background overflow-hidden flex flex-col`}>
+      <div className="shrink-0 flex items-center justify-between px-4 pt-6 pb-2 min-h-[56px]">
+        <span className="flex items-center gap-0.5 min-h-[44px] text-primary -ml-1">
+          <ChevronLeftIcon className="w-5 h-5" />
+          <span className="text-base">{back === "Back" ? "Back" : <BackLabel fallback={back} />}</span>
+        </span>
+      </div>
+      <div className="flex-1 overflow-hidden px-4">
+        <div className="flex items-center justify-between mb-3">
+          <h1 className="text-3xl font-bold tracking-tight">Exercises</h1>
+          <div className="w-10 h-10 rounded-full border border-border" />
+        </div>
+        <Skeleton className="h-11 w-full rounded-xl" />
+        <div className="bg-card rounded-2xl overflow-hidden mt-3">
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="flex items-center gap-2.5 px-4 py-2.5 min-h-[44px] border-b border-border/50 last:border-0">
+              <div className="w-8 h-8 rounded-xl bg-primary/15 shrink-0" />
+              <Skeleton className="h-4 w-28" />
             </div>
           ))}
         </div>
@@ -134,7 +193,7 @@ export function ListPageSkeleton({
   rows = 5,
   back,
 }: {
-  title: string;
+  title: React.ReactNode;
   rows?: number;
   /** The page's Back fallback, as in BackEditHeader; null for a page with no Back. */
   back: BackTarget | null;
@@ -142,16 +201,7 @@ export function ListPageSkeleton({
   return (
     <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
       <div className="px-4 pt-6 pb-2 shrink-0">
-        <span className="flex items-center gap-0.5 text-primary -ml-1 min-h-[44px]">
-          {back && (
-            <>
-              <ChevronLeftIcon className="h-5 w-5" />
-              <span className="text-sm font-medium">
-                <BackLabel fallback={back} />
-              </span>
-            </>
-          )}
-        </span>
+        {back ? <BackPlaceholder back={back} /> : <span className="flex min-h-[44px]" />}
       </div>
       <div className="px-4 pt-2 pb-4 shrink-0">
         <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
@@ -169,6 +219,71 @@ export function ListPageSkeleton({
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Mirrors a Plan form screen (SeasonForm, AddPhaseForm): Cancel, the title centred, form fields. */
+export function PlanFormSkeleton({ title }: { title: string }) {
+  return (
+    <div className={`${HOME_UI} h-[100dvh] overflow-hidden bg-home`}>
+      <FormHeader
+        title={title}
+        left={<span className="inline-flex items-center min-h-11 px-2 text-base text-primary">Cancel</span>}
+      />
+      <div className="flex flex-col gap-5 px-4 pt-2">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex flex-col gap-2">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-12 w-full rounded-2xl" />
+          </div>
+        ))}
+        <Skeleton className="h-28 w-full rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Mirrors a Plan sub-page with a display title (Weekly template, Recently
+ * deleted): Plan look, Back, the title in the display face, then rows.
+ */
+export function PlanDisplaySkeleton({ title, back, titleClass, sub = false }: { title: string; back: BackTarget; titleClass: string; sub?: boolean }) {
+  return (
+    <div className={`${HOME_UI} h-[100dvh] bg-home flex flex-col overflow-hidden`}>
+      <header className="flex items-center px-4 pt-4 shrink-0">
+        <BackPlaceholder back={back} />
+      </header>
+      <div className="flex flex-col gap-4 px-4 pt-2">
+        <div className="flex flex-col gap-1.5">
+          <h1 className={`home-display uppercase ${titleClass}`}>{title}</h1>
+          {sub && <Skeleton className="h-4 w-24" />}
+        </div>
+        <div className="space-y-2">
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-2xl" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Mirrors PlanHistoryPage for a cycle or a season: Plan look, display title. */
+export function PlanHistorySkeleton({ back }: { back: BackTarget }) {
+  return (
+    <div className={`${HOME_UI} h-[100dvh] pb-nav-safe bg-home flex flex-col overflow-hidden`}>
+      <div className="flex items-center px-4 pb-2 shrink-0 pt-4">
+        <BackPlaceholder back={back} />
+      </div>
+      <div className="px-4 pt-2 pb-4 shrink-0">
+        <h1 className="home-display text-[34px] leading-9 uppercase">Change history</h1>
+      </div>
+      <div className="px-4 space-y-3">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-20 w-full rounded-2xl" />
+        ))}
       </div>
     </div>
   );

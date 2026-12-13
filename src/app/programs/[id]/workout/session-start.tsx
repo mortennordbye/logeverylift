@@ -44,12 +44,20 @@ export function WorkoutSessionStart({ programId, startNew = true }: { programId:
  * The layout of the pages that always keep the workout going (add exercise,
  * a set's pages, finish), so each of their returns need not render the start.
  */
-export async function WorkoutStartLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export function WorkoutStartLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
+  // The layout must not wait for params itself: a layout that suspends shows
+  // the skeleton above it (the workout list) in place of its page's own one.
   return (
     <>
-      <WorkoutSessionStart programId={Number(id)} />
+      <Suspense fallback={null}>
+        <StartFromParams params={params} />
+      </Suspense>
       {children}
     </>
   );
+}
+
+async function StartFromParams({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <WorkoutSessionStart programId={Number(id)} />;
 }

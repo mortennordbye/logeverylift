@@ -41,14 +41,18 @@ export function useBack(fallback: BackTarget): { label: string; onClick: (e: Mou
   return {
     label: decision.label,
     onClick: (e) => {
-      if (decision.kind !== "pop") return;
+      // The link to the parent is a back step too: it slides back.
+      if (decision.kind !== "pop") return markProgrammaticBack();
       e.preventDefault();
       pop();
     },
     // Read again at the call: the page may have changed its own entry since mount.
     go: () => {
       if (decide({ href, label }).kind === "pop") pop();
-      else router.replace(href);
+      else {
+        markProgrammaticBack();
+        router.replace(href);
+      }
     },
   };
 }
@@ -104,6 +108,7 @@ export function useReturnTo(): (target: string) => void {
       markProgrammaticBack();
       router.back();
     } else {
+      markProgrammaticBack();
       router.replace(target);
       router.refresh();
     }
@@ -120,6 +125,7 @@ export function useLeaveDeleted(): (target: string, deleted: string[]) => void {
   return (target, deleted) => {
     const plan = planLeave(readPrevEntries(), target, deleted);
     if (plan.kind === "replace") {
+      markProgrammaticBack();
       router.replace(target);
       router.refresh();
       return;

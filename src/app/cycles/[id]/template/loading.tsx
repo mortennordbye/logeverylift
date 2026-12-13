@@ -1,5 +1,5 @@
-import { ListPageSkeleton } from "@/components/ui/PageSkeletons";
+import { PlanDisplaySkeleton } from "@/components/ui/PageSkeletons";
 
 export default function CycleTemplateLoading() {
-  return <ListPageSkeleton title="Weekly template" rows={7} back={{ href: "/cycles", label: "Plan" }} />;
+  return <PlanDisplaySkeleton title="Weekly template" titleClass="text-[34px] leading-9 break-words" sub back={{ href: "", label: "Cycle" }} />;
 }

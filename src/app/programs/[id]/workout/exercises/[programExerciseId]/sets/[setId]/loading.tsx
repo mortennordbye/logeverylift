@@ -1,5 +1,5 @@
 import { SetEditSkeleton } from "@/components/ui/PageSkeletons";
 
 export default function WorkoutSetEditLoading() {
-  return <SetEditSkeleton />;
+  return <SetEditSkeleton title="Edit Set" slots />;
 }

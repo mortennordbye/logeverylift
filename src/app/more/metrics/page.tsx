@@ -21,11 +21,7 @@ import { loadArtThumbs } from "@/lib/exercise-art/load";
 import { requireSession } from "@/lib/utils/session";
 import { and, eq, inArray } from "drizzle-orm";
 
-type Props = {
-  searchParams: Promise<{ tab?: string }>;
-};
-
-export default async function MetricsPage({ searchParams }: Props) {
+export default async function MetricsPage() {
   const session = await requireSession();
   const userId = session.user.id;
 
@@ -67,8 +63,6 @@ export default async function MetricsPage({ searchParams }: Props) {
     getWeeklyMuscleVolume(),
     getRecentPRs(150),
   ]);
-  const tab = (await searchParams).tab;
-  const initialTab = tab === "records" || tab === "cycle" ? tab : "alltime";
 
   // Stills for every exercise the lists show. Built-ins only: a custom
   // exercise that shares a name is not the movement that was drawn.
@@ -106,7 +100,6 @@ export default async function MetricsPage({ searchParams }: Props) {
       weeklyMuscleVolume={weeklyVolumeResult.success ? weeklyVolumeResult.data : []}
       prFeed={prFeedResult.success ? prFeedResult.data : []}
       artThumbs={artThumbs}
-      initialTab={initialTab}
     />
   );
 }

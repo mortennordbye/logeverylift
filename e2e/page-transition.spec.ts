@@ -158,3 +158,67 @@ test("Back to a tab root slides back, though both pages sit at tab depth", async
   console.log(`TRANSITION back-link pop: maxSlide=${Math.round(slide)}px`);
   expect(slide, "Back should slide back").toBeGreaterThan(SLID);
 });
+
+/**
+ * Where the incoming page comes from while `action` runs: the signed
+ * horizontal offset of the newest page layer that is furthest from rest.
+ * Positive is from the right (forward), negative from the left (back), 0 none.
+ */
+async function incomingFrom(page: Page, action: () => Promise<void>): Promise<number> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __in: number[]; __stopIn?: () => void };
+    w.__in = [];
+    let stop = false;
+    w.__stopIn = () => {
+      stop = true;
+    };
+    const tick = () => {
+      const layer = Array.from(document.querySelectorAll(".page-layer")).at(-1);
+      const m = layer && getComputedStyle(layer as HTMLElement).transform.match(/matrix\(([^)]+)\)/);
+      if (m) w.__in.push(parseFloat(m[1].split(",")[4]));
+      if (!stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await action();
+  // A sampling window, as in maxSlide: it must outlast the 240ms slide.
+  // eslint-disable-next-line no-restricted-syntax
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    const w = window as unknown as { __in: number[]; __stopIn?: () => void };
+    w.__stopIn?.();
+    return w.__in.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
+  });
+}
+
+test("opening the exercise page from a set list slides forward, though its URL is higher", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWorkout(page);
+  await openFirstExercise(page);
+  await transitionsSettled(page);
+
+  const from = await incomingFrom(page, async () => {
+    await page.locator('a[href^="/exercises/"]').first().click();
+    await page.waitForURL(/\/exercises\/\d+$/);
+  });
+
+  console.log(`TRANSITION set list > exercise page: incoming x=${Math.round(from)}px`);
+  expect(from, "a page the user opens comes in from the right").toBeGreaterThan(SLID);
+  // The old page is gone once the slide ends: a page left behind keeps its effects running.
+  await expect(page.locator(".page-layer")).toHaveCount(1);
+});
+
+test("a tab bar tap from inside a workout does not slide", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWorkout(page);
+  await openFirstExercise(page);
+  await transitionsSettled(page);
+
+  const slide = await maxSlide(page, async () => {
+    await page.getByRole("link", { name: "Programs" }).click();
+    await page.waitForURL((u) => u.pathname === "/programs");
+  });
+
+  console.log(`TRANSITION tab from workout: maxSlide=${Math.round(slide)}px`);
+  expect(slide, "a tab switch does not slide, as in iOS").toBeLessThan(SLID);
+});

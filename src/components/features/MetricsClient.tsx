@@ -51,6 +51,7 @@ import { useUnits } from "@/contexts/user-settings-context";
 import { METERS_PER_MILE, type Units } from "@/lib/utils/units";
 import { Activity, ChevronRight, Plus, TrendingUp, Trash2, Zap } from "lucide-react";
 import { dayMonth } from "@/lib/home/labels";
+import { useSearchParams } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { BackLink } from "@/components/ui/BackLink";
 
@@ -1453,7 +1454,6 @@ type Props = {
   weeklyMuscleVolume: WeeklyMuscleVolume[];
   prFeed: PrFeedEntry[];
   artThumbs: Record<number, ArtThumb>;
-  initialTab: Tab;
 };
 
 export function MetricsClient({
@@ -1476,9 +1476,14 @@ export function MetricsClient({
   weeklyMuscleVolume,
   prFeed,
   artThumbs,
-  initialTab,
 }: Props) {
-  const [activeTab, setActiveTab] = useState<Tab>(initialTab);
+  // From the URL, read on the client: Back can bring this page back from the
+  // router's cache, which still holds the render from before the tab changed.
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const tab = searchParams.get("tab");
+    return tab === "records" || tab === "cycle" ? tab : "alltime";
+  });
   const [selectedId, setSelectedId] = useState<number | null>(initialExerciseId);
   const [progressData, setProgressData] = useState<ExerciseProgress[]>(initialProgress);
   const [isPending, startTransition] = useTransition();

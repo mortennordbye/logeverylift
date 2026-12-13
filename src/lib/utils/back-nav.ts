@@ -186,8 +186,13 @@ export function planLeave(prevs: string[], target: string, deleted: string[]): L
   return { kind: "popThenReplace", steps: k };
 }
 
-/** The tab pages: they have no Back control, so a push to one cannot loop. */
+/** The tab pages of the bottom nav: they have no Back control. */
 const TAB_ROOTS = new Set(["/", "/cycles", "/programs", "/more"]);
+
+/** Whether `url` is a tab page: a push to one cannot loop, and it does not slide. */
+export function isTabRoot(url: string): boolean {
+  return TAB_ROOTS.has(pathOf(url));
+}
 
 /**
  * Whether a push from `from` to `to` makes Back loop: `to` is the same page,
@@ -203,6 +208,6 @@ export function isLoopPush(from: string, to: string): boolean {
   if (NEVER.some((p) => pathOf(from) === p || pathOf(from).startsWith(`${p}/`))) return false;
   const fromParts = segments(pathOf(from));
   const toParts = segments(pathOf(to));
-  if (TAB_ROOTS.has(pathOf(to))) return false;
+  if (isTabRoot(to)) return false;
   return toParts.length <= fromParts.length && toParts.every((p, i) => p === fromParts[i]);
 }

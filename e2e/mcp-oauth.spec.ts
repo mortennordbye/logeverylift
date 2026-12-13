@@ -183,6 +183,8 @@ test("an MCP client connects through consent and calls a tool with its token", a
   await expect(page.getByRole("link", { name: /What your coach knows/ })).toHaveCount(0);
   await yours.getByRole("link", { name: /Connection/ }).click();
   await expect(page).toHaveURL(/\/more\/assistants$/);
+  // The hub slides out under the assistants page; both name the assistant until it has gone.
+  await expect(page.locator(".page-layer")).toHaveCount(1);
 
   // Disconnect in the app; the same token stops working at once.
   await expect(page.getByText("E2E Assistant")).toBeVisible();
