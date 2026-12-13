@@ -5,7 +5,7 @@ import type { StoredHomeItem } from "../src/lib/home/stored-layout";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
-import { backLink, openFirstExercise, openFirstSetEditor, openWorkout, trackActions } from "./helpers";
+import { backLink, openFirstExercise, openFirstSetEditor, openWorkout, programWorkoutHrefs, trackActions } from "./helpers";
 
 /**
  * Back goes where the user came from (docs/plans/back-navigation.md).
@@ -363,4 +363,35 @@ test("a cold start on a season, then Edit and Delete, leaves no deleted page beh
   await deleteSeason(page);
   await page.goBack();
   await expect(page).not.toHaveURL(/\/seasons\//);
+});
+
+test("deleting a set in a program's set list does not make Back loop", async ({ page }) => {
+  const [workoutHref] = await programWorkoutHrefs(page);
+  const program = workoutHref.replace(/\/workout$/, "");
+  await page.goto("/programs");
+  await page.locator(`a[href="${program}"]`).first().click();
+  await page.waitForURL(atPath(program));
+  const exercise = page.locator(`a[href^="${program}/exercises/"]`).first();
+  const exercisePath = (await exercise.getAttribute("href"))!;
+  await exercise.click();
+  await page.waitForURL(atPath(exercisePath));
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  const rows = page.getByTestId("set-row").filter({ visible: true });
+  const before = await rows.count();
+  const settled = trackActions(page);
+  await page.getByRole("button", { name: "Delete set 1" }).click();
+  await settled();
+  await page.getByRole("button", { name: "Done" }).click();
+  // The refresh keeps the set deleted.
+  await expect(rows).toHaveCount(before - 1);
+
+  await expect(back(page)).toHaveText("Program");
+  await back(page).click();
+  await page.waitForURL(atPath(program));
+  // The bug: the delete opened the set list again as a new entry, so the
+  // program's Back said "Sets" and went to the set list, not to Programs.
+  await expect(back(page)).toHaveText("Programs");
+  await back(page).click();
+  await page.waitForURL(atPath("/programs"));
 });
