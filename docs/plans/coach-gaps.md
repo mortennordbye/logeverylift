@@ -403,6 +403,27 @@ As built (#325):
 - MCP `edit_program_exercise` has `operation: "patch"` with the same patch and refusals, and no
   engine check; `replace` stays.
 
+As built, program edit card (coach chat program edits, 2026-12-14):
+
+- The strength card's structural refusals now go to a second card. Its refusal text names
+  `propose_program_edit` for an exercise swap, adding, removing or reordering exercises, a set
+  type change and a new set list; "apply to plan" stays refused in both.
+- `propose_program_edit` takes one edit of a listed program: add (with a place), update (an
+  exercise swap, a full set list, progression settings, a note), remove, reorder, or rename.
+  `find_exercises` gives the model the exercise id. The input has no step fields, no step tree
+  or test, no `progressionMode`, no `progressionApplyToPlan` and no limit override; a key it does
+  not know is refused by name. A set list or a swap on a swim, bike or run slot or exercise is
+  refused (D4); remove and reorder of any slot are allowed.
+- The card is checked with a dry run of `writeProgramExercise`
+  (`src/lib/program-exercise-write.ts`) with the engine guard, the open workout refusal, the
+  training limits with no override and the version the coach read; a rename checks the version.
+  The card is built by `programEditCard` (`src/lib/utils/program-edit-lines.ts`) from the program
+  before and after. The tool's answer has the card's lines only, never a note's text.
+- The proposal stores the input; Apply runs the same edit as the coach chat
+  (`writeProgramEdit` in `src/lib/coach/program-edit.ts`), so it is one revision and Undo in
+  Changes restores it. A rename goes through `renameProgram`, the write of MCP `update_program`.
+- One strength or program card per program in one answer, both ways.
+
 ## 6. The cards
 
 Every card keeps the look of today's chat cards (`ProposalCard` in

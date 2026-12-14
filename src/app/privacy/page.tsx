@@ -244,6 +244,8 @@ export default function PrivacyPage() {
           date. When it proposes a change to a strength exercise, it also gets the change, the weight the
           app&apos;s progression would set next, your last three sessions of that exercise (reps, weight and RIR),
           your current injuries, the days since you last did it, and the dates of the coming sessions of that
+          program. When it proposes a change to a program, such as a new exercise or a new set list, it also gets
+          the exercises and their sets before and after the change, and the dates of the coming sessions of that
           program. No notes go with them.
           Your name, email, birth year, body weight, body
           measurements, workout notes, fueling and sick-period notes are not sent.
