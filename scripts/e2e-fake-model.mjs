@@ -9,6 +9,8 @@
 // - "ride" in the message: read today's sessions, then propose an easy
 //   40 min ride for the first planned one, for that day only.
 // - "today" in the message: read today's sessions, then name them.
+// - "swap <a> for <b>" in a chat opened from a session: read the session's
+//   program, find exercise <b>, then propose to swap <a> for it.
 // - "break" in the message: an API error.
 // - anything else: one short line.
 // It streams the same events the real API does, so the SDK runs as in prod.
@@ -36,6 +38,50 @@ function lastUserText(messages) {
   return "";
 }
 
+/** A tool result's JSON, or null. */
+function resultJson(result) {
+  try {
+    return JSON.parse(typeof result.content === "string" ? result.content : result.content[0].text);
+  } catch {
+    return null;
+  }
+}
+
+/** The result of the turn's call to the named tool, or null. */
+function toolResult(messages, name) {
+  for (let i = 1; i < messages.length; i++) {
+    const m = messages[i - 1];
+    if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+    const use = m.content.find((b) => b.type === "tool_use" && b.name === name);
+    const result = use && messages[i].content.find?.((b) => b.type === "tool_result" && b.tool_use_id === use.id);
+    if (result) return resultJson(result);
+  }
+  return null;
+}
+
+/** The swap branch: get_program, find_exercises, then propose_program_edit. */
+function swap(full, words, messages, asked) {
+  const [, from, to] = /swap (.+?) for (.+?)[.?]?$/i.exec(words) ?? [];
+  if (!asked) {
+    const sessionId = Number(/planned session (\d+)/.exec(full)?.[1]);
+    if (!sessionId || !from) return { text: "Open the chat from a session and name both exercises." };
+    return { tool: "get_program", input: { sessionId } };
+  }
+  if (asked.name === "get_program") return { tool: "find_exercises", input: { query: to } };
+  if (asked.name === "find_exercises") {
+    const program = toolResult(messages, "get_program");
+    const slot = program?.exercises?.find((e) => e.exercise.toLowerCase() === from.toLowerCase());
+    const exercise = toolResult(messages, "find_exercises")?.exercises?.find((e) => e.name.toLowerCase() === to.toLowerCase());
+    if (!slot || !exercise) return { text: "I could not find both exercises." };
+    return {
+      text: "That swap loads the back less.",
+      tool: "propose_program_edit",
+      input: { programId: program.programId, expectedVersion: program.version, edit: { operation: "update", programExerciseId: slot.programExerciseId, exerciseId: exercise.id }, reason: "Test coach says swap." },
+    };
+  }
+  return null;
+}
+
 /** What to answer: text, or one tool call. */
 function decide(messages) {
   const full = lastUserText(messages);
@@ -44,12 +90,16 @@ function decide(messages) {
   const words = full.replace(/^Today is [^\n]*\n\n/, "");
   const last = messages[messages.length - 1];
   const result = Array.isArray(last.content) ? last.content.find((b) => b.type === "tool_result") : null;
+  const asked = result ? messages[messages.length - 2].content.find((b) => b.type === "tool_use" && b.id === result.tool_use_id) : null;
+  if (/\bswap\b/i.test(words)) {
+    const a = swap(full, words, messages, asked);
+    if (a) return a;
+  }
   if (!result) {
     if (/skip/i.test(words)) return { tool: "get_sessions", input: { from: addDays(today, 1), to: addDays(today, 7) } };
     if (/ride|today/i.test(words)) return { tool: "get_sessions", input: { from: today, to: today } };
     return { text: "Hello from the test coach." };
   }
-  const asked = messages[messages.length - 2].content.find((b) => b.type === "tool_use" && b.id === result.tool_use_id);
   if (asked?.name === "get_sessions") {
     let sessions = [];
     try {
