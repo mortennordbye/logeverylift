@@ -7,7 +7,6 @@
  * another user's.
  */
 
-import { db } from "@/db";
 import {
   bodyAreaEnum,
   disciplineEnum,
@@ -18,10 +17,10 @@ import {
   movementPatternEnum,
   muscleGroupEnum,
 } from "@/db/schema";
+import { searchExercises } from "@/lib/coach/reads";
 import { createCustomExerciseFor } from "@/lib/custom-exercises";
 import { audit, fail, failInternal, ok } from "@/lib/mcp/result";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 function shape(e: typeof exercises.$inferSelect) {
@@ -56,26 +55,7 @@ export function registerExerciseTools(server: McpServer, userId: string) {
     },
     async ({ query, category, discipline, muscleGroup, equipment, limit }) => {
       try {
-        const rows = await db
-          .select()
-          .from(exercises)
-          .where(
-            and(
-              or(isNull(exercises.userId), eq(exercises.userId, userId)),
-              query ? sql`strpos(lower(${exercises.name}), lower(${query})) > 0` : undefined,
-              category ? eq(exercises.category, category) : undefined,
-              discipline ? eq(exercises.discipline, discipline) : undefined,
-              muscleGroup ? eq(exercises.muscleGroup, muscleGroup) : undefined,
-              equipment ? eq(exercises.equipment, equipment) : undefined,
-            ),
-          )
-          // An exact name first, then the shortest names (closest matches).
-          .orderBy(
-            sql`(lower(${exercises.name}) = lower(${query ?? ""})) desc`,
-            sql`length(${exercises.name})`,
-            asc(exercises.name),
-          )
-          .limit(limit);
+        const rows = await searchExercises(userId, { query, category, discipline, muscleGroup, equipment, limit });
         return ok({ exercises: rows.map(shape) });
       } catch (e) {
         return failInternal("search_exercises", e);

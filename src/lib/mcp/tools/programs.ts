@@ -20,7 +20,7 @@ import {
 } from "@/lib/mcp/revisions";
 import { LIMITS_TEXT, limitRefusal, limitSummary, overrideArgs, overrideFrom } from "@/lib/mcp/limits";
 import { listedPrograms } from "@/lib/plan-live";
-import { deletePrograms, planWrite } from "@/lib/plan-revisions";
+import { deletePrograms, planWrite, renameProgram } from "@/lib/plan-revisions";
 import {
   programExerciseOwner,
   setsSchema,
@@ -184,10 +184,7 @@ export function registerProgramTools(server: McpServer, userId: string, clientId
     },
     async ({ programId, name, reason, expectedVersion }) => {
       try {
-        await planWrite(assistantContext(userId, clientId, reason), async (w) => {
-          await w.touch({ type: "program", id: programId }, { expectedVersion });
-          await w.tx.update(programs).set({ name }).where(eq(programs.id, programId));
-        });
+        await renameProgram(assistantContext(userId, clientId, reason), programId, name, expectedVersion);
         // plan-read: includes deleted (re-reads the row this call just wrote)
         const [updated] = await db.select().from(programs).where(eq(programs.id, programId));
         return ok(updated);

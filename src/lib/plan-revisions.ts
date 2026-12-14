@@ -701,6 +701,14 @@ export async function softDeleteSlot(tx: Tx, programExerciseId: number, at = new
   await tx.update(programExercises).set({ deletedAt: at }).where(eq(programExercises.id, programExerciseId));
 }
 
+/** Rename a program as one revision of it. MCP `update_program` and the coach chat's program card write through it. */
+export async function renameProgram(ctx: PlanWriteContext, programId: number, name: string, expectedVersion?: number) {
+  return planWrite(ctx, async (w) => {
+    await w.touch({ type: "program", id: programId }, { expectedVersion });
+    await w.tx.update(programs).set({ name }).where(eq(programs.id, programId));
+  });
+}
+
 /**
  * Delete programs for the user, refusing when a workout in progress uses one.
  * Each is its own revision in one change set.
