@@ -62,7 +62,8 @@ export function CoachChatClient({ sessionId }: Props) {
 
   async function send(text: string) {
     const body = text.trim();
-    if (!body || live) return;
+    // Before the chat has loaded, a message would go out without its session, and the load would replace it.
+    if (!body || live || !view) return;
     setDraft("");
     setFailed(null);
     setTurns((t) => [...t, { id: -Date.now(), role: "user", text: body, status: "done", proposals: [] }]);
@@ -278,7 +279,7 @@ export function CoachChatClient({ sessionId }: Props) {
                 <Square className="h-4 w-4 fill-current" />
               </button>
             ) : (
-              <button type="submit" aria-label="Send" disabled={!draft.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground active:opacity-70 disabled:opacity-40">
+              <button type="submit" aria-label="Send" disabled={!draft.trim() || !view} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground active:opacity-70 disabled:opacity-40">
                 <ArrowUp className="h-5 w-5" />
               </button>
             )}
