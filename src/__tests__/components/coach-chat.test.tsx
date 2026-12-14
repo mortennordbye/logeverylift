@@ -47,6 +47,26 @@ describe("CoachChatClient", () => {
     expect(await screen.findByText("This month $1.50 of $20")).toBeTruthy();
   });
 
+  it("does not send before the chat has loaded, so a message keeps its session", async () => {
+    // CI: Send was tapped before loadCoachChat answered. The message went out
+    // without plannedSessionId, and the load then replaced the sent turn.
+    let finish!: (v: unknown) => void;
+    // The read back after the answer.
+    loadCoachChat.mockResolvedValue({ success: true, data: view([user(1, "Swap it")]) });
+    loadCoachChat.mockReturnValueOnce(new Promise((r) => (finish = r)));
+    const fetch = vi.fn().mockImplementation(async () => streamOf(sseEvent("turn", { chatId: 1, turnId: 2 }), sseEvent("done", { turnId: 2 })));
+    vi.stubGlobal("fetch", fetch);
+    render(<CoachChatClient sessionId={7} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Swap it" } });
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(screen.getByRole("button", { name: "Send" }).closest("form")!);
+    expect(fetch).not.toHaveBeenCalled();
+    await act(async () => finish({ success: true, data: { ...view([]), session: { id: 7, label: "Strength A" } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ text: "Swap it", plannedSessionId: 7 });
+  });
+
   it("offers Try again after a failed answer, once the saved conversation is back", async () => {
     loadCoachChat.mockResolvedValueOnce({ success: true, data: view([]) });
     loadCoachChat.mockResolvedValue({ success: true, data: view([user(1, "Hi"), { id: 2, role: "assistant", text: "", status: "failed", proposals: [] }]) });

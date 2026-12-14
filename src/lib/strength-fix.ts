@@ -175,7 +175,7 @@ async function removeRefusal(ex: Executor, userId: string, plan: FixPlan): Promi
 }
 
 /** The coming sessions that run the program: the first one's date and how many more. */
-async function comingSessions(userId: string, programId: number, today: string) {
+export async function comingSessions(userId: string, programId: number, today: string) {
   const [rows, doneToday] = await Promise.all([
     db
       .select({ date: plannedSessions.date })

@@ -57,6 +57,7 @@ import type {
   ProgramSet,
   ProgramWithExercises,
 } from "@/types/workout";
+import { setSlotOrder } from "@/lib/program-exercise-write";
 import { StepRowsError, settleStepRows } from "@/lib/program-steps-db";
 import { stepFieldsOf } from "@/lib/utils/program-steps";
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
@@ -926,19 +927,9 @@ export async function reorderProgramExercises(
     // One transaction: a failure part-way through would otherwise leave two
     // exercises sharing an index, and the order the user sees after a reload
     // would be neither the old one nor the new one.
-    const done = await writeProgram(auth.user.id, validation.data.programId, async (tx) => {
-      for (const [index, id] of validation.data.orderedIds.entries()) {
-        await tx
-          .update(programExercises)
-          .set({ orderIndex: index })
-          .where(
-            and(
-              eq(programExercises.id, id),
-              eq(programExercises.programId, validation.data.programId),
-            ),
-          );
-      }
-    });
+    const done = await writeProgram(auth.user.id, validation.data.programId, (tx) =>
+      setSlotOrder(tx, validation.data.programId, validation.data.orderedIds),
+    );
     if (!done) return { success: false, error: "Program not found" };
     revalidatePath(`/programs/${validation.data.programId}`);
     return { success: true, data: undefined };

@@ -49,6 +49,10 @@ describe("chatProposalTitle", () => {
     expect(t.title).toMatch(/^Endurance ride on .+ as swapped$/);
     expect(t.detail).toBe("Another sport · Run 58 min");
   });
+  it("gives a program edit a plain title: its card title is built from the program when it is proposed", () => {
+    const t = chatProposalTitle({ kind: "program_edit", programId: 3, expectedVersion: 2, edit: { operation: "rename", name: "Lower A" }, reason: "x" }, new Map(), new Map());
+    expect(t).toEqual({ title: "Program change", detail: null });
+  });
 });
 
 describe("sseEvent", () => {
@@ -77,7 +81,8 @@ describe("parseSse", () => {
 describe("chatToolLabel", () => {
   it("names what the coach reads, and any proposal", () => {
     expect(chatToolLabel("get_garmin_activities")).toBe("Reading Garmin");
-    expect(chatToolLabel("propose_swap")).toBe("Writing a proposal");
+    expect(chatToolLabel("find_exercises")).toBe("Reading the exercise list");
+    expect(chatToolLabel("propose_program_edit")).toBe("Writing a proposal");
     expect(chatToolLabel("other")).toBe("Working");
   });
 });

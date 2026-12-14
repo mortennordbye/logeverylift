@@ -6,10 +6,11 @@
  */
 
 import { addCoachMemory } from "@/lib/coach-memory";
+import { writeProgramEdit } from "@/lib/coach/program-edit";
 import { applyThresholdCard } from "@/lib/coach/threshold-card";
 import { setCycleVolume } from "@/lib/cycle-volume";
 import { assistantContext } from "@/lib/mcp/revisions";
-import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
+import { OpenWorkoutError, PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
 import { applySessionOp } from "@/lib/planned-sessions";
 import { writeStrengthFix } from "@/lib/strength-fix";
 import { LimitRefusedError, NO_OVERRIDE, type LimitContext } from "@/lib/training-limits";
@@ -28,6 +29,7 @@ export function refusalText(e: unknown): string | null {
   if (e instanceof PlanConflictError) return "This changed after the coach read it.";
   if (e instanceof PlanNotFoundError) return "This is no longer in your plan.";
   if (e instanceof PlanStateError) return e.message;
+  if (e instanceof OpenWorkoutError) return "A workout is in progress on this program. Apply it after the workout is finished.";
   return null;
 }
 
@@ -71,6 +73,12 @@ export async function applyCoachChange(userId: string, clientId: string, c: Appl
     // `guard: true`, inside the write; `chatChangeRefusal` hands it off.
     case "strength_fix":
       await writeStrengthFix(ctx, { programExerciseId: c.programExerciseId, patch: c.patch, expectedVersion: c.expectedVersion }, limits, { guard: true });
+      return;
+    // The coach chat's program card: the same edit as the card's dry run, now
+    // written, with the engine guard, the open workout refusal and the version
+    // the coach read. One revision, so Undo in Changes restores it.
+    case "program_edit":
+      await writeProgramEdit(ctx, c, { lc });
       return;
     // The threshold card (docs/plans/coach-gaps.md, 4b): a value with source coach, refused when the current one changed.
     case "set_threshold":

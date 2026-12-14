@@ -68,7 +68,7 @@ Never changes:
 - `evaluateLimits` runs the rules and splits by override (`src/lib/training-limits.ts:442-507`).
   `withLimits` runs a write inside `planWrite` and throws `LimitRefusedError` on a block, so the
   transaction rolls back (`src/lib/training-limits.ts:522-542`).
-- Callers: program tools (`src/lib/mcp/tools/programs.ts:397`, `:541`), cycle tools including
+- Callers: program tools (`src/lib/program-exercise-write.ts:391`, `:566`), cycle tools including
   `start` and `set_volume` (`src/lib/mcp/tools/cycles.ts:296`, `:342`, `:373`, `:502`), dated
   sessions (`src/lib/planned-sessions.ts:894`, `src/lib/mcp/tools/planned-sessions.ts:145`),
   library workouts (`src/lib/workouts.ts:161`) and `confirm_planned_session`

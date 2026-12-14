@@ -25,7 +25,7 @@ import { toDateStr } from "@/lib/utils/cycle-position";
 import { addDaysStr } from "@/lib/utils/planned-sessions";
 import { consistency, mondayOf } from "@/lib/utils/session-compliance";
 import { workoutPlannedLoad } from "@/lib/utils/step-results";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 const roundLoad = (p: { load: number; partial: boolean }) => ({ value: Math.round(p.load), partial: p.partial });
 
@@ -209,6 +209,39 @@ export async function programDetail(userId: string, programId: number) {
     },
   });
   return program ?? null;
+}
+
+/** What `searchExercises` filters on: part of the name (any case) and the library's own fields. */
+export type ExerciseSearch = {
+  query?: string;
+  category?: (typeof exercises.$inferSelect)["category"];
+  discipline?: NonNullable<(typeof exercises.$inferSelect)["discipline"]>;
+  muscleGroup?: NonNullable<(typeof exercises.$inferSelect)["muscleGroup"]>;
+  equipment?: NonNullable<(typeof exercises.$inferSelect)["equipment"]>;
+  limit: number;
+};
+
+/**
+ * Exercises the user can put in a program, as search_exercises returns them:
+ * the built-in ones and their own custom ones, never another user's. An exact
+ * name first, then the shortest names (closest matches).
+ */
+export async function searchExercises(userId: string, f: ExerciseSearch) {
+  return db
+    .select()
+    .from(exercises)
+    .where(
+      and(
+        or(isNull(exercises.userId), eq(exercises.userId, userId)),
+        f.query ? sql`strpos(lower(${exercises.name}), lower(${f.query})) > 0` : undefined,
+        f.category ? eq(exercises.category, f.category) : undefined,
+        f.discipline ? eq(exercises.discipline, f.discipline) : undefined,
+        f.muscleGroup ? eq(exercises.muscleGroup, f.muscleGroup) : undefined,
+        f.equipment ? eq(exercises.equipment, f.equipment) : undefined,
+      ),
+    )
+    .orderBy(sql`(lower(${exercises.name}) = lower(${f.query ?? ""})) desc`, sql`length(${exercises.name})`, asc(exercises.name))
+    .limit(f.limit);
 }
 
 /**

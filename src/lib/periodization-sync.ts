@@ -66,12 +66,15 @@ export async function syncDueCycle(userId: string): Promise<void> {
  *
  * Takes `userId` because it is called from a Server Action and an MCP tool that
  * have each already resolved it; it is not an action itself.
+ *
+ * `sync: false` skips the due weekly sync, which writes: for a dry run that
+ * must store nothing. The share is then last week's until the sync runs.
  */
-export async function periodizationShare(programId: number, userId: string): Promise<number> {
+export async function periodizationShare(programId: number, userId: string, opts: { sync?: boolean } = {}): Promise<number> {
   // The share is this week's curve times this week's nudge, and the nudge is
   // the sync's output: until this week has synced, adaptationPct is last
   // week's, and a value divided by it would not survive the sync.
-  await syncDueCycle(userId);
+  if (opts.sync !== false) await syncDueCycle(userId);
   const [cycle] = await db
     .select({
       startDate: trainingCycles.startDate,

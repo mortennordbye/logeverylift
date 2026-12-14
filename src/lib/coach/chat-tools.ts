@@ -14,11 +14,15 @@ import { listCoachMemory } from "@/lib/coach-memory";
 import { dayWorkoutCard, programChangeProblems } from "@/lib/coach/day-workout";
 import { thresholdCard } from "@/lib/coach/threshold-card";
 import { activeCycle } from "@/lib/coach/facts";
-import { complianceSummary, exerciseHistory, garminActivityDetail, garminActivityList, plannedSessionsDetail, programDetail, trainingCycleDetail } from "@/lib/coach/reads";
+import { PROGRAM_EDIT_REFUSES, programEditProposal, programEditSchema } from "@/lib/coach/program-edit";
+import { complianceSummary, exerciseHistory, garminActivityDetail, garminActivityList, plannedSessionsDetail, programDetail, searchExercises, trainingCycleDetail } from "@/lib/coach/reads";
+import { refusalText } from "@/lib/coach/apply";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import { garminAllowedFor } from "@/lib/garmin/access";
 import { garminToday, getOverviewData } from "@/lib/garmin/queries";
 import { livePlannedSessions, livePrograms } from "@/lib/plan-live";
+import { PlanConflictError } from "@/lib/plan-revisions";
+import { SlotNotFoundError } from "@/lib/program-exercise-write";
 import { programWorkouts } from "@/lib/program-workouts";
 import { readinessSwapFor } from "@/lib/readiness-swap";
 import { strengthFixProposal } from "@/lib/strength-fix";
@@ -35,6 +39,7 @@ import {
   MIN_BACKOFF_AFTER,
   MIN_BACKOFF_PCT,
   MIN_REQUIRED_HITS,
+  PROGRESSION_ADVANCES,
   PROGRESSION_READINESSES,
   PROGRESSION_REGRESSES,
   PROGRESSION_SCOPES,
@@ -67,6 +72,8 @@ export const CHAT_SESSION_DAYS_MAX = 31;
 export const CHAT_LOAD_DAYS_MAX = 28;
 /** The most sessions one get_exercise_history call reads. */
 export const CHAT_HISTORY_SESSIONS_MAX = 10;
+/** The most exercises one find_exercises call returns. */
+export const CHAT_EXERCISES_MAX = 20;
 
 const day = { type: "string", description: "YYYY-MM-DD" } as const;
 const reason = { type: "string", description: "Why, in two or three short sentences: the data, the rule, what the athlete should do." } as const;
@@ -131,6 +138,12 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
     input_schema: { type: "object", properties: { exercise: { type: "string", maxLength: 100 }, sessions: { type: "integer", minimum: 1, maximum: CHAT_HISTORY_SESSIONS_MAX } }, required: ["exercise"] },
   },
   {
+    name: "find_exercises",
+    description:
+      "Find exercises in the library, the built-in ones and the athlete's own: matches part of the name. Returns id, name, category, sport (swim, bike or run), whether it is held for time, equipment and muscle group. Use the id as exerciseId in propose_program_edit.",
+    input_schema: { type: "object", properties: { query: { type: "string", maxLength: 100 }, limit: { type: "integer", minimum: 1, maximum: CHAT_EXERCISES_MAX } }, required: ["query"] },
+  },
+  {
     name: "get_memory",
     description: "Coach memory: preferences, life limits, observations and decisions from earlier conversations.",
     input_schema: { type: "object", properties: {} },
@@ -176,7 +189,7 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
   {
     name: "propose_strength_fix",
     description:
-      "Propose a correction to one strength exercise in one program, when the progression engine's prescription is clearly wrong for the athlete: pain or an injury, a break, logged sets far from the plan. It reaches every coming session of the program. Give programExerciseId from get_program and in patch only what changes: weightKg (the working weight of every working set; it snaps to what the equipment loads, and barbell warm-ups follow), targetReps, or repRangeMin with repRangeMax, targetRir, restSeconds, lastSet ('add' copies the last working set, 'remove' drops it), or progression. Everything else stays. The answer has the card's lines, the engine's own next step and the logged sets. Refused when the engine already moves the same way. Never for an exercise swap, adding, removing or reordering exercises, a set's type, or one day only such as a hotel gym: skip that session instead.",
+      "Propose a correction to one strength exercise in one program, when the progression engine's prescription is clearly wrong for the athlete: pain or an injury, a break, logged sets far from the plan. It reaches every coming session of the program. Give programExerciseId from get_program and in patch only what changes: weightKg (the working weight of every working set; it snaps to what the equipment loads, and barbell warm-ups follow), targetReps, or repRangeMin with repRangeMax, targetRir, restSeconds, lastSet ('add' copies the last working set, 'remove' drops it), or progression. Everything else stays. The answer has the card's lines, the engine's own next step and the logged sets. Refused when the engine already moves the same way. For an exercise swap, adding, removing or reordering exercises, a set's type or a new set list, use propose_program_edit. Never for one day only such as a hotel gym: skip that session instead.",
     input_schema: {
       type: "object",
       properties: {
@@ -209,6 +222,64 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
         reason,
       },
       required: ["programExerciseId", "patch", "reason"],
+    },
+  },
+  {
+    name: "propose_program_edit",
+    description:
+      "Propose one structural change to a strength program, for every coming session of it: swap an exercise for another (update with exerciseId), add one (at orderIndex from 0, else at the end), remove one, reorder them (order: every programExerciseId of the program once, in the new order), a new set list for one exercise (a pyramid, top and back-off sets, warm-ups, more or fewer sets, timed or distance sets), its progression settings or note, or rename the program. Read get_program first: give programId and expectedVersion (its version), and programExerciseId for update and remove; find_exercises gives exerciseId. sets is the exercise's full new set list: each set needs setNumber and restSeconds, with targetReps or repRangeMin and repRangeMax, weightKg, targetRir, setType (working or warmup), durationSeconds or distanceMeters; a set left out is removed. Never for a weight, reps, RIR or rest correction of the sets an exercise has: use propose_strength_fix, which restarts the engine's window. Never for swim, bike or run steps. Training limits apply. The logged history stays with each exercise. The answer has the card's lines.",
+    input_schema: {
+      type: "object",
+      properties: {
+        programId: { type: "integer" },
+        expectedVersion: { type: "integer", description: "The program's version from get_program." },
+        edit: {
+          type: "object",
+          description:
+            "operation: add {exerciseId, orderIndex?, sets?, notes?, progression fields}, update {programExerciseId, exerciseId?, sets?, notes?, progression fields}, remove {programExerciseId}, reorder {order}, rename {name}. Progression fields: progressionAdvance, progressionScope, progressionRequiredHits, progressionRegress, progressionBackoffPct, progressionBackoffAfter, progressionReadiness, overloadIncrementKg, overloadIncrementReps.",
+          properties: {
+            operation: { type: "string", enum: ["add", "update", "remove", "reorder", "rename"] },
+            programExerciseId: { type: "integer" },
+            exerciseId: { type: "integer" },
+            orderIndex: { type: "integer", minimum: 0 },
+            order: { type: "array", items: { type: "integer" } },
+            name: { type: "string", maxLength: 100 },
+            notes: { type: ["string", "null"], maxLength: 1000 },
+            sets: {
+              type: "array",
+              maxItems: 50,
+              items: {
+                type: "object",
+                properties: {
+                  setNumber: { type: "integer", minimum: 1 },
+                  setType: { type: "string", enum: ["working", "warmup"] },
+                  targetReps: { type: ["integer", "null"], minimum: 1 },
+                  repRangeMin: { type: ["integer", "null"], minimum: 1 },
+                  repRangeMax: { type: ["integer", "null"], minimum: 1 },
+                  targetRir: { type: ["integer", "null"], minimum: 0, maximum: 5 },
+                  weightKg: { type: ["number", "null"], minimum: 0 },
+                  restSeconds: { type: "integer", minimum: 0 },
+                  durationSeconds: { type: ["integer", "null"], minimum: 1 },
+                  distanceMeters: { type: ["integer", "null"], minimum: 1 },
+                },
+                required: ["setNumber"],
+              },
+            },
+            progressionAdvance: { type: "string", enum: [...PROGRESSION_ADVANCES] },
+            progressionScope: { type: "string", enum: [...PROGRESSION_SCOPES] },
+            progressionRequiredHits: { type: ["integer", "null"], minimum: MIN_REQUIRED_HITS, maximum: MAX_REQUIRED_HITS },
+            progressionRegress: { type: "string", enum: [...PROGRESSION_REGRESSES] },
+            progressionBackoffPct: { type: "integer", minimum: MIN_BACKOFF_PCT, maximum: MAX_BACKOFF_PCT },
+            progressionBackoffAfter: { type: "integer", minimum: MIN_BACKOFF_AFTER, maximum: MAX_BACKOFF_AFTER },
+            progressionReadiness: { type: "string", enum: [...PROGRESSION_READINESSES] },
+            overloadIncrementKg: { type: ["number", "null"], minimum: 0, maximum: 99.99 },
+            overloadIncrementReps: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          required: ["operation"],
+        },
+        reason,
+      },
+      required: ["programId", "expectedVersion", "edit", "reason"],
     },
   },
   {
@@ -283,6 +354,8 @@ const inputs = {
   // The workout is checked by parseWorkout and the day card's guards.
   propose_day_workout: z.object({ sessionId: ids, workout: z.unknown(), reason: text(REASON_MAX) }),
   propose_strength_fix: z.object({ programExerciseId: ids, patch: strengthPatchSchema, reason: text(REASON_MAX) }).strict(),
+  find_exercises: z.object({ query: text(100), limit: z.number().int().min(1).max(CHAT_EXERCISES_MAX).optional() }),
+  propose_program_edit: z.object({ programId: ids, expectedVersion: z.number().int().nonnegative(), edit: programEditSchema, reason: text(REASON_MAX) }).strict(),
   propose_threshold: z.object({
     kind: z.enum(THRESHOLD_CARD_KINDS),
     value: z.number().finite(),
@@ -294,7 +367,17 @@ const inputs = {
 
 /** What the strength card never does, said when the model sends a field for it. */
 const STRENGTH_FIX_REFUSES =
-  "The strength card changes only the working weight, reps or rep range, RIR cap, rest, the last working set and the progression settings of one exercise. It cannot swap, add, remove or reorder exercises, change a set's type, replace the set list or turn on apply to plan.";
+  "The strength card changes only the working weight, reps or rep range, RIR cap, rest, the last working set and the progression settings of one exercise. To swap, add, remove or reorder exercises, change a set's type or replace the set list, use propose_program_edit. Apply to plan is never set from the chat.";
+
+/**
+ * Each card carries its program's version, and Apply on one changes it: a
+ * second strength or program card on the same program could never apply.
+ */
+function programCardTaken(ctx: ToolContext, programId: number): string | null {
+  return ctx.proposals.some((p) => (p.change.kind === "strength_fix" || p.change.kind === "program_edit") && p.change.programId === programId)
+    ? "This program already has a card in this answer. Propose the next change after the athlete applies or dismisses it."
+    : null;
+}
 
 /** A planned session of the user's, with what a card needs. Null when it is not theirs. */
 async function ownSession(userId: string, id: number) {
@@ -503,10 +586,8 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
       }
       const r = await strengthFixProposal(userId, a.data.programExerciseId, a.data.patch, today);
       if ("error" in r) return { error: r.error };
-      // Each card carries the program's version, and Apply on one changes it: a second card on the program could never apply.
-      if (ctx.proposals.some((p) => p.change.kind === "strength_fix" && p.change.programId === r.change.programId)) {
-        return { error: "This program already has a strength card in this answer. Propose the next exercise after the athlete applies or dismisses it." };
-      }
+      const taken = programCardTaken(ctx, r.change.programId);
+      if (taken) return { error: taken };
       const { steps = [], data = [], warning } = r.lines;
       return propose(
         ctx,
@@ -517,6 +598,46 @@ export async function runChatTool(ctx: ToolContext, name: string, input: unknown
         r.lines,
         r.title,
       );
+    }
+    case "propose_program_edit": {
+      const a = inputs.propose_program_edit.safeParse(input);
+      if (!a.success) {
+        const issues = a.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim());
+        return { error: "Bad input", issues, ...(a.error.issues.some((i) => i.code === "unrecognized_keys") && { note: PROGRAM_EDIT_REFUSES }) };
+      }
+      const { reason: why, ...edit } = a.data;
+      const taken = programCardTaken(ctx, edit.programId);
+      if (taken) return { error: taken };
+      let card: Awaited<ReturnType<typeof programEditProposal>>;
+      try {
+        card = await programEditProposal(userId, edit, why, today);
+      } catch (e) {
+        if (e instanceof PlanConflictError) return { error: "The program changed after you read it. Read get_program again for its version." };
+        if (e instanceof SlotNotFoundError) return { error: `${e.message}. Use find_exercises for the exerciseId and get_program for the programExerciseId.` };
+        const refused = refusalText(e);
+        if (refused === null) throw e;
+        return { error: refused };
+      }
+      if ("error" in card) return card;
+      const { steps = [], warning } = card.lines;
+      // The lines only: a note's text is never sent back to the model.
+      return propose(
+        ctx,
+        { kind: "program_edit", ...edit, reason: why },
+        null,
+        null,
+        { scope: card.lines.scope, steps: steps.map((s) => `${s.lead} ${s.text}`), ...(warning && { warning: `${warning.label} ${warning.text}` }) },
+        card.lines,
+        card.title,
+      );
+    }
+    case "find_exercises": {
+      const a = inputs.find_exercises.safeParse(input);
+      if (!a.success) return { error: "Give part of an exercise name." };
+      const rows = await searchExercises(userId, { query: a.data.query, limit: a.data.limit ?? 10 });
+      return {
+        exercises: rows.map((e) => ({ id: e.id, name: e.name, category: e.category, sport: e.discipline, timed: e.isTimed, equipment: e.equipment, muscleGroup: e.muscleGroup })),
+      };
     }
     case "propose_threshold": {
       const a = inputs.propose_threshold.safeParse(input);
