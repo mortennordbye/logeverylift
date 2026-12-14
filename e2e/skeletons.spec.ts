@@ -163,7 +163,21 @@ function readTitle(page: Page, title: string): Promise<TitleBox> {
   }, title);
 }
 
-const layerCount = (page: Page) => page.locator(".page-layer").count();
+/**
+ * The slide is over: only the new page's layer is left, and it is at rest.
+ * One layer is not enough. A leaving page is also removed by a timer
+ * (PageLayer in src/components/features/PageTransition.tsx), and when WebKit
+ * holds back a frame (CI) that timer fires before the new page's slide has
+ * started, so the new page is still off screen to the right.
+ */
+const slideOver = (page: Page) =>
+  page.evaluate(() => {
+    const layers = document.querySelectorAll<HTMLElement>(".page-layer");
+    if (layers.length !== 1) return false;
+    const [layer] = layers;
+    if (layer.dataset.slide !== "in" && layer.dataset.slide !== "rest") return false;
+    return !layer.getAnimations().some((a) => (a as CSSTransition).transitionProperty === "transform");
+  });
 const layerHtml = (page: Page) =>
   page.evaluate(() => Array.from(document.querySelectorAll(".page-layer")).at(-1)?.innerHTML ?? "");
 const here = (page: Page) => page.evaluate(() => location.pathname + location.search);
@@ -198,7 +212,7 @@ async function checkSkeleton(page: Page, gate: Awaited<ReturnType<typeof holdPag
     return;
   }
   // The slide is over: only the new page's layer is left, showing its skeleton.
-  await expect.poll(() => layerCount(page)).toBe(1);
+  await expect.poll(() => slideOver(page)).toBe(true);
   // A page with no data to wait for came whole with the prefetch: no skeleton to check.
   if (gate.waiting() === 0) {
     gate.release();
