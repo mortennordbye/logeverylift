@@ -9,7 +9,7 @@ import { addCoachMemory } from "@/lib/coach-memory";
 import { applyThresholdCard } from "@/lib/coach/threshold-card";
 import { setCycleVolume } from "@/lib/cycle-volume";
 import { assistantContext } from "@/lib/mcp/revisions";
-import { PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
+import { OpenWorkoutError, PlanConflictError, PlanNotFoundError, PlanStateError } from "@/lib/plan-revisions";
 import { applySessionOp } from "@/lib/planned-sessions";
 import { writeStrengthFix } from "@/lib/strength-fix";
 import { LimitRefusedError, NO_OVERRIDE, type LimitContext } from "@/lib/training-limits";
@@ -28,6 +28,7 @@ export function refusalText(e: unknown): string | null {
   if (e instanceof PlanConflictError) return "This changed after the coach read it.";
   if (e instanceof PlanNotFoundError) return "This is no longer in your plan.";
   if (e instanceof PlanStateError) return e.message;
+  if (e instanceof OpenWorkoutError) return "A workout is in progress on this program. Apply it after the workout is finished.";
   return null;
 }
 
