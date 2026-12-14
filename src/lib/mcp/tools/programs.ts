@@ -224,8 +224,8 @@ export function registerProgramTools(server: McpServer, userId: string, clientId
     "edit_program_exercise",
     {
       description: [
-        "Add, update, or remove an exercise slot within a program (including its planned sets).",
-        "operation='add': requires programId and exerciseId; optional orderIndex (defaults to end), notes, overloadIncrementKg, overloadIncrementReps, progressionRequiredHits, progressionApplyToPlan, the progression axes (progressionAdvance, progressionScope, progressionRegress, progressionBackoffPct, progressionBackoffAfter, progressionReadiness), and sets[].",
+        "Add, update, remove or reorder the exercise slots of a program (including their planned sets).",
+        "operation='add': requires programId and exerciseId; optional orderIndex (the place from 0, defaults to the end; the slots from that place move down one), notes, overloadIncrementKg, overloadIncrementReps, progressionRequiredHits, progressionApplyToPlan, the progression axes (progressionAdvance, progressionScope, progressionRegress, progressionBackoffPct, progressionBackoffAfter, progressionReadiness), and sets[].",
         "progressionAdvance is what moves when the gate is met: 'load' adds weight, 'reps' adds reps at the same weight, 'double' works a rep range (set repRangeMin and repRangeMax on the sets), 'duration' and 'distance' for held or covered targets, 'manual' proposes nothing, 'none' turns progression off. Set targetRir on a set to require reps in reserve before a session counts.",
         "progressionMode is the retired single-axis setting. It is still accepted and mapped onto progressionAdvance, but prefer the axes.",
         "Each set takes setNumber and optional targetReps, repRangeMin and repRangeMax (both or neither, min <= targetReps <= max), targetRir (0-5), weightKg, durationSeconds, distanceMeters, inclinePercent, targetHeartRateZone (1-5), sessionRole ('work' marks a hard interval rep), startDelaySeconds (0-60, prep time before a timed set), restTimeSeconds and setType. Any other key fails the call. All values are metric.",
@@ -235,6 +235,7 @@ export function registerProgramTools(server: McpServer, userId: string, clientId
         "Bike steps also take (in sets and in the tree): ramp {anchor ftp or absolute, from, to} in place of the target (no cap with a ramp), free: true for a spin with no target, and an outdoor target (outdoorTarget on a set, outdoor in the tree) that changes only the target on an outdoor ride, never the end; without one the app derives it. A climb, a gradient or terrain is a note on the step (note), never a target, and speed is a result, never a target. A bike tree may carry test: 'ramp' or '20min' for an FTP test ride; it is stored on the slot (get_program shows it as rideTest), a tree without test clears it, and sets[] leaves it. To write the app's own FTP test, send ftpTest: 'ramp' (10 min warm-up, then 1 min steps from 100 W up by 20 W to 500 W; the rider taps Lap when they cannot hold the watts, which ends the ride; FTP = 75% of the best 1 min power) or '20min' (20 min warm-up with two 1 min hard efforts, 5 min easy, 20 min all-out, 10 min cool-down; FTP = 95% of the all-out average) in place of sets[] or workout. Outdoors a test ride is ridden by effort, never a heart rate cap. After the ride get_ride gives the proposed FTP. Ramp and free on a run or swim, and outdoor and test on a swim, are refused. A ride that is running keeps the plan it started with: a program edit applies from the next ride.",
         "Run steps also take (in sets and in the tree): incline (inclinePercent on a set, -3 to 30 with one decimal) and belt (beltKmh on a set, 1 to 25 km/h with one decimal), both for the treadmill. belt is the speed a treadmill step starts at; without one the app takes it from the pace target, the runner's own belts in that heart rate zone, or the zone's pace, so write it only for a fixed speed (strides, a walk). An incline carries over to the next steps until a step has its own. An outdoor target (outdoorTarget on a set, outdoor in the tree) is used on an outdoor run in place of the target; without one the app derives it (a heart rate cap on easy and long steps, effort on strides and short hard steps). Treadmill stride rule: a belt takes 5 to 15 s to speed up, so write treadmill strides as 30 s work steps (not 20 s) with their belt, and the easy step between them with its own belt (the belt never carries over from a work step). A climb is a note on the step, never a target. A run tree may carry test: '30min' for the run threshold test (stored as rideTest). To write the app's own run test, send runTest: 'treadmill' or 'outdoor' in place of sets[] or workout (warm-up 15 min with 3 x 1 min pickups, then the test as a 10 min and a 20 min step at effort 9-10 with the note 'Run as hard as you can hold for 30 min', then 10 min easy; the treadmill one starts at 10.0 km/h and its 20 min step keeps the belt the runner ended the 10 min on). The runner picks the mode at the start; a test does not start within 7 days of being sick. After the run get_ride gives the proposed LTHR (the 20 min step's average heart rate) and threshold pace (the whole 30 min). A run that is running keeps the plan it started with, as a ride does.",
         "operation='remove': requires programExerciseId.",
+        "operation='reorder': requires programId and order, the programExerciseIds of every exercise slot of the program in their new order; a list that leaves one out or names another is refused. Use it to move a slot: orderIndex on update sets only that slot's number.",
         "operation='patch': requires programExerciseId and patch, and changes only what patch names on one strength exercise (reps and weight, not timed or endurance): weightKg (the working weight of every working set, snapped to what the equipment or the learned weight stack loads; on a barbell the warm-up rows keep their count and ids and take weights scaled to it), targetReps, repRangeMin with repRangeMax (both numbers or both null), targetRir (null clears it), restSeconds (working sets), lastSet ('add' copies the last working set after it, 'remove' drops it; sets after it and rows logged in an open workout move with them), and progression {advance, scope, requiredHits, regress, backoffPct, backoffAfter, readiness, incrementKg}. Every other field and every set id stays. A lower working weight, a new rep range or RIR cap, and a new advance, scope or requiredHits restart the progression engine's window (sessions before the change no longer count), so the engine builds from the new weight and does not offer the old one back; a restore does not undo that. Use update with sets[] to replace a set list.",
         `Every operation requires reason and expectedVersion (the program's version). The result has the program's new version. ${REVISION_RULES}`,
         `On add and update: ${LIMITS_TEXT}`,
@@ -242,11 +243,13 @@ export function registerProgramTools(server: McpServer, userId: string, clientId
       annotations: { destructiveHint: true, openWorldHint: false },
       inputSchema: {
         ...overrideArgs,
-        operation: z.enum(["add", "update", "remove", "patch"]),
+        operation: z.enum(["add", "update", "remove", "reorder", "patch"]),
         programId: z.number().int().positive().optional(),
         programExerciseId: z.number().int().positive().optional(),
         exerciseId: z.number().int().positive().optional(),
         ...slotFieldsShape,
+        // operation 'reorder': every live slot's id, in the new order.
+        order: z.array(z.number().int().positive()).min(1).max(100).optional(),
         // operation 'patch': the strength correction (docs/plans/coach-gaps.md, package 5).
         patch: strengthPatchSchema.optional(),
         // A step tree in place of sets[] (endurance slots).
@@ -316,6 +319,11 @@ export function registerProgramTools(server: McpServer, userId: string, clientId
             return fail("programExerciseId is required to update an exercise");
           }
           edit = { operation, programExerciseId, exerciseId, ...slot };
+        } else if (operation === "reorder") {
+          if (programId == null || args.order == null) {
+            return fail("programId and order are required to reorder exercises");
+          }
+          edit = { operation, programId, order: args.order };
         } else {
           if (programExerciseId == null) {
             return fail("programExerciseId is required to remove an exercise");
@@ -329,8 +337,11 @@ export function registerProgramTools(server: McpServer, userId: string, clientId
         if (edit.operation === "update") {
           return ok({ updated: true, programExerciseId: r.programExerciseId, programVersion: r.programVersion, limits: limitSummary(r.check!, r.unusedOverrides) });
         }
-        audit("remove_program_exercise", { userId, programExerciseId: r.programExerciseId });
-        return ok({ removed: true, programExerciseId: r.programExerciseId, programVersion: r.programVersion });
+        if (edit.operation === "reorder") {
+          return ok({ reordered: true, programId: r.programId, order: edit.order, programVersion: r.programVersion });
+        }
+        audit("remove_program_exercise", { userId, programExerciseId: edit.programExerciseId });
+        return ok({ removed: true, programExerciseId: edit.programExerciseId, programVersion: r.programVersion });
       } catch (e) {
         if (e instanceof LimitRefusedError) return limitRefusal(e);
         return (await planErrorResult(userId, e)) ?? failInternal("programs", e);

@@ -1,6 +1,6 @@
 /**
  * The write of one program exercise slot: add, update (fields and the full
- * set list) or remove. Server-only. MCP `edit_program_exercise` writes
+ * set list) or remove, or the order of a program's slots. Server-only. MCP `edit_program_exercise` writes
  * through it, and the coach chat's program card will too, so a change from
  * either is checked, stored and refused the same way.
  *
@@ -27,6 +27,7 @@ import {
   versionKey,
   type PlanWriteContext,
   type PlanWriteSession,
+  type Tx,
 } from "@/lib/plan-revisions";
 import { StepRowsError, assertNewWorkSteps, heldStepKeys, settleStepRows } from "@/lib/program-steps-db";
 import { programLimitScope, withLimits, type LimitContext, type LimitOverride } from "@/lib/training-limits";
@@ -49,7 +50,7 @@ import {
 import type { LimitCheck, LimitRule } from "@/lib/utils/training-limits";
 import { inclinePercentSchema, programStepFieldsSchema, type Workout } from "@/lib/utils/workout-steps";
 import { REP_RANGE_MESSAGE, repRangeIsWellFormed } from "@/lib/validators/workout";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
 /**
@@ -179,7 +180,9 @@ export type SlotFields = z.infer<z.ZodObject<typeof slotFieldsShape>> & {
 export type ProgramExerciseEdit =
   | ({ operation: "add"; programId: number; exerciseId: number } & SlotFields)
   | ({ operation: "update"; programExerciseId: number; exerciseId?: number } & SlotFields)
-  | { operation: "remove"; programExerciseId: number };
+  | { operation: "remove"; programExerciseId: number }
+  /** `order`: the ids of every live slot of the program, in their new order. */
+  | { operation: "reorder"; programId: number; order: number[] };
 
 export type ProgramExerciseWriteOptions = {
   /** The program's version the change was based on. */
@@ -196,13 +199,13 @@ export type ProgramExerciseWriteOptions = {
 
 export type ProgramExerciseWriteResult = {
   programId: number;
-  /** The slot written: the new one on add. */
-  programExerciseId: number;
+  /** The slot written: the new one on add. Null on reorder. */
+  programExerciseId: number | null;
   /** The program's version after the write. Not set on a dry run. */
   programVersion?: number;
   /** The new slot row, on add. */
   added: typeof programExercises.$inferSelect | null;
-  /** What the training limits found. Null on remove, which they do not check. */
+  /** What the training limits found. Null on remove and reorder, which they do not check. */
   check: LimitCheck | null;
   unusedOverrides: LimitRule[];
   /** The program as the revision system stores it, before and after the write. */
@@ -281,6 +284,29 @@ export async function programExerciseOwner(programExerciseId: number) {
     .limit(1);
   return row ?? null;
 }
+
+/**
+ * Number a program's slots 0, 1, 2... in the given order, in one transaction.
+ * An id that is not a slot of the program is left alone.
+ */
+export async function setSlotOrder(tx: Tx, programId: number, orderedIds: number[]) {
+  for (const [index, id] of orderedIds.entries()) {
+    await tx
+      .update(programExercises)
+      .set({ orderIndex: index })
+      .where(and(eq(programExercises.id, id), eq(programExercises.programId, programId)));
+  }
+}
+
+/** The program's live slot ids in their order. */
+const liveSlotIds = async (tx: Tx, programId: number) =>
+  (
+    await tx
+      .select({ id: programExercises.id })
+      .from(programExercises)
+      .where(and(eq(programExercises.programId, programId), liveProgramExercises))
+      .orderBy(asc(programExercises.orderIndex), asc(programExercises.id))
+  ).map((s) => s.id);
 
 /** Refuses an exercise that is neither built in nor the user's own. */
 async function assertExerciseAccess(userId: string, exerciseId: number) {
@@ -363,14 +389,9 @@ export async function writeProgramExercise(
     const r = await programWrite(ctx, programId, opts, async (w) => {
       const tx = w.tx;
       return withLimits(w, opts.lc, scope, opts.override, async () => {
-        let orderIndex = edit.orderIndex;
-        if (orderIndex === undefined) {
-          const existing = await tx
-            .select({ id: programExercises.id })
-            .from(programExercises)
-            .where(and(eq(programExercises.programId, programId), liveProgramExercises));
-          orderIndex = existing.length;
-        }
+        // At the end, or at the given place with the slots from there one down.
+        const existing = await liveSlotIds(tx, programId);
+        const orderIndex = Math.min(edit.orderIndex ?? existing.length, existing.length);
         const [inserted] = await tx
           .insert(programExercises)
           .values({
@@ -410,6 +431,7 @@ export async function writeProgramExercise(
             ...(edit.rideTest !== undefined && { rideTest: edit.rideTest }),
           })
           .returning();
+        if (orderIndex < existing.length) await setSlotOrder(tx, programId, existing.toSpliced(orderIndex, 0, inserted.id));
         if (edit.sets && edit.sets.length > 0) {
           await tx
             .insert(programSets)
@@ -443,6 +465,19 @@ export async function writeProgramExercise(
       await softDeleteSlot(w.tx, programExerciseId);
     });
     return { programId: owner.programId, programExerciseId, programVersion: r.programVersion, added: null, check: null, unusedOverrides: [], before: r.before, after: r.after };
+  }
+
+  if (edit.operation === "reorder") {
+    const { programId, order } = edit;
+    const r = await programWrite(ctx, programId, opts, async (w) => {
+      const live = await liveSlotIds(w.tx, programId);
+      const known = new Set(live);
+      if (order.length !== live.length || new Set(order).size !== order.length || order.some((id) => !known.has(id))) {
+        throw new PlanStateError(`order must name every exercise slot of the program once. Its programExerciseIds now, in order: ${live.join(", ")}`);
+      }
+      await setSlotOrder(w.tx, programId, order);
+    });
+    return { programId, programExerciseId: null, programVersion: r.programVersion, added: null, check: null, unusedOverrides: [], before: r.before, after: r.after };
   }
 
   // update

@@ -43,13 +43,13 @@ plan row unlinks the logged rows that point at it. A slot in a cycle also loses 
 (`src/db/schema/training-cycles.ts:97-99`). Delete paths today:
 
 - MCP set replace: `edit_program_exercise` with `sets[]` deletes all sets of the slot and inserts
-  new ones (`src/lib/program-exercise-write.ts:566`). New ids every time; an open workout loses
+  new ones (`src/lib/program-exercise-write.ts:601`). New ids every time; an open workout loses
   its links mid-session (audit section 7, "Safe writes during an open workout").
 - `deleteProgramSet` (`src/lib/actions/programs.ts:1093`, the delete at `:1116`), called from the
   set list during a workout (`src/components/features/WorkoutSetsClient.tsx:762`).
 - `removeExerciseFromProgram` (`src/lib/actions/programs.ts:244`, delete at `:264`), called from
   the program page and mid-workout (`src/components/features/WorkoutSessionClient.tsx:127`).
-- MCP `edit_program_exercise` remove (`src/lib/program-exercise-write.ts:443`).
+- MCP `edit_program_exercise` remove (`src/lib/program-exercise-write.ts:465`).
 - `deleteManyPrograms` (`src/lib/actions/programs.ts:182`, delete at `:188`) and MCP
   `delete_program` (`src/lib/mcp/tools/programs.ts:229-232`). Cascades to exercises and sets
   (`src/db/schema/programs.ts:53`, `:145`).
@@ -75,7 +75,7 @@ The plan named only the first two paths. All of them change in this package.
 | `assistant` | MCP program tools: create `src/lib/mcp/tools/programs.ts:184`, rename `:207`, delete `:230`, slot add `:344`, update `:478`, set replace `:500`, remove `:530`. MCP cycle tools: create `src/lib/mcp/tools/cycles.ts:113`, update `:167`, delete `:178`, start `:195-204`, slots `:315-336` | Everything above |
 | `progression` | `applyProgressionToPlan` (`src/lib/actions/programs.ts:529`, writes at `:588`) when a slot opted in to "apply to plan" | `weightKg`, `targetReps`, `durationSeconds`, `distanceMeters` |
 | `progression` | `learnWeightStacks` (`src/lib/weight-stack-learning.ts:33`, write at `:168`) after a session | `program_exercises.weight_stack` |
-| `sync` | `syncPeriodizedTargets` (`src/lib/periodization-sync.ts:183`, set writes at `:244`, cycle write at `:251`). Runs from `syncDueCycle` (`:43`), from `getActiveCycleForUser` during a page render (`src/lib/actions/training-cycles.ts:189-191`), from `getCyclePeriodization` (`:569-570`), and before an MCP set replace (`src/lib/program-exercise-write.ts:524`) | `distanceMeters`, `durationSeconds` on sets with a peak anchor; `targetHeartRateZone`, `restTimeSeconds` on `work` sets; cycle `lastSyncedWeek`, `adaptationPct`, `adaptationNote` |
+| `sync` | `syncPeriodizedTargets` (`src/lib/periodization-sync.ts:183`, set writes at `:244`, cycle write at `:251`). Runs from `syncDueCycle` (`:43`), from `getActiveCycleForUser` during a page render (`src/lib/actions/training-cycles.ts:189-191`), from `getCyclePeriodization` (`:569-570`), and before an MCP set replace (`src/lib/program-exercise-write.ts:559`) | `distanceMeters`, `durationSeconds` on sets with a peak anchor; `targetHeartRateZone`, `restTimeSeconds` on `work` sets; cycle `lastSyncedWeek`, `adaptationPct`, `adaptationNote` |
 | `sync` | `getActiveCycleForUser` marks a finished block completed (`src/lib/actions/training-cycles.ts:176-180`) | Cycle `status` |
 | `apply` | `applyWearableSuggestion` (`src/lib/periodization-sync.ts:331`) through `applyWearablePlanSuggestion` (`src/lib/actions/training-cycles.ts:951`, as of C2) | The same as `sync`, with the suggested percent |
 | none (system) | Demo and fake data in `src/lib/actions/admin.ts` (`:366-446`, `:594-676`, deletes at `:547-552`, `:778-779`), and the scripts in `scripts/` | Seed data; no revisions needed |

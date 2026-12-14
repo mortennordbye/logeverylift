@@ -31,7 +31,7 @@ what this PR built.
 **Bug 1: the MCP set editor drops fields with no error.**
 - The `edit_program_exercise` description tells the model to set `repRangeMin`, `repRangeMax`
   and `targetRir` (`src/lib/mcp/tools/programs.ts:229`).
-- `setShape` (`src/lib/program-exercise-write.ts:90`) has none of them, and also no
+- `setShape` (`src/lib/program-exercise-write.ts:91`) has none of them, and also no
   `targetHeartRateZone`, `sessionRole` or `startDelaySeconds`. Zod strips unknown keys, so the
   write "succeeds" and the value is lost.
 - The columns exist on `programSets` (`src/db/schema/programs.ts:156-188`).
@@ -39,12 +39,12 @@ what this PR built.
   start delay 0-60 s (`src/lib/validators/workout.ts:388-401`), and the rep-range check
   `repRangeIsWellFormed` (`src/lib/validators/workout.ts:342`).
 - The set replace carries `sessionRole` and the peak anchors from the old row by set number
-  (`src/lib/program-exercise-write.ts:545-594`). After the fix an explicit `sessionRole` in the
+  (`src/lib/program-exercise-write.ts:580-629`). After the fix an explicit `sessionRole` in the
   input wins; without one, the old row's role is kept as today.
 
 **Bug 2: MCP `update` does not check the exercise.** `add` checks that the exercise is a
-system exercise or the user's own (`src/lib/program-exercise-write.ts:286`). `update` sets
-`exerciseId` with no check (`src/lib/program-exercise-write.ts:469`), so a slot can point at
+system exercise or the user's own (`src/lib/program-exercise-write.ts:312`). `update` sets
+`exerciseId` with no check (`src/lib/program-exercise-write.ts:504`), so a slot can point at
 another user's custom exercise.
 
 **Bug 3: comment drift in the triathlon generator.** The header says three strength sessions

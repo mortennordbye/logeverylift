@@ -88,6 +88,16 @@ describe("a dry run", () => {
     expect(await revisionCount()).toBe(0);
   });
 
+  it("returns the program in the new order, and stores nothing", async () => {
+    const second = (await createExercise({ name: "Leg press" })).id;
+    const added = await write({ operation: "add", programId, exerciseId: second });
+    const r = await write({ operation: "reorder", programId, order: [added.programExerciseId!, slotId] }, { dryRun: true, expectedVersion: 2 });
+    expect(r.before.exercises.map((e) => e.exerciseName)).toEqual(["Back squat", "Leg press"]);
+    expect(r.after.exercises.map((e) => e.exerciseName)).toEqual(["Leg press", "Back squat"]);
+    expect((await liveSlots()).map((s) => s.orderIndex)).toEqual([0, 1]);
+    expect(await version()).toBe(2);
+  });
+
   it("still throws a refusal", async () => {
     const e = await refusal(write({ operation: "update", programExerciseId: slotId, sets: [{ id: 999999, setNumber: 1 }] }, { dryRun: true }));
     expect(e).toBeInstanceOf(PlanStateError);
