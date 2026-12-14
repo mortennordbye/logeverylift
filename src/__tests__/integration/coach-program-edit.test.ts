@@ -240,6 +240,13 @@ describe("refusals", () => {
     expect((await plan()).slots).toHaveLength(3);
   });
 
+  it("refuses at Apply when the program was deleted after the card", async () => {
+    const { card } = await propose({ operation: "update", programExerciseId: slot.bench, notes: "Slow" });
+    await db.update(programs).set({ deletedAt: new Date() }).where(eq(programs.id, programId));
+    const e = await apply(card!).catch((x: unknown) => x);
+    expect(refusalText(e)).toBe("This is no longer in your plan.");
+  });
+
   it("refuses a card made from an old version, and tells the model to read again", async () => {
     const { out, card } = await propose({ operation: "rename", name: "Lower A" }, { expectedVersion: 7 });
     expect(card).toBeUndefined();

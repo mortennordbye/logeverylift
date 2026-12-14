@@ -13,7 +13,7 @@ import { db } from "@/db";
 import { exercises, programExercises, programSets, programs } from "@/db/schema";
 import { assistantContext } from "@/lib/mcp/revisions";
 import { listedPrograms, liveProgramExercises, liveProgramSets } from "@/lib/plan-live";
-import { PlanConflictError, PlanStateError, renameProgram, snapshotProgram, type PlanWriteContext } from "@/lib/plan-revisions";
+import { PlanConflictError, PlanNotFoundError, PlanStateError, renameProgram, snapshotProgram, type PlanWriteContext } from "@/lib/plan-revisions";
 import { setsSchema, slotFieldsShape, writeProgramExercise, type ProgramExerciseEdit } from "@/lib/program-exercise-write";
 import { comingSessions } from "@/lib/strength-fix";
 import { NO_OVERRIDE, limitContext, type LimitContext } from "@/lib/training-limits";
@@ -147,11 +147,14 @@ export async function programEditRefusal(userId: string, programId: number, edit
  * Write a chat program edit, or with `dryRun` check it and roll it back: the
  * engine guard, the open workout refusal and the training limits with no
  * override, all on the version the coach read. Returns the program before
- * and after. Throws what the shared write throws, and PlanStateError for a
- * refusal of `programEditRefusal`.
+ * and after (null after a real rename). Throws what the shared write throws,
+ * and a refusal of `programEditRefusal`: PlanStateError, or at Apply
+ * PlanNotFoundError for a program or slot that is gone.
  */
 export async function writeProgramEdit(ctx: PlanWriteContext, input: ProgramEditInput, opts: { lc: LimitContext; dryRun?: boolean }) {
   const refused = await programEditRefusal(ctx.userId, input.programId, input.edit);
+  // At Apply a program or slot that is gone reads as the other cards' "no longer in your plan".
+  if (refused && !opts.dryRun && refused !== D4_REFUSAL) throw new PlanNotFoundError({ type: "program", id: input.programId });
   if (refused) throw new PlanStateError(refused);
   const { edit, programId, expectedVersion } = input;
   if (edit.operation === "rename") {
