@@ -200,7 +200,7 @@ describe("propose_strength_fix and Apply", () => {
     const ctx: ToolContext = { userId: me, today: "2026-12-10", proposals: [] };
     await runChatTool(ctx, "propose_strength_fix", { programExerciseId: slotId, patch: { restSeconds: 180 }, reason: "x" });
     const out = await runChatTool(ctx, "propose_strength_fix", { programExerciseId: slotId, patch: { weightKg: 70 }, reason: "x" });
-    expect(out).toMatchObject({ error: expect.stringContaining("already has a strength card in this answer") });
+    expect(out).toMatchObject({ error: expect.stringContaining("already has a card in this answer") });
     expect(ctx.proposals).toHaveLength(1);
   });
 
@@ -239,7 +239,7 @@ describe("propose_strength_fix and Apply", () => {
     for (const patch of [{ exerciseId: 5 }, { setType: "warmup" }, { sets: [] }, { applyToPlan: true }]) {
       const { out, card } = await propose(patch);
       expect(card).toBeUndefined();
-      expect(out).toMatchObject({ error: "Bad input", note: expect.stringContaining("cannot swap, add, remove or reorder exercises") });
+      expect(out).toMatchObject({ error: "Bad input", note: expect.stringContaining("To swap, add, remove or reorder exercises, change a set's type or replace the set list, use propose_program_edit") });
     }
     expect((await propose({ weightKg: 70 }, "2026-12-10", { orderIndex: 2 })).out).toMatchObject({ error: "Bad input" });
     expect(await liveSets()).toEqual(before);

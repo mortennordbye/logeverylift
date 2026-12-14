@@ -4,6 +4,7 @@
  */
 
 import type { ThresholdKind } from "@/db/schema";
+import type { ProgramEditInput } from "@/lib/coach/program-edit";
 import { COACH_MODEL_DEFAULT, coachChangeTitle, type ChangeOutcome, type CoachChange, type SessionName, weekday } from "@/lib/utils/coach";
 import { thresholdCardTitle, type ThresholdCardChange } from "@/lib/utils/threshold-card";
 import type { Workout } from "@/lib/utils/workout-steps";
@@ -41,6 +42,7 @@ export type ChatChange =
   | { kind: "miss_session"; sessionId: number; expectedVersion: number; missedReason: string; reason: string }
   | DayWorkoutChange
   | StrengthFixChange
+  | ProgramEditChange
   // The threshold card (docs/plans/coach-gaps.md, 4b).
   | ThresholdCardChange;
 
@@ -65,6 +67,13 @@ export type DayWorkoutChange = {
  * (docs/plans/coach-gaps.md, package 5). Written by `writeStrengthFix`.
  */
 export type StrengthFixChange = { kind: "strength_fix"; programId: number; programExerciseId: number; expectedVersion: number; patch: StrengthPatch; reason: string };
+
+/**
+ * A structural edit of one program: swap, add, remove or reorder exercises, a
+ * new set list, progression settings or a note, or a new name. The chat's
+ * input as the model sent it, run again by `writeProgramEdit` at Apply.
+ */
+export type ProgramEditChange = { kind: "program_edit"; reason: string } & ProgramEditInput;
 
 /**
  * The extra lines of a card (docs/plans/coach-gaps.md, section 6), built on
@@ -93,6 +102,8 @@ export function chatProposalTitle(
   }
   // A strength card's title is built from the slot when it is proposed.
   if (c.kind === "strength_fix") return { title: "Strength correction", detail: null };
+  // So is a program edit's, from the program before and after the edit.
+  if (c.kind === "program_edit") return { title: "Program change", detail: null };
   if (c.kind === "set_threshold") return { title: thresholdCardTitle(c.thresholdKind, c.value), detail: null };
   if (c.kind !== "miss_session") return coachChangeTitle(c, sessions, programs);
   const s = sessions.get(c.sessionId);
@@ -147,6 +158,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_training_load: "Reading your training load",
   get_readiness: "Reading your readiness",
   get_exercise_history: "Reading your lifts",
+  find_exercises: "Reading the exercise list",
 };
 export function chatToolLabel(name: string): string {
   return TOOL_LABELS[name] ?? (name.startsWith("propose_") ? "Writing a proposal" : "Working");
