@@ -153,8 +153,8 @@ export type FixPlan = {
   stays: string[];
 };
 
-const kg = (n: number) => `${Math.round(n * 100) / 100}`;
-const repsText = (s: Pick<FixSet, "targetReps" | "repRangeMin" | "repRangeMax">) =>
+export const kg = (n: number) => `${Math.round(n * 100) / 100}`;
+export const repsText = (s: Pick<FixSet, "targetReps" | "repRangeMin" | "repRangeMax">) =>
   s.repRangeMin != null && s.repRangeMax != null ? `${s.repRangeMin} to ${s.repRangeMax}` : s.targetReps != null ? `${s.targetReps}` : "open";
 /** The rep target with its range, for a target that moves inside a range. */
 const targetText = (s: Pick<FixSet, "targetReps" | "repRangeMin" | "repRangeMax">) =>
