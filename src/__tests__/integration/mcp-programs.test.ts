@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { getAssistantChanges, undoPlanChangeSet } from "@/lib/actions/plan-revisions";
 import { programExercises, programSets } from "@/db/schema";
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -6,6 +7,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createExercise, createProgram, createUser } from "./factories";
+import { asUser } from "./setup";
 
 type Handler = (args: Record<string, unknown>) => Promise<{
   content: { text: string }[];
@@ -213,5 +215,128 @@ describe("edit_program_exercise on a set the weekly sync owns", () => {
     expect(result.isError, result.raw).toBeFalsy();
     const [set] = await setsOf(w.programExerciseId);
     expect(set).toMatchObject({ sessionRole: null, targetHeartRateZone: 2, restTimeSeconds: 30 });
+  });
+});
+
+const slotRows = (programId: number) =>
+  db
+    .select()
+    .from(programExercises)
+    .where(eq(programExercises.programId, programId))
+    .orderBy(asc(programExercises.id));
+
+/** Undo the user's latest assistant change set, as the Changes page does. */
+async function undoLatest() {
+  asUser(me);
+  const feed = await getAssistantChanges();
+  expect(feed.success).toBe(true);
+  const changeSetId = feed.success ? feed.data[0].changeSetId : "";
+  const undone = await undoPlanChangeSet({ changeSetId });
+  expect(undone.success).toBe(true);
+}
+
+describe("edit_program_exercise remove", () => {
+  it("soft deletes the slot and its sets, and Undo brings them back", async () => {
+    const lift = await createExercise();
+    const press = await createExercise();
+    const { program, slots } = await createProgram(me, [
+      { exerciseId: lift.id, sets: [{}, {}] },
+      { exerciseId: press.id, sets: [{}] },
+    ]);
+    const id = slots[0].programExerciseId;
+
+    const result = await toolsFor(me)("edit_program_exercise", { operation: "remove", programExerciseId: id, reason: "Test", expectedVersion: 1 });
+    expect(result.isError, result.raw).toBeFalsy();
+    expect(JSON.parse(result.raw)).toEqual({ removed: true, programExerciseId: id, programVersion: 2 });
+    const [gone] = (await slotRows(program.id)).filter((s) => s.id === id);
+    expect(gone.deletedAt).not.toBeNull();
+    expect((await setsOf(id)).every((s) => s.deletedAt != null)).toBe(true);
+
+    await undoLatest();
+    const back = await slotRows(program.id);
+    expect(back.map((s) => [s.id, s.orderIndex, s.deletedAt])).toEqual([
+      [id, 0, null],
+      [slots[1].programExerciseId, 1, null],
+    ]);
+    expect((await setsOf(id)).map((s) => [s.id, s.deletedAt])).toEqual(slots[0].setIds.map((setId) => [setId, null]));
+  });
+
+  it("refuses another user's slot and a stale version, and removes nothing", async () => {
+    const lift = await createExercise();
+    const { program, slots } = await createProgram(me, [{ exerciseId: lift.id, sets: [{}] }]);
+    const id = slots[0].programExerciseId;
+
+    const theirs = await toolsFor(other)("edit_program_exercise", { operation: "remove", programExerciseId: id, reason: "Test", expectedVersion: 1 });
+    expect(theirs.isError).toBe(true);
+    expect(theirs.raw).toBe("Error: Exercise slot not found");
+    const stale = await toolsFor(me)("edit_program_exercise", { operation: "remove", programExerciseId: id, reason: "Test", expectedVersion: 7 });
+    expect(stale.isError).toBe(true);
+    expect(stale.raw).toContain("Conflict");
+    const [slot] = await slotRows(program.id);
+    expect(slot.deletedAt).toBeNull();
+  });
+});
+
+describe("edit_program_exercise add with orderIndex", () => {
+  it("appends at the end without one", async () => {
+    const [a, b, c] = [await createExercise(), await createExercise(), await createExercise()];
+    const { program } = await createProgram(me, [
+      { exerciseId: a.id, sets: [{}] },
+      { exerciseId: b.id, sets: [{}] },
+    ]);
+    const result = await toolsFor(me)("edit_program_exercise", {
+      operation: "add",
+      programId: program.id,
+      exerciseId: c.id,
+      reason: "Test",
+      expectedVersion: 1,
+      sets: [{ setNumber: 1, targetReps: 5, weightKg: 60 }],
+    });
+    expect(result.isError, result.raw).toBeFalsy();
+    expect(JSON.parse(result.raw)).toMatchObject({ exerciseId: c.id, orderIndex: 2, programVersion: 2 });
+  });
+
+  it("stores the given orderIndex on the new slot", async () => {
+    const [a, b, c] = [await createExercise(), await createExercise(), await createExercise()];
+    const { program } = await createProgram(me, [
+      { exerciseId: a.id, sets: [{}] },
+      { exerciseId: b.id, sets: [{}] },
+    ]);
+    const result = await toolsFor(me)("edit_program_exercise", {
+      operation: "add",
+      programId: program.id,
+      exerciseId: c.id,
+      orderIndex: 0,
+      reason: "Test",
+      expectedVersion: 1,
+    });
+    expect(result.isError, result.raw).toBeFalsy();
+    const rows = await slotRows(program.id);
+    expect(rows.map((s) => [s.exerciseId, s.orderIndex])).toEqual([
+      [a.id, 0],
+      [b.id, 1],
+      [c.id, 0],
+    ]);
+  });
+});
+
+describe("edit_program_exercise update of the exercise", () => {
+  it("clears the learned weight stack when the exercise changes, and keeps it otherwise", async () => {
+    const cable = await createExercise();
+    const other = await createExercise();
+    const { slots } = await createProgram(me, [{ exerciseId: cable.id, sets: [{}] }]);
+    const id = slots[0].programExerciseId;
+    await db.update(programExercises).set({ weightStack: "kg4_5" }).where(eq(programExercises.id, id));
+    const call = toolsFor(me);
+    const stackOf = async () => (await db.select({ s: programExercises.weightStack }).from(programExercises).where(eq(programExercises.id, id)))[0].s;
+
+    const same = await call("edit_program_exercise", { operation: "update", programExerciseId: id, exerciseId: cable.id, notes: "Slow", reason: "Test", expectedVersion: 1 });
+    expect(same.isError, same.raw).toBeFalsy();
+    expect(await stackOf()).toBe("kg4_5");
+
+    const swap = await call("edit_program_exercise", { operation: "update", programExerciseId: id, exerciseId: other.id, reason: "Test", expectedVersion: 2 });
+    expect(swap.isError, swap.raw).toBeFalsy();
+    expect(JSON.parse(swap.raw)).toMatchObject({ updated: true, programExerciseId: id, programVersion: 3 });
+    expect(await stackOf()).toBeNull();
   });
 });
