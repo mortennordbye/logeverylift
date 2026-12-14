@@ -184,10 +184,10 @@ export function warmupWeight(oldKg: number, fromKg: number, toKg: number): numbe
   return Math.min(Math.max(scaled, floor), Math.max(toKg - 2.5, floor));
 }
 
-const ADVANCE_WORDS: Record<string, string> = { none: "off", manual: "manual", load: "adds weight", reps: "adds reps", double: "double progression" };
-const SCOPE_WORDS: Record<string, string> = { all: "every set decides", first: "the first set decides", last: "the last set decides", set: "each set on its own" };
-const REGRESS_WORDS: Record<string, string> = { hold: "holds after misses", backoff: "backs off after misses" };
-const READINESS_WORDS: Record<string, string> = { ignore: "ignores readiness", hold: "holds on a low day", reduce: "lowers on a low day" };
+export const ADVANCE_WORDS: Record<string, string> = { none: "off", manual: "manual", load: "adds weight", reps: "adds reps", double: "double progression" };
+export const SCOPE_WORDS: Record<string, string> = { all: "every set decides", first: "the first set decides", last: "the last set decides", set: "each set on its own" };
+export const REGRESS_WORDS: Record<string, string> = { hold: "holds after misses", backoff: "backs off after misses" };
+export const READINESS_WORDS: Record<string, string> = { ignore: "ignores readiness", hold: "holds on a low day", reduce: "lowers on a low day" };
 
 /**
  * Plan a patch against the slot as it is now. `lastLoggedKg` is the heaviest

@@ -1,6 +1,7 @@
 /**
  * The card text of a program edit the coach chat proposes: add, remove, swap
- * or reorder exercises, replace one exercise's set list, rename the program.
+ * or reorder exercises, replace one exercise's set list, change its
+ * progression settings or note, rename the program.
  * Pure: it reads the program before and after the edit (the revision
  * snapshots) and builds the title and the card lines. The numbers come from
  * the snapshots, never from the model's text.
@@ -9,7 +10,8 @@
 import type { ChatCardLines } from "@/lib/utils/coach-chat";
 import { formatEnduranceDistance, pushTime } from "@/lib/utils/format";
 import { sameValue, type ExerciseSnap, type ProgramSnapshot, type Row } from "@/lib/utils/plan-revisions";
-import { kg, repsText, scopeLine, type CardLine } from "@/lib/utils/strength-fix";
+import { DELOAD_PCT, DELOAD_THRESHOLD, REQUIRED_HITS } from "@/lib/utils/progression";
+import { ADVANCE_WORDS, READINESS_WORDS, REGRESS_WORDS, SCOPE_WORDS, kg, repsText, scopeLine, type CardLine } from "@/lib/utils/strength-fix";
 
 export type ProgramEditCardOptions = {
   /** Exercise id to name. Falls back to the name in the snapshot. */
@@ -80,6 +82,41 @@ function sameSets(a: Row[], b: Row[]): boolean {
   const x = [...a].sort(bySetNumber);
   const y = [...b].sort(bySetNumber);
   return x.every((s, i) => SET_FIELDS.every((f) => sameValue(s[f] ?? null, y[i][f] ?? null)));
+}
+
+const words = (map: Record<string, string>, v: unknown) => (v == null ? "default" : (map[String(v)] ?? String(v)));
+const stepText = (v: unknown, unit: string) => (num(v) ? `${kg(num(v)!)}${unit}` : "the engine's choice");
+/** The rep increment counts seconds under a time advance and metres under a distance one. */
+const repStepUnit = (advance: unknown) => (advance === "duration" ? " s" : advance === "distance" ? " m" : " reps");
+
+/**
+ * One row per progression setting that changes, in the strength card's words
+ * ("adds weight (was manual)"), and a row for the note without its text.
+ */
+function settingRows(old: Row, now: Row): { progression: CardLine[]; note: CardLine | null } {
+  // The field, its lead, its value in words, and the words around the new value ("back-off 15% (was 10%)").
+  const same = (x: string) => x;
+  const fields: [string, string, (v: unknown, r: Row) => string, (x: string) => string][] = [
+    ["progressionAdvance", "Advance", (v) => words(ADVANCE_WORDS, v), same],
+    ["progressionScope", "Scope", (v) => words(SCOPE_WORDS, v), same],
+    ["progressionRequiredHits", "Gate", (v) => `${num(v) ?? REQUIRED_HITS}`, (x) => `${x} clears to move`],
+    ["progressionRegress", "Misses", (v) => words(REGRESS_WORDS, v), same],
+    ["progressionBackoffPct", "Back-off", (v) => `${num(v) ?? DELOAD_PCT}%`, (x) => `back-off ${x}`],
+    ["progressionBackoffAfter", "Back-off", (v) => `${num(v) ?? DELOAD_THRESHOLD}`, (x) => `back-off after ${x} misses`],
+    ["progressionReadiness", "Readiness", (v) => words(READINESS_WORDS, v), same],
+    ["overloadIncrementKg", "Step", (v) => stepText(v, " kg"), (x) => `steps of ${x}`],
+    ["overloadIncrementReps", "Step", (v, r) => stepText(v, repStepUnit(r.progressionAdvance)), (x) => `steps of ${x}`],
+  ];
+  const progression: CardLine[] = [];
+  for (const [field, lead, value, wrap] of fields) {
+    const from = value(old[field], old);
+    const to = value(now[field], now);
+    if (from !== to) progression.push({ lead, text: `${wrap(to)} (was ${from})` });
+  }
+  const had = old.notes != null && old.notes !== "";
+  const has = now.notes != null && now.notes !== "";
+  const note = had === has && (!has || sameValue(old.notes, now.notes)) ? null : { lead: "Note", text: !had ? "New note" : !has ? "Note removed" : "Note changed" };
+  return { progression, note };
 }
 
 type Change = {
@@ -153,6 +190,8 @@ export function programEditCard(before: ProgramSnapshot, after: ProgramSnapshot,
       });
       return;
     }
+    const { progression, note } = settingRows(old, e);
+    const settings = [...progression, ...(note ? [note] : [])];
     if (!sameValue(old.exerciseId, e.exerciseId)) {
       const from = was.indexOf(old);
       swapped.push(name(old));
@@ -164,21 +203,28 @@ export function programEditCard(before: ProgramSnapshot, after: ProgramSnapshot,
           { lead: "Before", text: setListText(old.sets) },
           { lead: "After", text: sets },
           { lead: "Place", text: `${upper(ordinal(i))} exercise, ${from === i ? "as before" : `was ${ordinal(from)}`}` },
+          ...settings,
         ],
       });
       return;
     }
-    if (!sameSets(old.sets, e.sets)) {
-      changes.push({
-        phrase: `new sets for ${name(e)}`,
-        alone: `${name(e)} · new set list`,
-        head: { lead: name(e), text: "New set list" },
-        rows: [
-          { lead: "Before", text: setListText(old.sets) },
-          { lead: "After", text: sets },
-        ],
-      });
-    }
+    const newSets = !sameSets(old.sets, e.sets);
+    const parts = [newSets && "set list", progression.length > 0 && "progression", note && "note"].filter((p): p is string => !!p);
+    if (parts.length === 0) return;
+    changes.push({
+      phrase: `new ${parts.length === 1 && newSets ? "sets" : list(parts)} for ${name(e)}`,
+      alone: `${name(e)} · new ${list(parts)}`,
+      head: { lead: name(e), text: `New ${list(parts)}` },
+      rows: [
+        ...(newSets
+          ? [
+              { lead: "Before", text: setListText(old.sets) },
+              { lead: "After", text: sets },
+            ]
+          : []),
+        ...settings,
+      ],
+    });
   });
 
   const removed = was.filter((e) => !nowIds.has(e.id));
