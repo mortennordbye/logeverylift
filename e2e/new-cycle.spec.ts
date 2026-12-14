@@ -102,9 +102,21 @@ test("fast taps on + Add rest day each add a rest day (round 8 B12)", async ({ p
   await expect(page.getByRole("heading", { name: "Rotation order" })).toBeVisible();
   // The button works only once React runs: wait until React owns it, then tap three times at once.
   await expect.poll(() => rest.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps")))).toBe(true);
+  // Hold the saves until the third tap is in, so all three tap the list as it
+  // was before any add (the bug). A save that lands between taps puts a row
+  // where the button was, and the next tap hits the row: the button moves
+  // down while the click is on its way.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/\/cycles\/new\?/, async (route) => {
+    const r = route.request();
+    if (r.method() === "POST" && r.headers()["next-action"]) await held;
+    await route.continue();
+  });
   await rest.click();
   await rest.click();
   await rest.click();
+  release();
   await settle();
   await expect.poll(() => savedOrder(draft.id)).toEqual(["Rest", "Rest", "Rest"]);
 });
