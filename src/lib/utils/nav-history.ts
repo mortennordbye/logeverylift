@@ -21,8 +21,12 @@
  * - replace: keep the entry's tag. Next replaces the current entry on every
  *   commit, and `router.replace` takes the place of the entry, not a new step.
  * - Non-object data (never sent by Next) passes through untouched.
+ * - `__lelKey` names the entry: a new one on push, kept on replace (a new one
+ *   only when the entry has none yet). PageTransition keeps each page's scroll
+ *   position under it, so Back returns to the spot and a fresh open starts at
+ *   the top.
  */
-export const HISTORY_TAG_SCRIPT = `(function(){var h=window.history;if(h.__lelTagged)return;h.__lelTagged=true;var p=h.pushState,r=h.replaceState;function ok(d){return d===null||d===undefined||(typeof d==="object"&&!Array.isArray(d))}h.pushState=function(d,t,u){if(!ok(d))return p.call(h,d,t,u);var n=Object.assign({},d);var s=h.state;var here=location.pathname+location.search;n.__lelPrev=here;n.__lelPrevs=[here].concat(s&&Array.isArray(s.__lelPrevs)?s.__lelPrevs:[]).slice(0,10);return p.call(h,n,t,u)};h.replaceState=function(d,t,u){if(!ok(d))return r.call(h,d,t,u);var n=Object.assign({},d);var s=h.state;if(s&&typeof s.__lelPrev==="string")n.__lelPrev=s.__lelPrev;else delete n.__lelPrev;if(s&&Array.isArray(s.__lelPrevs))n.__lelPrevs=s.__lelPrevs;else delete n.__lelPrevs;return r.call(h,n,t,u)}})()`;
+export const HISTORY_TAG_SCRIPT = `(function(){var h=window.history;if(h.__lelTagged)return;h.__lelTagged=true;var p=h.pushState,r=h.replaceState;function key(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}function ok(d){return d===null||d===undefined||(typeof d==="object"&&!Array.isArray(d))}h.pushState=function(d,t,u){if(!ok(d))return p.call(h,d,t,u);var n=Object.assign({},d);var s=h.state;var here=location.pathname+location.search;n.__lelPrev=here;n.__lelPrevs=[here].concat(s&&Array.isArray(s.__lelPrevs)?s.__lelPrevs:[]).slice(0,10);n.__lelKey=key();return p.call(h,n,t,u)};h.replaceState=function(d,t,u){if(!ok(d))return r.call(h,d,t,u);var n=Object.assign({},d);var s=h.state;if(s&&typeof s.__lelPrev==="string")n.__lelPrev=s.__lelPrev;else delete n.__lelPrev;if(s&&Array.isArray(s.__lelPrevs))n.__lelPrevs=s.__lelPrevs;else delete n.__lelPrevs;n.__lelKey=s&&typeof s.__lelKey==="string"?s.__lelKey:key();return r.call(h,n,t,u)}})()`;
 
 /** The app URL the current entry was pushed from, or null. Client only. */
 export function readPrevEntry(): string | null {
@@ -44,4 +48,15 @@ export function readPrevEntries(): string[] {
     if (Array.isArray(prevs)) return prevs.filter((u): u is string => typeof u === "string");
   }
   return [];
+}
+
+/** The current history entry's key (`__lelKey`), or null. Client only. */
+export function readEntryKey(): string | null {
+  if (typeof window === "undefined") return null;
+  const state: unknown = window.history.state;
+  if (state && typeof state === "object" && "__lelKey" in state) {
+    const key = (state as { __lelKey: unknown }).__lelKey;
+    return typeof key === "string" ? key : null;
+  }
+  return null;
 }

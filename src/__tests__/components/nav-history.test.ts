@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from "vitest";
-import { HISTORY_TAG_SCRIPT, readPrevEntries, readPrevEntry } from "@/lib/utils/nav-history";
+import { HISTORY_TAG_SCRIPT, readEntryKey, readPrevEntries, readPrevEntry } from "@/lib/utils/nav-history";
 
 /**
  * The pre-hydration script that tags each history entry with the URL it was
@@ -52,6 +52,24 @@ describe("history tag", () => {
     window.history.pushState("raw", "", "/history/2");
     expect(window.history.state).toBe("raw");
     expect(readPrevEntry()).toBeNull();
+  });
+
+  it("gives each pushed entry its own key and keeps it on replace", () => {
+    window.history.pushState(null, "", "/programs");
+    const list = readEntryKey();
+    expect(list).toEqual(expect.any(String));
+    window.history.replaceState({ __NA: true }, "", "/programs");
+    expect(readEntryKey()).toBe(list);
+    window.history.pushState(null, "", "/programs/1");
+    expect(readEntryKey()).not.toBe(list);
+  });
+
+  it("keys an entry that had none when the router replaces it", () => {
+    // The first entry of a full load has no state; the router's first write is a replace.
+    History.prototype.replaceState.call(window.history, null, "", "/");
+    expect(readEntryKey()).toBeNull();
+    window.history.replaceState({ __NA: true }, "", "/");
+    expect(readEntryKey()).toEqual(expect.any(String));
   });
 
   it("wraps only once when the script runs again", () => {
