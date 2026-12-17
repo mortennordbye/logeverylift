@@ -25,7 +25,6 @@ import type { BackTarget } from "@/lib/utils/back-nav";
 import type { SetType } from "@/lib/validators/workout";
 import type { ProgramSet } from "@/types/workout";
 import { Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
@@ -114,7 +113,6 @@ function SetEditForm({
   equipment = null,
   weightStack = null,
 }: Props) {
-  const router = useRouter();
   // Save pops back to the sets it came from; on a cold start at this URL it
   // replaces with them instead of leaving the app.
   const back = useBack(backTarget);
@@ -161,9 +159,9 @@ function SetEditForm({
     if (!r.success) {
       setTypeOverride(previous);
       showToast({ variant: "error", message: "Couldn't save the change — try again" });
-      return;
     }
-    router.refresh();
+    // No refresh: the save revalidates, so its response already re-renders
+    // this page.
   }
 
   const workoutSession = useWorkoutSession();
