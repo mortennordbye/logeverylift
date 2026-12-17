@@ -44,6 +44,8 @@ type Rule = {
   folders?: string[];
   /** Local files the client code must not import. */
   files?: string[];
+  /** Client files the code must not reach, by repo-relative path. */
+  reach?: (file: string) => boolean;
 };
 
 const SHARED: Rule = {
@@ -70,6 +72,11 @@ const HOME: Rule = {
 const PROGRESS: Rule = {
   entries: ["src/app/more/metrics/page.tsx", "src/app/more/metrics/loading.tsx"],
   packages: ["zod"],
+};
+const EXERCISE: Rule = {
+  entries: ["src/app/programs/[id]/workout/exercises/[programExerciseId]/page.tsx"],
+  packages: ["zod"],
+  reach: (file) => /^src\/components\/features\/(bike|run)\//.test(file),
 };
 
 function parse(file: string) {
@@ -109,7 +116,10 @@ function resolveLocal(from: string, spec: string): string | null {
 
 const packageOf = (spec: string) => spec.split("/").slice(0, spec.startsWith("@") ? 2 : 1).join("/");
 
-/** Each forbidden package or folder in the rule's client code, with the import chain that brings it in. */
+/**
+ * Each forbidden package, folder or client file of the rule in its static
+ * client code, with the import chain that brings it in.
+ */
 function forbiddenInClient(rule: Rule): string[] {
   // A file can be reached as server code first and as client code later, so
   // the walk keys each visit on both.
@@ -131,6 +141,7 @@ function forbiddenInClient(rule: Rule): string[] {
     const { directives, imports } = parse(file);
     if (directives.includes("use server")) continue;
     const client = k.startsWith("client:") || directives.includes("use client");
+    if (client && rule.reach?.(path.relative(root, file))) found.push(chain(k));
     for (const spec of imports) {
       const local = resolveLocal(file, spec);
       if (local) {
@@ -166,5 +177,17 @@ describe("home client bundle", () => {
 describe("Progress client bundle", () => {
   it("does not import zod statically", () => {
     expect(forbiddenInClient(PROGRESS)).toEqual([]);
+  });
+});
+
+/**
+ * The exercise page shows a strength exercise's set list, or a bike or run
+ * screen. Imported statically, the bike and run screens (about 31 files, with
+ * zod through bike/useRide.ts) were in the chunks of every exercise, strength
+ * too. They load through next/dynamic in endurance-screens.tsx instead.
+ */
+describe("exercise page client bundle", () => {
+  it("does not import a bike or run screen, or zod, statically", () => {
+    expect(forbiddenInClient(EXERCISE)).toEqual([]);
   });
 });

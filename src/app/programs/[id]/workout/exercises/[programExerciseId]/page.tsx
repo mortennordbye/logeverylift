@@ -2,15 +2,8 @@
  * Workout Exercise Sets Page
  */
 
-import { BikeExercise } from "@/components/features/bike/BikeExercise";
-import { RideMode } from "@/components/features/bike/RideMode";
-import { RideResults } from "@/components/features/bike/RideResults";
-import { RideSummary } from "@/components/features/bike/RideSummary";
+import { BikeExercise, RideMode, RideResults, RideSummary, RunExercise, RunMode, RunResults, RunSummary } from "@/components/features/endurance-screens";
 import { BrickRideDone } from "@/components/features/run/BrickRideDone";
-import { RunExercise } from "@/components/features/run/RunExercise";
-import { RunMode } from "@/components/features/run/RunMode";
-import { RunResults } from "@/components/features/run/RunResults";
-import { RunSummary } from "@/components/features/run/RunSummary";
 import { WorkoutSetsClient } from "@/components/features/WorkoutSetsClient";
 import { bikeExerciseView, handResultsView, rideAfterView, rideOfExercise } from "@/lib/bike-exercise-view";
 import { enduranceEnabledFor } from "@/lib/endurance";
