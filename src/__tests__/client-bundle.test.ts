@@ -18,6 +18,9 @@
  * - The home also must not load the exercise drawings (src/lib/exercise-art):
  *   the Recent PRs widget took two formatters from PrFeedList.tsx, which
  *   brought the renderer and every spec loader with it.
+ * - The home also must not load edit mode up front: HomeEditGrid with
+ *   @dnd-kit (about 16 to 20 KB gzip) and the widget sheets. HomeGrid loads
+ *   them with import() when the user starts to enter edit mode.
  *
  * The walk follows server files to the first "use client" file, then every
  * static value import from there, and stops at "use server" files (the client
@@ -39,6 +42,8 @@ type Rule = {
   packages: string[];
   /** Local folders the client code must not import from. */
   folders?: string[];
+  /** Local files the client code must not import. */
+  files?: string[];
 };
 
 const SHARED: Rule = {
@@ -54,8 +59,13 @@ const SHARED: Rule = {
 };
 const HOME: Rule = {
   entries: ["src/app/page.tsx", "src/app/loading.tsx"],
-  packages: ["zod"],
+  packages: ["zod", "@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"],
   folders: ["src/lib/exercise-art"],
+  files: [
+    "src/components/features/home/HomeEditGrid.tsx",
+    "src/components/features/home/WidgetSheet.tsx",
+    "src/components/features/home/WidgetGallerySheet.tsx",
+  ],
 };
 const PROGRESS: Rule = {
   entries: ["src/app/more/metrics/page.tsx", "src/app/more/metrics/loading.tsx"],
@@ -111,6 +121,7 @@ function forbiddenInClient(rule: Rule): string[] {
     return out.join(" -> ");
   };
   const folders = (rule.folders ?? []).map((f) => path.join(root, f) + path.sep);
+  const files = new Set((rule.files ?? []).map((f) => path.join(root, f)));
   const queue = rule.entries.map((e) => key(path.join(root, e), e === "instrumentation-client.ts"));
   for (const k of queue) parent.set(k, null);
   const found: string[] = [];
@@ -123,7 +134,7 @@ function forbiddenInClient(rule: Rule): string[] {
     for (const spec of imports) {
       const local = resolveLocal(file, spec);
       if (local) {
-        if (client && folders.some((f) => local.startsWith(f))) {
+        if (client && (folders.some((f) => local.startsWith(f)) || files.has(local))) {
           found.push(`${path.relative(root, local)}: ${chain(k)}`);
           continue;
         }
@@ -147,7 +158,7 @@ describe("shared client bundle", () => {
 });
 
 describe("home client bundle", () => {
-  it("does not import zod or the exercise drawings statically", () => {
+  it("does not import zod, the exercise drawings or edit mode statically", () => {
     expect(forbiddenInClient(HOME)).toEqual([]);
   });
 });

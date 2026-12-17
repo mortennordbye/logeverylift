@@ -1,6 +1,7 @@
 "use client";
 
 import { saveHomeLayout } from "@/lib/actions/home-layout";
+import { homeEditPreviews, type EditPreviews } from "@/lib/actions/home-previews";
 import type { ResolvedItem } from "@/lib/home/layout";
 import { afterTrainingRow, toRows } from "@/lib/home/rows";
 import { editReducer, initEdit, movableItems, type EditAction } from "@/lib/home/layout-reducer";
@@ -12,10 +13,7 @@ import { Pencil, Plus, RotateCcw, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { HomeEditGrid, type Previews } from "./HomeEditGrid";
 import { HOME_UI } from "./fonts";
-import { WidgetGallerySheet } from "./WidgetGallerySheet";
-import { WidgetSheet } from "./WidgetSheet";
 import { useLongPress } from "./use-long-press";
 
 /**
@@ -35,6 +33,15 @@ import { useLongPress } from "./use-long-press";
  * saved layout, so a save resets it to the new layout. Until the refreshed
  * page arrives, the draft stays on screen with "Saving…", so the old layout
  * never flashes back.
+ *
+ * Edit mode's code (with @dnd-kit) and its previews and samples are not part
+ * of the home's first load. The code loads once the browser is idle after the
+ * home has loaded (not with Data Saver or on 2g), so the first entry, also
+ * offline, does not wait for it. A press on the pencil, or a widget held for
+ * half a long-press, starts loading both,
+ * and the grid stays as it is until the code is there. The previews come from
+ * homeEditPreviews; edit mode does not wait for them, since they show only at
+ * a size the user picks or in the gallery.
  */
 export type HomeGridProps = {
   items: ResolvedItem[];
@@ -45,10 +52,6 @@ export type HomeGridProps = {
   /** The title widget, rendered. */
   title: ReactNode;
   slots: Partial<Record<WidgetId, ReactNode>>;
-  /** Static previews per widget and size, for edit mode. */
-  previews: Previews;
-  /** Each hidden widget with made-up sample data, for the gallery only. */
-  samples: Partial<Record<WidgetId, ReactNode>>;
   topNotices: ReactNode;
   afterTraining: ReactNode;
   endNotices: ReactNode;
@@ -71,6 +74,25 @@ const ENTER_TEXT = "Editing home. Drag a widget to move it, or tap it for its si
 /** Focus "Edit home" on the next mount: a save remounts this component with the new layout. */
 let focusEditOnMount = false;
 
+/** The clock clicks are compared on; read only in event handlers. */
+const now = () => performance.now();
+
+type EditMode = typeof import("./edit-mode");
+let editMode: EditMode | null = null;
+let editModeLoad: Promise<EditMode> | null = null;
+
+/** Load edit mode's code once; a failed load (offline) is tried again on the next press. */
+export function loadEditMode(): Promise<EditMode> {
+  editModeLoad ??= import("./edit-mode").then(
+    (m) => (editMode = m),
+    (e: unknown) => {
+      editModeLoad = null;
+      throw e;
+    },
+  );
+  return editModeLoad;
+}
+
 type Status = { kind: "error"; text: string } | { kind: "conflict" } | null;
 type Focus = { id: WidgetId; control: "tile" | "hide" } | null;
 
@@ -79,9 +101,12 @@ function toStored(items: ResolvedItem[]): StoredHomeItem[] {
 }
 
 export function HomeGrid(props: HomeGridProps) {
-  const { items, defaultItems, baseUpdatedAt, title, slots, previews, samples, topNotices, afterTraining, endNotices, startBar } = props;
+  const { items, defaultItems, baseUpdatedAt, title, slots, topNotices, afterTraining, endNotices, startBar } = props;
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [ui, setUi] = useState<EditMode | null>(editMode);
+  const [extra, setExtra] = useState<EditPreviews | null>(null);
+  const previewsLoad = useRef<Promise<void> | null>(null);
   const [state, dispatch] = useReducer(editReducer, items, initEdit);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [sheetId, setSheetId] = useState<WidgetId | null>(null);
@@ -128,6 +153,19 @@ export function HomeGrid(props: HomeGridProps) {
     pencil.focus();
   });
 
+  // Edit mode's code, once the browser is idle after the home has loaded.
+  useEffect(() => {
+    if (editMode) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (conn?.saveData || conn?.effectiveType?.endsWith("2g")) return;
+    const schedule =
+      window.requestIdleCallback ??
+      ((cb: IdleRequestCallback) => window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 0 }), 1));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = schedule(() => void loadEditMode().catch(() => {}), { timeout: 2000 });
+    return () => cancel(handle as number);
+  }, []);
+
   // A reload or a closed tab would drop the draft: ask first.
   useEffect(() => {
     if (!inEdit || !dirty || saved) return;
@@ -143,9 +181,34 @@ export function HomeGrid(props: HomeGridProps) {
     if (text) setSay(text);
   }
 
+  /** On a press of the pencil or the start of a long-press: load edit mode's code and previews, once. */
+  function prepare() {
+    loadEditMode().catch(() => {});
+    if (previewsLoad.current) return;
+    // Not through callAction: a failure here only leaves the previews out
+    // until the next press, and must not reload the page.
+    previewsLoad.current = homeEditPreviews({ ids: items.map((i) => i.id) }).then(
+      (r) => {
+        if (r.success) setExtra(r.data);
+        else previewsLoad.current = null;
+      },
+      () => {
+        previewsLoad.current = null;
+      },
+    );
+  }
+
   function enter(from: "title" | "end" | "press") {
     // The release of a long-press must not open a widget's sheet.
-    if (from === "press") blockClicksUntil.current = performance.now() + 600;
+    if (from === "press") blockClicksUntil.current = now() + 600;
+    prepare();
+    // The current grid stays until the code is there: no blank frame.
+    if (editMode) open(editMode);
+    else loadEditMode().then(open, () => {});
+  }
+
+  function open(mode: EditMode) {
+    setUi(mode);
     dispatch({ type: "load", items });
     setStatus(null);
     setSaved(false);
@@ -204,7 +267,7 @@ export function HomeGrid(props: HomeGridProps) {
     void save(null, false);
   }
 
-  const longPress = useLongPress(() => enter("press"));
+  const longPress = useLongPress(() => enter("press"), { onStart: prepare });
 
   const liveRegion = (
     <p className="sr-only" aria-live="polite" data-testid="home-announce">
@@ -212,7 +275,10 @@ export function HomeGrid(props: HomeGridProps) {
     </p>
   );
 
-  if (inEdit) {
+  if (inEdit && ui) {
+    const { HomeEditGrid, WidgetGallerySheet, WidgetSheet } = ui;
+    const previews = extra?.previews ?? {};
+    const samples = extra?.samples ?? {};
     const hidden = state.items.filter((i) => i.hidden);
     const movable = movableItems(state.items);
     const titleOf = (id: WidgetId) => widgetDef(id).title;
@@ -360,7 +426,14 @@ export function HomeGrid(props: HomeGridProps) {
       {titleShown ? (
         <div className="flex items-end justify-between gap-3 pl-5 pr-4 pt-5 pb-2.5 shrink-0" data-widget="title" {...longPress}>
           <div className="min-w-0">{title}</div>
-          <button type="button" ref={editTitleRef} onClick={() => enter("title")} aria-label="Edit home" className={PENCIL}>
+          <button
+            type="button"
+            ref={editTitleRef}
+            onPointerDown={prepare}
+            onClick={() => enter("title")}
+            aria-label="Edit home"
+            className={PENCIL}
+          >
             <Pencil className="h-[18px] w-[18px]" aria-hidden />
           </button>
         </div>
@@ -402,6 +475,7 @@ export function HomeGrid(props: HomeGridProps) {
           <button
             type="button"
             ref={editEndRef}
+            onPointerDown={prepare}
             onClick={() => enter("end")}
             aria-label="Edit home"
             className={`${PENCIL} shrink-0 self-center`}
