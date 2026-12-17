@@ -257,6 +257,61 @@ describe("entering edit mode", () => {
     vi.doUnmock("@/components/features/home/edit-mode");
   });
 
+  describe("edit mode's code loads when the browser is idle after the home has loaded", () => {
+    /** A fresh HomeGrid whose edit mode code is not loaded yet; counts its loads. */
+    async function freshGrid() {
+      const real = await vi.importActual("@/components/features/home/edit-mode");
+      const loads = { n: 0 };
+      vi.resetModules();
+      vi.doMock("@/components/features/home/edit-mode", () => {
+        loads.n++;
+        return real;
+      });
+      const fresh = await import("@/components/features/home/HomeGrid");
+      return { HomeGrid: fresh.HomeGrid, loads };
+    }
+    let idle: IdleRequestCallback[] = [];
+    beforeEach(() => {
+      idle = [];
+      vi.stubGlobal(
+        "requestIdleCallback",
+        vi.fn((cb: IdleRequestCallback) => idle.push(cb)),
+      );
+      vi.stubGlobal("cancelIdleCallback", vi.fn());
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.doUnmock("@/components/features/home/edit-mode");
+      Reflect.deleteProperty(navigator, "connection");
+    });
+
+    it("loads once, after which the pencil opens edit mode at once", async () => {
+      const { HomeGrid: Fresh, loads } = await freshGrid();
+      const { rerender } = render(<Fresh {...props(ITEMS)} />);
+      expect(window.requestIdleCallback).toHaveBeenCalledTimes(1);
+      expect(loads.n).toBe(0);
+      await act(async () => idle[0]({ didTimeout: false, timeRemaining: () => 10 }));
+      expect(loads.n).toBe(1);
+      rerender(<Fresh {...props(ITEMS)} />);
+      expect(window.requestIdleCallback).toHaveBeenCalledTimes(1);
+      edit();
+      expect(screen.getByTestId("home-edit-grid")).toBeTruthy();
+      expect(loads.n).toBe(1);
+    });
+
+    it("not with Data Saver on, and not on 2g", async () => {
+      for (const connection of [{ saveData: true }, { effectiveType: "slow-2g" }, { effectiveType: "2g" }]) {
+        Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
+        const { HomeGrid: Fresh, loads } = await freshGrid();
+        const { unmount } = render(<Fresh {...props(ITEMS)} />);
+        await act(async () => {});
+        expect(window.requestIdleCallback).not.toHaveBeenCalled();
+        expect(loads.n).toBe(0);
+        unmount();
+      }
+    });
+  });
+
   it("announces edit mode and focuses the first widget", () => {
     setup();
     edit();

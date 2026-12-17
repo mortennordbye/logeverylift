@@ -35,8 +35,10 @@ import { useLongPress } from "./use-long-press";
  * never flashes back.
  *
  * Edit mode's code (with @dnd-kit) and its previews and samples are not part
- * of the home: a press on the pencil, or a widget held for half a long-press,
- * starts loading both,
+ * of the home's first load. The code loads once the browser is idle after the
+ * home has loaded (not with Data Saver or on 2g), so the first entry, also
+ * offline, does not wait for it. A press on the pencil, or a widget held for
+ * half a long-press, starts loading both,
  * and the grid stays as it is until the code is there. The previews come from
  * homeEditPreviews; edit mode does not wait for them, since they show only at
  * a size the user picks or in the gallery.
@@ -150,6 +152,19 @@ export function HomeGrid(props: HomeGridProps) {
     focusEditOnMount = false;
     pencil.focus();
   });
+
+  // Edit mode's code, once the browser is idle after the home has loaded.
+  useEffect(() => {
+    if (editMode) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (conn?.saveData || conn?.effectiveType?.endsWith("2g")) return;
+    const schedule =
+      window.requestIdleCallback ??
+      ((cb: IdleRequestCallback) => window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 0 }), 1));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = schedule(() => void loadEditMode().catch(() => {}), { timeout: 2000 });
+    return () => cancel(handle as number);
+  }, []);
 
   // A reload or a closed tab would drop the draft: ask first.
   useEffect(() => {
