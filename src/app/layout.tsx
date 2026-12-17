@@ -13,6 +13,7 @@ import { PendingQueueProvider } from "@/contexts/pending-queue-context";
 import { ToastProvider } from "@/contexts/toast-context";
 import { WorkoutSessionProvider } from "@/contexts/workout-session-context";
 import { HISTORY_TAG_SCRIPT } from "@/lib/utils/nav-history";
+import { startupImages } from "@/lib/pwa-shell";
 import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
@@ -40,9 +41,10 @@ export const viewport: Viewport = {
   // used to occur is prevented by font-size ≥ 16px on all inputs (globals.css),
   // which stops iOS from auto-zooming and panning the visual viewport.
   interactiveWidget: "resizes-visual",
-  // Match the manifest's theme_color so the iOS Safari status bar tints to
-  // the app's dark surface (not a stark white) when running standalone.
-  themeColor: "#000000",
+  // No themeColor here: the theme is the user's choice in localStorage, so the
+  // pre-paint script sets the theme-color meta to the chosen theme's
+  // background and ThemeProvider updates it (setThemeColor in
+  // src/lib/pwa-shell.ts). A meta from here would stay dark in light mode.
 };
 
 export const metadata: Metadata = {
@@ -62,6 +64,14 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* iPhone launch screens, one per screen size and colour scheme
+            (scripts/generate-splash.ts). Here, not in metadata.appleWebApp:
+            a page with generateMetadata (/welcome, /login) streams its
+            metadata into <body>, and these belong in <head> on every page,
+            where iOS looks when the app is added to the home screen. */}
+        {startupImages().map((s) => (
+          <link key={s.url} rel="apple-touch-startup-image" href={s.url} media={s.media} />
+        ))}
         {/* Prevent flash of light mode and of the default accent — runs
             before first paint. Sets the theme class and the home's accent
             (data-accent, custom tokens) as the theme provider does. */}

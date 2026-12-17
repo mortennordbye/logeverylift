@@ -37,3 +37,14 @@ describe("tap feedback", () => {
     expect(programs.className).toContain("active:text-foreground");
   });
 });
+
+describe("hidden", () => {
+  // /welcome?lang=no is served /welcome/no (src/middleware.ts): the server
+  // renders that path and the browser hydrates /welcome, so both must hide it
+  // or hydration fails.
+  it.each(["/welcome", "/welcome/no", "/login"])("on %s", (path) => {
+    nav.pathname = path;
+    const { container } = render(<BottomNav />);
+    expect(container.innerHTML).toBe("");
+  });
+});

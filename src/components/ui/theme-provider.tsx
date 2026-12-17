@@ -1,5 +1,6 @@
 "use client";
 
+import { setThemeColor } from "@/lib/pwa-shell";
 import { ACCENT_PRIMARY, customAccentTokens, DEFAULT_CUSTOM_ACCENT, ON_PRIMARY } from "@/lib/utils/accent";
 import { createContext, useContext, useEffect, useState } from "react";
 
@@ -71,6 +72,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.style.zoom = String(parsedScale);
 
     document.documentElement.classList.toggle("dark", storedTheme === "dark");
+    setThemeColor(storedTheme === "dark" ? "dark" : "light");
     applyAccentColor(storedAccent, storedTheme, storedCustomHex);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -81,6 +83,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       if (typeof window !== "undefined") {
         localStorage.setItem("theme", next);
         document.documentElement.classList.toggle("dark", next === "dark");
+        setThemeColor(next);
         applyAccentColor(accentColor, next);
       }
       return next;
