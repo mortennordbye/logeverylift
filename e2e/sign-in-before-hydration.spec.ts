@@ -22,8 +22,9 @@ test.skip(({ browserName }) => browserName === "webkit", "WebKit shows no form b
 /**
  * Holds back the page's JavaScript until the returned function is called, as a
  * slow phone does. Until then the form is server HTML only: a tap on its button
- * was a native POST that came back as an empty form, and text typed into it was
- * reset when React hydrated. The prod journey check failed on both.
+ * was a native POST that came back as an empty form, and text typed into a
+ * controlled field was reset when React hydrated. The prod journey check failed
+ * on both.
  */
 async function holdScripts(page: Page): Promise<() => void> {
   let release!: () => void;
@@ -36,17 +37,32 @@ async function holdScripts(page: Page): Promise<() => void> {
 }
 
 /**
- * Starts the user's input on the server HTML and lets the scripts load once the
- * input is done or the form shows it cannot take input yet. Either way the
- * sign-in must go through.
+ * Fills the form and taps its button on the server HTML, and lets the scripts
+ * load once that is done or the form shows it cannot take it yet (a field or
+ * the button disabled). Either way the sign-in must go through, with what the
+ * user typed.
  */
-async function typeBeforeHydration(page: Page, path: string, submit: string, input: () => Promise<void>) {
+async function typeBeforeHydration(
+  page: Page,
+  path: string,
+  submit: string,
+  fill: () => Promise<void>,
+): Promise<void> {
   const release = await holdScripts(page);
   await page.goto(path, { waitUntil: "commit" });
   const button = page.getByRole("button", { name: submit });
   await expect(button).toBeVisible();
-  const typing = input();
-  await Promise.race([typing, expect(button).toBeDisabled({ timeout: 10_000 }).catch(() => {})]);
+  let filled = false;
+  const typing = (async () => {
+    await fill();
+    filled = true;
+    await button.click();
+  })();
+  const blocked = expect
+    .poll(() => (filled ? button.isDisabled() : page.getByLabel("Email").isDisabled()), { timeout: 10_000 })
+    .toBe(true)
+    .catch(() => {});
+  await Promise.race([typing, blocked]);
   release();
   await typing;
   // Not waitForURL: Next can restart the navigation to / when the redirect
@@ -59,8 +75,19 @@ test("sign-in typed and tapped before the page is ready still signs in", async (
   await typeBeforeHydration(page, "/login", "Sign In", async () => {
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(password);
-    await page.getByRole("button", { name: "Sign In" }).click();
   });
+});
+
+test("sign-in fields take input before the page is ready", async ({ page }) => {
+  const release = await holdScripts(page);
+  await page.goto("/login", { waitUntil: "commit" });
+  await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
+  // Read once, with the scripts still held: browsers skip disabled fields when
+  // they fill a saved password on load, and do not try again after hydration.
+  expect(await page.getByLabel("Email").isEnabled()).toBe(true);
+  expect(await page.getByLabel("Password").isEnabled()).toBe(true);
+  expect(await page.getByRole("button", { name: "Sign In" }).isDisabled()).toBe(true);
+  release();
 });
 
 test("sign-up typed and tapped before the page is ready still creates the account", async ({ page }, testInfo) => {
@@ -72,7 +99,6 @@ test("sign-up typed and tapped before the page is ready still creates the accoun
       await page.getByLabel("Password").fill("correct-horse-battery");
       await page.getByRole("checkbox", { name: /I accept the terms of use/ }).check();
       await page.getByRole("checkbox", { name: /I consent to LogEveryLift storing/ }).check();
-      await page.getByRole("button", { name: "Create Account" }).click();
     });
     const [row] = await testDb().select({ id: users.id }).from(users).where(eq(users.email, email));
     expect(row).toBeDefined();

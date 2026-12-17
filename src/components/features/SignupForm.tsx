@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { ConsentChecks, type ConsentState } from "@/components/features/ConsentChecks";
 import { redeemFriendCode } from "@/lib/actions/friend-invites";
 import { registerWithToken } from "@/lib/actions/invite-tokens";
@@ -7,7 +8,6 @@ import { LEGAL_VERSION } from "@/lib/constants/legal";
 import { authClient } from "@/lib/auth-client";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { Loader2 } from "lucide-react";
-import { HydratedFieldset } from "@/components/ui/HydratedFieldset";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -19,6 +19,7 @@ export function SignupForm() {
   const inviteToken = searchParams.get("token")?.trim() ?? "";
   // A friend's share link (/welcome?ref=...): the new account sends them a friend request.
   const friendCode = searchParams.get("ref")?.trim() ?? "";
+  const hydrated = useHydrated();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -91,7 +92,10 @@ export function SignupForm() {
 
   return (
     <form method="post" onSubmit={handleSubmit}>
-      <HydratedFieldset className="space-y-4">
+      {/* Disabled until hydration: before it, a tap is a native POST that
+          returns an empty form, and React resets what was typed. Browsers do
+          not autofill a new account form on load, so nothing is lost. */}
+      <fieldset disabled={!hydrated} className="min-w-0 space-y-4">
         <div className="space-y-2">
           <label htmlFor="name" className="text-sm font-medium">
             Name
@@ -178,7 +182,7 @@ export function SignupForm() {
             Sign in
           </Link>
         </p>
-      </HydratedFieldset>
+      </fieldset>
     </form>
   );
 }
