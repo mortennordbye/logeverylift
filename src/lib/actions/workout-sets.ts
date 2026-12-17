@@ -26,9 +26,10 @@
 
 import { logDroppedStepsByHand } from "@/lib/ride-settle";
 import { db } from "@/db";
-import { liveProgramExercises, liveProgramSets } from "@/lib/plan-live";
-import { exercisePrs, exercises, programExercises, programSets, programs, users, workoutReactions, workoutSessions, workoutSets } from "@/db/schema";
-import { getActiveCycleForUser } from "@/lib/actions/training-cycles";
+import { liveCycles, liveProgramExercises, liveProgramSets } from "@/lib/plan-live";
+import { exercisePrs, exercises, programExercises, programSets, programs, trainingCycles, users, workoutReactions, workoutSessions, workoutSets } from "@/db/schema";
+import { userToday } from "@/lib/user-settings";
+import { cycleWeek as cyclePosition, parseDateStr } from "@/lib/utils/cycle-position";
 import {
     HONEST_REPS_FROM_TIME,
     detectAndRecordEndurancePRs,
@@ -1424,6 +1425,30 @@ export type WorkoutInsight = {
 };
 
 /**
+ * The active cycle's week and length, for the insight's week line. A read
+ * only, unlike getActiveCycleForUser: the page has already started a block
+ * that is due (syncActiveCyclePeriodization), and a block that is over shows
+ * no week, as getActiveCycleForUser returns none for it.
+ */
+async function activeCycleWeek(userId: string): Promise<{ currentWeek: number; durationWeeks: number } | null> {
+  const [[cycle], today] = await Promise.all([
+    db
+      .select({
+        startDate: trainingCycles.startDate,
+        durationWeeks: trainingCycles.durationWeeks,
+        durationDays: trainingCycles.durationDays,
+      })
+      .from(trainingCycles)
+      .where(and(eq(trainingCycles.userId, userId), eq(trainingCycles.status, "active"), liveCycles))
+      .limit(1),
+    userToday(userId),
+  ]);
+  if (!cycle?.startDate) return null;
+  const { currentWeek, isOver } = cyclePosition(parseDateStr(cycle.startDate), cycle.durationWeeks, today, cycle.durationDays);
+  return isOver ? null : { currentWeek, durationWeeks: cycle.durationWeeks };
+}
+
+/**
  * Compute a single pre-workout insight for the given program.
  *
  * Priority order:
@@ -1438,7 +1463,7 @@ export async function getWorkoutInsight(
   const userId = auth.user.id;
   const [
     sessionCountRow,
-    cycleResult,
+    activeWeek,
     suggestionsResult,
     currentSessionRow,
     recentSessions,
@@ -1456,7 +1481,11 @@ export async function getWorkoutInsight(
         ),
       )
       .then((r) => Number(r[0]?.count ?? 0)),
-    prefetchedCycleResult ?? getActiveCycleForUser(),
+    prefetchedCycleResult
+      ? prefetchedCycleResult.success && prefetchedCycleResult.data
+        ? { currentWeek: prefetchedCycleResult.data.currentWeek, durationWeeks: prefetchedCycleResult.data.cycle.durationWeeks }
+        : null
+      : activeCycleWeek(userId),
     getProgressiveSuggestions(programId),
     // Fetch the current (incomplete) session to read readiness
     db
@@ -1531,10 +1560,8 @@ export async function getWorkoutInsight(
   ]);
 
   const sessionCount = sessionCountRow;
-  const cycleWeek = cycleResult.success && cycleResult.data ? cycleResult.data.currentWeek : undefined;
-  const cycleTotalWeeks = cycleResult.success && cycleResult.data
-    ? cycleResult.data.cycle.durationWeeks
-    : undefined;
+  const cycleWeek = activeWeek?.currentWeek;
+  const cycleTotalWeeks = activeWeek?.durationWeeks;
   const cycleContext = { cycleWeek, cycleTotalWeeks };
   const readiness = currentSessionRow?.readiness ?? null;
   const suggestions = suggestionsResult.success ? Object.values(suggestionsResult.data) : [];

@@ -18,7 +18,9 @@ import { asUser } from "./setup";
  * query and the pool checkout it makes. A second, by the owner (2026-11-14,
  * "it should still show I have a season and the cycle which are coming up"):
  * with no active cycle, Today reads the block scheduled to start next
- * (`upcomingCycle` in src/lib/cycle-start.ts), +2 the same way.
+ * (`upcomingCycle` in src/lib/cycle-start.ts), +2 the same way. With a
+ * program today, the suggestions check the owner in the blueprint read
+ * (`progressiveSuggestionsFor` in src/lib/progressive-suggestions.ts), -2.
  *
  * A statement is a `pool.query` call or a `pool.connect` (a transaction). The
  * page runs twice per user: the first render writes the cycle's sessions, the
@@ -82,7 +84,7 @@ describe("statements per home render (T2)", () => {
     await weekdayCycle();
     const first = await countHome();
     const steady = await countHome();
-    expect({ first, steady }).toEqual({ first: 80, steady: 72 });
+    expect({ first, steady }).toEqual({ first: 78, steady: 70 });
   });
 
   it("lifter, rotation cycle", async () => {
@@ -96,7 +98,7 @@ describe("statements per home render (T2)", () => {
     ]);
     const first = await countHome();
     const steady = await countHome();
-    expect({ first, steady }).toEqual({ first: 63, steady: 56 });
+    expect({ first, steady }).toEqual({ first: 61, steady: 54 });
   });
 
   it("no cycle", async () => {
@@ -117,6 +119,6 @@ describe("statements per home render (T2)", () => {
     ]);
     const first = await countHome();
     const steady = await countHome();
-    expect({ first, steady }).toEqual({ first: 162, steady: 122 });
+    expect({ first, steady }).toEqual({ first: 160, steady: 120 });
   });
 });
