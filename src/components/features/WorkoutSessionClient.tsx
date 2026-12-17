@@ -9,6 +9,7 @@ import { useWorkoutSession } from "@/contexts/workout-session-context";
 import { callAction } from "@/lib/utils/stale-bundle";
 import type { ExerciseInsight, WorkoutInsight } from "@/lib/actions/workout-sets";
 import { formatTime, formatDateShort } from "@/lib/utils/format";
+import { nextExercisesToOpen } from "@/lib/utils/next-exercises";
 import type { Discipline } from "@/lib/utils/discipline";
 import {
     removeExerciseFromProgram,
@@ -34,6 +35,8 @@ type Exercise = {
   /** A ride's bike exercise: the ring opens it (docs/plans/bike-ride-logger.md). */
   opensExercise?: boolean;
 };
+
+const NO_SETS: ReadonlySet<number> = new Set();
 
 type LastSession = {
   feeling: string | null;
@@ -122,6 +125,7 @@ export function WorkoutSessionClient({
   const [exercises, setExercises] = useState(initial);
   const { showToast } = useToast();
   const [noteDismissed, setNoteDismissed] = useState(false);
+  const exercisePath = (id: number) => `/programs/${programId}/workout/exercises/${id}`;
 
   // Both edits show at once and save behind. If the save fails, put back the
   // list the server sent rather than leave the screen showing a change the
@@ -150,10 +154,12 @@ export function WorkoutSessionClient({
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden">
       {/* Warm the per-exercise routes. From this screen the next tap is almost
           always one of these rows, and nothing prefetched them before — the
-          dashboard CTA only prefetched the workout route itself. */}
+          dashboard CTA only prefetched the workout route itself. The next
+          exercises come in full, so they open with their sets. */}
       <IdlePrefetch
-        paths={exercises.map(
-          (e) => `/programs/${programId}/workout/exercises/${e.id}`,
+        paths={exercises.map((e) => exercisePath(e.id))}
+        full={nextExercisesToOpen(exercises, workoutSession?.completedSetIds ?? NO_SETS).map((e) =>
+          exercisePath(e.id),
         )}
       />
       {/* Header */}

@@ -1,7 +1,8 @@
 "use client";
 
+import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 type NetworkInformation = {
   saveData?: boolean;
@@ -9,7 +10,29 @@ type NetworkInformation = {
 };
 
 /**
+ * How long the routes stay quiet before they are prefetched again. A Server
+ * Action that revalidates drops every prefetch, and one tap can send several
+ * (each set of an exercise ticked done, or a log and then the weight carried
+ * to the next set), so the drops of one tap cost one round, after the last.
+ * It is also the least time between two rounds, so drops that came in a loop
+ * could not prefetch more often than this.
+ */
+export const REPREFETCH_GAP_MS = 2_000;
+
+/**
  * Warms the router cache for routes the user is likely to open next.
+ *
+ * `paths` get the router's default prefetch: under cacheComponents that is the
+ * static shell, so the route opens on its loading skeleton. `full` (a few of
+ * `paths`) get a full prefetch, one server render each, so the route opens
+ * with its data and no request after the tap.
+ *
+ * The router drops every prefetch after a Server Action that revalidates
+ * (invalidateEntirePrefetchCache in next's server-action-reducer.js) and after
+ * a refresh. `onInvalidate` tells this, and the dropped routes are prefetched
+ * again once the drops have been quiet for `REPREFETCH_GAP_MS`, well past the
+ * 300 ms the router itself holds prefetches back after an action (its
+ * revalidation cooldown).
  *
  * Gated three ways, because this runs on a phone that may be on cellular in a
  * gym basement:
@@ -21,8 +44,13 @@ type NetworkInformation = {
  *
  * Renders nothing.
  */
-export function IdlePrefetch({ paths }: { paths: string[] }) {
+export function IdlePrefetch({ paths, full = [] }: { paths: string[]; full?: string[] }) {
   const router = useRouter();
+  // The earliest time for the next round. Kept across changes of `paths` and
+  // `full`: a change (an exercise ticked done) comes just before the drops of
+  // its save, so it waits like a drop.
+  const notBefore = useRef(0);
+  const ranOnce = useRef(false);
 
   useEffect(() => {
     if (paths.length === 0) return;
@@ -39,18 +67,55 @@ export function IdlePrefetch({ paths }: { paths: string[] }) {
         window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 0 }), 1));
     const cancel = window.cancelIdleCallback ?? window.clearTimeout;
 
-    const handle = schedule(
-      () => {
-        for (const path of paths) router.prefetch(path);
-      },
-      { timeout: 2000 },
-    );
+    if (ranOnce.current) notBefore.current = Date.now() + REPREFETCH_GAP_MS;
+    ranOnce.current = true;
+    const fullSet = new Set(full);
+    const due = new Set(paths);
+    let stopped = false;
+    let idle: number | null = null;
+    let wait: number | null = null;
 
-    return () => cancel(handle as number);
-    // `paths` is rebuilt each render by the caller; join it so the effect only
-    // re-runs when the set of routes actually changes.
+    const round = () => {
+      idle = null;
+      notBefore.current = Date.now() + REPREFETCH_GAP_MS;
+      const now = [...due];
+      due.clear();
+      for (const path of now) {
+        router.prefetch(path, {
+          kind: fullSet.has(path) ? PrefetchKind.FULL : PrefetchKind.AUTO,
+          onInvalidate: () => {
+            if (stopped) return;
+            due.add(path);
+            notBefore.current = Date.now() + REPREFETCH_GAP_MS;
+            plan();
+          },
+        });
+      }
+    };
+    // (Re)starts the wait for the next round.
+    const plan = () => {
+      if (idle !== null) cancel(idle);
+      if (wait !== null) window.clearTimeout(wait);
+      idle = null;
+      wait = window.setTimeout(
+        () => {
+          wait = null;
+          idle = schedule(round, { timeout: 2000 }) as number;
+        },
+        Math.max(0, notBefore.current - Date.now()),
+      );
+    };
+    plan();
+
+    return () => {
+      stopped = true;
+      if (idle !== null) cancel(idle);
+      if (wait !== null) window.clearTimeout(wait);
+    };
+    // `paths` and `full` are rebuilt each render by the caller; join them so
+    // the effect only re-runs when the set of routes actually changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paths.join("|"), router]);
+  }, [paths.join("|"), full.join("|"), router]);
 
   return null;
 }
