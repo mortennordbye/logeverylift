@@ -1,7 +1,7 @@
 "use client";
 
 import { ExerciseProgressChart } from "@/components/features/ExerciseProgressChart";
-import { formatPrValue, prTypeLabel } from "@/components/features/PrFeedList";
+import { formatPrValue, prTypeLabel } from "@/lib/utils/pr-format";
 import { useToast } from "@/contexts/toast-context";
 import { upsertExerciseNote } from "@/lib/actions/exercises";
 import type { ExerciseHistorySession, ExerciseProgress, PrFeedEntry } from "@/lib/actions/metrics";

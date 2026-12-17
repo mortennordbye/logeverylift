@@ -1,4 +1,4 @@
-import { formatPrValue, prTypeLabel } from "@/components/features/PrFeedList";
+import { formatPrValue, prTypeLabel } from "@/lib/utils/pr-format";
 import { getRecentPRs } from "@/lib/actions/metrics";
 import type { HomeContext } from "@/lib/home/core";
 import { dayMonth } from "@/lib/home/labels";

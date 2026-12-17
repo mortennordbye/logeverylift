@@ -1,13 +1,12 @@
 import {
-  afterTrainingRow,
   defaultLayout,
   itemSchema,
   mergeForSave,
   parseStoredLayout,
   resolveLayout,
-  toRows,
   type ResolvedItem,
 } from "@/lib/home/layout";
+import { afterTrainingRow, toRows } from "@/lib/home/rows";
 import { noticesIn } from "@/lib/home/notices";
 import type { StoredHomeItem, StoredHomeLayout } from "@/lib/home/stored-layout";
 import { afterEach, describe, expect, it, vi } from "vitest";

@@ -1,7 +1,8 @@
 "use client";
 
 import { saveHomeLayout } from "@/lib/actions/home-layout";
-import { afterTrainingRow, toRows, type ResolvedItem } from "@/lib/home/layout";
+import type { ResolvedItem } from "@/lib/home/layout";
+import { afterTrainingRow, toRows } from "@/lib/home/rows";
 import { editReducer, initEdit, movableItems, type EditAction } from "@/lib/home/layout-reducer";
 import type { StoredHomeItem } from "@/lib/home/stored-layout";
 import { widgetDef, type WidgetId } from "@/lib/home/widgets";

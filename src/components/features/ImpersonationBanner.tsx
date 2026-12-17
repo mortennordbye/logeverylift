@@ -1,10 +1,12 @@
-"use client";
-
-import { authClient } from "@/lib/auth-client";
 import { DEMO_USER_EMAIL } from "@/lib/constants/demo";
+import { getOptionalSession } from "@/lib/utils/session";
 
-export function ImpersonationBanner() {
-  const { data: session } = authClient.useSession();
+/**
+ * The DEMO pill while an admin views the app as the demo account. Read on the
+ * server, so no page loads the auth client or asks /api/auth/get-session for it.
+ */
+export async function ImpersonationBanner() {
+  const session = await getOptionalSession();
 
   if (!session?.session.impersonatedBy) return null;
   if (session.user.email !== DEMO_USER_EMAIL) return null;

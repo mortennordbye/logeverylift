@@ -6,7 +6,7 @@
  * the server render and the first client render agree.
  */
 
-import { PLAYER_STORAGE_KEY, runExpired } from "@/lib/utils/workout-player";
+import { PLAYER_STORAGE_KEY, runExpired } from "@/lib/utils/saved-run";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 

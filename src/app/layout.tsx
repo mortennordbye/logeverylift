@@ -102,7 +102,10 @@ export default function RootLayout({
           <ViewportFix />
           <ForegroundRefresh />
           <ServiceWorkerRegistrar />
-          <ImpersonationBanner />
+          {/* Reads the session (request data): its own Suspense, as the loaders below. */}
+          <Suspense fallback={null}>
+            <ImpersonationBanner />
+          </Suspense>
           <ToastProvider>
             <PendingQueueProvider>
               <WorkoutSessionProvider>

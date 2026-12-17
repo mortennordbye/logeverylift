@@ -1,12 +1,23 @@
 /**
- * What every page downloads: the client code the root layout, its error
- * pages and instrumentation-client.ts import statically. Two packages must
- * stay out of it.
+ * What a page downloads up front: the client code its entry files import
+ * statically. These packages must stay out of it.
  *
+ * Every page (the root layout, its error pages and instrumentation-client.ts):
  * - @sentry/nextjs: prod builds have no DSN, so the SDK never runs. A static
  *   import still put about 115 KB gzip in the shared chunk of every page.
  * - zod: rest-alert.ts imported one formatter from ride-pushes.ts, and with it
  *   the whole step schema tree, so /login loaded zod (about 32 KB gzip).
+ * - better-auth: the DEMO pill read the session with authClient.useSession(),
+ *   which put the auth client on every page and asked /api/auth/get-session on
+ *   each launch and focus. The pill now reads the session on the server.
+ *
+ * The home and Progress (/more/metrics):
+ * - zod: client code there took a constant or a helper from a file that also
+ *   holds a zod schema (home/layout.ts, ai-checkin.ts, workout-player.ts,
+ *   exercise-art/schema.ts). Those parts now live in files without zod.
+ * - The home also must not load the exercise drawings (src/lib/exercise-art):
+ *   the Recent PRs widget took two formatters from PrFeedList.tsx, which
+ *   brought the renderer and every spec loader with it.
  *
  * The walk follows server files to the first "use client" file, then every
  * static value import from there, and stops at "use server" files (the client
@@ -19,15 +30,37 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const root = path.resolve(__dirname, "../..");
-const FORBIDDEN = ["@sentry/nextjs", "zod"];
-const ENTRIES = [
-  "src/app/layout.tsx",
-  "src/app/error.tsx",
-  "src/app/global-error.tsx",
-  "src/app/not-found.tsx",
-  "src/app/loading.tsx",
-  "instrumentation-client.ts",
-];
+const BETTER_AUTH = ["better-auth", "@better-auth/oauth-provider"];
+
+type Rule = {
+  /** Entry files, as server code; instrumentation-client.ts is client code. */
+  entries: string[];
+  /** Packages the client code must not import. */
+  packages: string[];
+  /** Local folders the client code must not import from. */
+  folders?: string[];
+};
+
+const SHARED: Rule = {
+  entries: [
+    "src/app/layout.tsx",
+    "src/app/error.tsx",
+    "src/app/global-error.tsx",
+    "src/app/not-found.tsx",
+    "src/app/loading.tsx",
+    "instrumentation-client.ts",
+  ],
+  packages: ["@sentry/nextjs", "zod", ...BETTER_AUTH],
+};
+const HOME: Rule = {
+  entries: ["src/app/page.tsx", "src/app/loading.tsx"],
+  packages: ["zod"],
+  folders: ["src/lib/exercise-art"],
+};
+const PROGRESS: Rule = {
+  entries: ["src/app/more/metrics/page.tsx", "src/app/more/metrics/loading.tsx"],
+  packages: ["zod"],
+};
 
 function parse(file: string) {
   const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, false);
@@ -66,8 +99,8 @@ function resolveLocal(from: string, spec: string): string | null {
 
 const packageOf = (spec: string) => spec.split("/").slice(0, spec.startsWith("@") ? 2 : 1).join("/");
 
-/** Each forbidden package in the shared client code, with the import chain that brings it in. */
-function forbiddenInSharedClient(): string[] {
+/** Each forbidden package or folder in the rule's client code, with the import chain that brings it in. */
+function forbiddenInClient(rule: Rule): string[] {
   // A file can be reached as server code first and as client code later, so
   // the walk keys each visit on both.
   const parent = new Map<string, string | null>();
@@ -77,7 +110,8 @@ function forbiddenInSharedClient(): string[] {
     for (let c: string | null | undefined = k; c; c = parent.get(c)) out.unshift(path.relative(root, c.slice(c.indexOf(":") + 1)));
     return out.join(" -> ");
   };
-  const queue = ENTRIES.map((e) => key(path.join(root, e), e === "instrumentation-client.ts"));
+  const folders = (rule.folders ?? []).map((f) => path.join(root, f) + path.sep);
+  const queue = rule.entries.map((e) => key(path.join(root, e), e === "instrumentation-client.ts"));
   for (const k of queue) parent.set(k, null);
   const found: string[] = [];
   while (queue.length) {
@@ -89,12 +123,16 @@ function forbiddenInSharedClient(): string[] {
     for (const spec of imports) {
       const local = resolveLocal(file, spec);
       if (local) {
+        if (client && folders.some((f) => local.startsWith(f))) {
+          found.push(`${path.relative(root, local)}: ${chain(k)}`);
+          continue;
+        }
         const next = key(local, client);
         if (!parent.has(next)) {
           parent.set(next, k);
           queue.push(next);
         }
-      } else if (client && FORBIDDEN.includes(packageOf(spec))) {
+      } else if (client && rule.packages.includes(packageOf(spec))) {
         found.push(`${spec}: ${chain(k)}`);
       }
     }
@@ -103,7 +141,19 @@ function forbiddenInSharedClient(): string[] {
 }
 
 describe("shared client bundle", () => {
-  it("does not import @sentry/nextjs or zod statically", () => {
-    expect(forbiddenInSharedClient()).toEqual([]);
+  it("does not import @sentry/nextjs, zod or better-auth statically", () => {
+    expect(forbiddenInClient(SHARED)).toEqual([]);
+  });
+});
+
+describe("home client bundle", () => {
+  it("does not import zod or the exercise drawings statically", () => {
+    expect(forbiddenInClient(HOME)).toEqual([]);
+  });
+});
+
+describe("Progress client bundle", () => {
+  it("does not import zod statically", () => {
+    expect(forbiddenInClient(PROGRESS)).toEqual([]);
   });
 });

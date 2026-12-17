@@ -1,5 +1,5 @@
 import { AI_CYCLE_WEEKS } from "@/lib/utils/ai-plan";
-import { CHECKIN_ISSUE_IDS, CHECKIN_NOTE_MAX } from "@/lib/utils/ai-checkin";
+import { CHECKIN_ISSUE_IDS, CHECKIN_NOTE_MAX } from "@/lib/utils/ai-checkin-issues";
 import { EDIT_CHIP_IDS, EDIT_CHIPS, EDIT_TEXT_MAX } from "@/lib/utils/ai-edit";
 import {
   AVOID_AREAS,
