@@ -2,12 +2,14 @@
 import { LayoutRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { usePathname } from "next/navigation";
 import { useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { readEntryKey } from "@/lib/utils/nav-history";
 import { consumeHistoryNav, consumeNavIntent } from "@/lib/utils/nav-intent";
 import {
   type Direction,
   type NavSource,
   resolveDirection,
 } from "@/lib/utils/page-transition";
+import { isPageScroller, restoreScroll, saveScroll, savedScroll } from "@/lib/utils/scroll-memory";
 
 /*
  * The slide itself is CSS: `.page-layer[data-slide=...]` in globals.css holds
@@ -199,7 +201,7 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
   // The direction of a navigation that is rendering but not yet on screen.
   // The nav-intent reads below clear what they read, so they run once per
   // navigation even when React renders it more than once.
-  const pendingRef = useRef<{ from: string; to: string; dir: Direction } | null>(null);
+  const pendingRef = useRef<{ from: string; to: string; dir: Direction; source: NavSource } | null>(null);
 
   /* eslint-disable react-hooks/refs */
   const shown = shownRef.current;
@@ -218,7 +220,7 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
       // they are; an unmarked pop is the platform's (the edge swipe).
       const source: NavSource =
         intent === "back" ? "programmatic-back" : intent === "tab" ? "tab" : popped ? "history" : "push";
-      pendingRef.current = { from: shown.path, to: pathname, dir: resolveDirection(shown.path, pathname, source) };
+      pendingRef.current = { from: shown.path, to: pathname, dir: resolveDirection(shown.path, pathname, source), source };
     }
     enter = pendingRef.current!.dir;
     // A page leaves in the direction of the navigation that replaced it, not
@@ -243,8 +245,12 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
   const onScreen = new Set([...exiting.map((e) => e.key), pathname]);
   const order = [...shown.order.filter((key) => onScreen.has(key)), ...(shown.order.includes(pathname) ? [] : [pathname])];
 
+  // The history entry on screen. Next writes it before layout effects run (an
+  // insertion effect), so here it is the entry of the page just committed.
+  const entryRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     shownRef.current = { path: pathname, enter, children, exiting, order };
+    entryRef.current = readEntryKey();
   });
 
   // Back to a page before it was gone: into flow again. Here, after every
@@ -258,6 +264,41 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
       Object.assign(el.style, { position: "", top: "", left: "", width: "", height: "" });
     }
   });
+
+  // Back to a page (our Back control or the edge swipe): its scroll position
+  // as the user left it, before the first frame. A push opens a new history
+  // entry with nothing kept, so it starts at the top. src/lib/utils/scroll-memory.ts
+  useLayoutEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending || pending.to !== pathname) return;
+    if (pending.source !== "history" && pending.source !== "programmatic-back") return;
+    const key = readEntryKey();
+    const top = key ? savedScroll(key, pathname) : undefined;
+    if (!top) return;
+    const layer = (Array.from(containerRef.current?.children ?? []) as HTMLElement[]).find(
+      (el) => !el.dataset.slide?.startsWith("out-"),
+    );
+    if (layer) return restoreScroll(layer, top);
+  }, [pathname]);
+
+  // Keeps the current page's scroll position as it changes. A page that leaves
+  // on a tab tap is gone in the same commit, so it cannot be read on the way
+  // out. A native listener: scroll does not bubble, so only the capture phase
+  // sees a page's own scroll area scroll.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const onScroll = (e: Event) => {
+      const el = e.target;
+      if (!(el instanceof HTMLElement)) return;
+      const layer = el.closest<HTMLElement>(".page-layer");
+      if (!layer || layer.parentElement !== container || layer.dataset.slide?.startsWith("out-")) return;
+      const key = entryRef.current;
+      if (key && isPageScroller(el)) saveScroll(key, shownRef.current.path, el.scrollTop);
+    };
+    container.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => container.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
 
   const removeExiting = (key: string) => {
     const shown = shownRef.current;
