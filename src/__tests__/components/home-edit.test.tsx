@@ -16,13 +16,17 @@ const save = vi.fn();
 vi.mock("@/lib/actions/home-layout", () => ({ saveHomeLayout: (d: unknown) => save(d) }));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const previewsAction = vi.fn();
+vi.mock("@/lib/actions/home-previews", () => ({ homeEditPreviews: (d: unknown) => previewsAction(d) }));
 
 // jsdom has no PointerEvent; without one, fireEvent.pointer* drops clientX and button.
 if (typeof window.PointerEvent === "undefined") {
   (window as unknown as { PointerEvent: typeof MouseEvent }).PointerEvent = class extends MouseEvent {};
 }
 
-const { HomeGrid } = await import("@/components/features/home/HomeGrid");
+const { HomeGrid, loadEditMode } = await import("@/components/features/home/HomeGrid");
+// Loaded once, as after the first press in the app: edit mode then opens at once.
+await loadEditMode();
 
 const ITEMS: ResolvedItem[] = [
   { id: "title", size: "m", hidden: false },
@@ -52,8 +56,6 @@ function props(items: ResolvedItem[]): HomeGridProps {
       week: <p>Week content</p>,
       cycle: <p>Cycle content</p>,
     },
-    previews: { today: { s: <p>Today preview S</p> }, recentPrs: { m: <p>PRs preview</p> } },
-    samples: { recentPrs: <p>PRs sample</p> },
     topNotices: <p>Policy notice</p>,
     afterTraining: null,
     endNotices: null,
@@ -98,9 +100,16 @@ const tiles = () => screen.getAllByTestId("edit-tile").map((t) => t.getAttribute
 const tile = (id: string) => document.querySelector<HTMLElement>(`[data-edit-tile="${id}"] [data-control="tile"]`)!;
 const sheet = () => screen.getByTestId("widget-sheet");
 
+/** The previews' answer has landed. */
+const previewsLanded = () => act(async () => {});
+
 beforeEach(() => {
   save.mockReset();
   refresh.mockReset();
+  previewsAction.mockReset().mockResolvedValue({
+    success: true,
+    data: { previews: { today: { s: <p>Today preview S</p> }, recentPrs: { m: <p>PRs preview</p> } }, samples: { recentPrs: <p>PRs sample</p> } },
+  });
   vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 afterEach(() => {
@@ -183,6 +192,71 @@ describe("entering edit mode", () => {
     expect(click.defaultPrevented).toBe(false);
   });
 
+  it("a press on the pencil asks for the previews, once", async () => {
+    setup();
+    expect(previewsAction).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Edit home" }), { button: 0, clientX: 5, clientY: 5 });
+    expect(previewsAction).toHaveBeenCalledWith({ ids: ["title", "today", "week", "cycle", "recentPrs"] });
+    edit();
+    await previewsLanded();
+    expect(previewsAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("a widget held for half a long-press asks for the previews; a tap on a widget does not", () => {
+    vi.useFakeTimers();
+    setup();
+    const link = screen.getByRole("link", { name: "Start Today's Workout" });
+    fireEvent.pointerDown(link, { button: 0, clientX: 5, clientY: 5 });
+    act(() => vi.advanceTimersByTime(150));
+    fireEvent.pointerUp(link);
+    act(() => vi.advanceTimersByTime(800));
+    expect(previewsAction).not.toHaveBeenCalled();
+
+    const week = screen.getByText("Week content");
+    fireEvent.pointerDown(week, { button: 0, clientX: 10, clientY: 10 });
+    act(() => vi.advanceTimersByTime(249));
+    expect(previewsAction).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(previewsAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("home-edit-grid")).toBeNull();
+    act(() => vi.advanceTimersByTime(250));
+    expect(screen.getByTestId("home-edit-grid")).toBeTruthy();
+    expect(previewsAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed previews call is asked again on the next press, and edit mode still opens", async () => {
+    previewsAction.mockRejectedValueOnce(new Error("offline"));
+    setup();
+    edit();
+    await previewsLanded();
+    expect(screen.getByTestId("home-edit-grid")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    edit();
+    await previewsLanded();
+    expect(previewsAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("before edit mode's code is there, the home stays as it is; then edit mode opens", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const real = await vi.importActual("@/components/features/home/edit-mode");
+    vi.resetModules();
+    vi.doMock("@/components/features/home/edit-mode", async () => {
+      await gate;
+      return real;
+    });
+    const fresh = await import("@/components/features/home/HomeGrid");
+    render(<fresh.HomeGrid {...props(ITEMS)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit home" }));
+    await act(async () => {});
+    expect(screen.queryByTestId("home-edit-grid")).toBeNull();
+    expect(screen.getByText("Week content").closest("[inert]")).toBeNull();
+    await act(async () => open());
+    expect(await screen.findByTestId("home-edit-grid")).toBeTruthy();
+    expect(document.activeElement).toBe(tile("today"));
+    vi.doUnmock("@/components/features/home/edit-mode");
+  });
+
   it("announces edit mode and focuses the first widget", () => {
     setup();
     edit();
@@ -219,9 +293,10 @@ describe("the edit grid", () => {
     expect(document.activeElement).toBe(tile("cycle"));
   });
 
-  it("a tap opens the widget's sheet: resize shows at once, Move up and down announce, Hide hides", () => {
+  it("a tap opens the widget's sheet: resize shows at once, Move up and down announce, Hide hides", async () => {
     setup();
     edit();
+    await previewsLanded();
     fireEvent.click(tile("today"));
     expect(within(sheet()).getByText("Can't be hidden: it holds the start buttons.")).toBeTruthy();
     fireEvent.click(within(sheet()).getByRole("button", { name: "Small" }));
@@ -247,9 +322,10 @@ describe("the edit grid", () => {
     expect(within(sheet()).getByRole("heading", { name: "Week" })).toBeTruthy();
   });
 
-  it("the gallery adds a hidden widget last", () => {
+  it("the gallery adds a hidden widget last", async () => {
     setup();
     edit();
+    await previewsLanded();
     fireEvent.click(screen.getByRole("button", { name: "Add widget" }));
     // The gallery shows the sample; the home itself never does (hub decision, 2026-11-14).
     expect(within(screen.getByTestId("widget-gallery")).getByText("PRs sample")).toBeTruthy();

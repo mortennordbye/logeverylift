@@ -14,7 +14,6 @@ import { garminAllowed } from "@/lib/garmin/access";
 import { activeCycle, loadHomeCore, type HomeContext } from "@/lib/home/core";
 import { defaultLayout, layoutKey, parseStoredLayout, resolveLayout } from "@/lib/home/layout";
 import { widgetDef, type WidgetId } from "@/lib/home/widgets";
-import type { WidgetSize } from "@/lib/home/widgets/types";
 import { getUserSettings } from "@/lib/user-settings";
 import { requireSession } from "@/lib/utils/session";
 import { todayIn } from "@/lib/utils/user-date";
@@ -65,22 +64,6 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         : renderStreamedWidget(item.id, r, ctx, item.size, item.settings);
   }
 
-  // Static previews for edit mode and the gallery: every size of every widget
-  // this user can have. No data, no query.
-  const previews: Partial<Record<WidgetId, Partial<Record<WidgetSize, ReactNode>>>> = {};
-  for (const item of items) {
-    const r = renderers[item.id];
-    if (r) previews[item.id] = Object.fromEntries(widgetDef(item.id).sizes.map((size) => [size, r.Preview({ size })]));
-  }
-
-  // The gallery's samples: every widget at its default size (one hidden during
-  // an edit appears there too), with made-up data the same for every user.
-  const samples: Partial<Record<WidgetId, ReactNode>> = {};
-  for (const item of items) {
-    const r = renderers[item.id];
-    if (r) samples[item.id] = r.Sample({ size: widgetDef(item.id).defaultSize });
-  }
-
   // The evening check-in's push opens Home with ?checkin=<id>: today's open
   // workouts, the one it names first. Read only then.
   const checkinId = Number((await searchParams)?.checkin);
@@ -106,8 +89,6 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         baseUpdatedAt={stored?.updatedAt ?? null}
         title={slots.title}
         slots={slots}
-        previews={previews}
-        samples={samples}
         topNotices={<Notices slot="top" core={core} />}
         afterTraining={<Notices slot="afterTraining" core={core} />}
         endNotices={<Notices slot="end" core={core} />}

@@ -5,9 +5,11 @@ import { db, pool } from "@/db";
 import { trainingCycleSlots, trainingCycles, users } from "@/db/schema";
 import { collectUserData } from "@/lib/account-data";
 import { saveHomeLayout } from "@/lib/actions/home-layout";
+import { homeEditPreviews } from "@/lib/actions/home-previews";
 import { LEGAL_VERSION } from "@/lib/constants/legal";
 import { activeCycle, loadHomeCore } from "@/lib/home/core";
 import { defaultLayout, resolveLayout } from "@/lib/home/layout";
+import { widgetDef } from "@/lib/home/widgets";
 import type { StoredHomeLayout } from "@/lib/home/stored-layout";
 import { getUserSettings } from "@/lib/user-settings";
 import { todayIn } from "@/lib/utils/user-date";
@@ -173,6 +175,25 @@ describe("saveHomeLayout (I1)", () => {
     await saveHomeLayout({ items: items(), baseUpdatedAt: null, force: false });
     const data = await collectUserData(me);
     expect((data.user as { homeLayout: unknown }).homeLayout).toEqual(await stored(me));
+  });
+});
+
+describe("homeEditPreviews", () => {
+  it("gives each widget asked for its preview at every size and its gallery sample, and the page sends neither", async () => {
+    const r = await homeEditPreviews({ ids: ["week", "recentPrs"] });
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(Object.keys(r.data.previews)).toEqual(["week", "recentPrs"]);
+    expect(Object.keys(r.data.previews.week!)).toEqual([...widgetDef("week").sizes]);
+    expect(Object.keys(r.data.samples)).toEqual(["week", "recentPrs"]);
+    const props = (await homeGridProps()) as unknown as Record<string, unknown>;
+    expect(props.previews).toBeUndefined();
+    expect(props.samples).toBeUndefined();
+  });
+
+  it("refuses an unknown id and extra keys", async () => {
+    expect((await homeEditPreviews({ ids: ["nope"] })).success).toBe(false);
+    expect((await homeEditPreviews({ ids: [], userId: other })).success).toBe(false);
   });
 });
 
