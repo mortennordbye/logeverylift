@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { ConsentChecks, type ConsentState } from "@/components/features/ConsentChecks";
 import { redeemFriendCode } from "@/lib/actions/friend-invites";
 import { registerWithToken } from "@/lib/actions/invite-tokens";
@@ -18,6 +19,7 @@ export function SignupForm() {
   const inviteToken = searchParams.get("token")?.trim() ?? "";
   // A friend's share link (/welcome?ref=...): the new account sends them a friend request.
   const friendCode = searchParams.get("ref")?.trim() ?? "";
+  const hydrated = useHydrated();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -89,93 +91,98 @@ export function SignupForm() {
   }
 
   return (
-    <form method="post" onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-2">
-        <label htmlFor="name" className="text-sm font-medium">
-          Name
-        </label>
-        <input
-          id="name"
-          type="text"
-          autoComplete="name"
-          required
-          maxLength={100}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
-          className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
-        />
-      </div>
+    <form method="post" onSubmit={handleSubmit}>
+      {/* Disabled until hydration: before it, a tap is a native POST that
+          returns an empty form, and React resets what was typed. Browsers do
+          not autofill a new account form on load, so nothing is lost. */}
+      <fieldset disabled={!hydrated} className="min-w-0 space-y-4">
+        <div className="space-y-2">
+          <label htmlFor="name" className="text-sm font-medium">
+            Name
+          </label>
+          <input
+            id="name"
+            type="text"
+            autoComplete="name"
+            required
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your name"
+            className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
+          />
+        </div>
 
-      <div className="space-y-2">
-        <label htmlFor="email" className="text-sm font-medium">
-          Email
-        </label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
-        />
-      </div>
+        <div className="space-y-2">
+          <label htmlFor="email" className="text-sm font-medium">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
+          />
+        </div>
 
-      <div className="space-y-2">
-        <label htmlFor="password" className="text-sm font-medium">
-          Password
-        </label>
-        <input
-          id="password"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 8 characters"
-          className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
-        />
-      </div>
+        <div className="space-y-2">
+          <label htmlFor="password" className="text-sm font-medium">
+            Password
+          </label>
+          <input
+            id="password"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="At least 8 characters"
+            className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
+          />
+        </div>
 
-      <ConsentChecks value={consent} onChange={(v) => { setConsent(v); setError(""); }} />
+        <ConsentChecks value={consent} onChange={(v) => { setConsent(v); setError(""); }} />
 
-      {friendCode && (
-        <p className="text-sm text-muted-foreground">
-          The person who invited you gets a friend request from you. They see your workouts only once they accept.
-        </p>
-      )}
-
-      {error && (
-        <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-base font-semibold text-primary-foreground active:opacity-80 disabled:opacity-50 transition-opacity"
-      >
-        {loading ? (
-          <>
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Creating account…
-          </>
-        ) : (
-          "Create Account"
+        {friendCode && (
+          <p className="text-sm text-muted-foreground">
+            The person who invited you gets a friend request from you. They see your workouts only once they accept.
+          </p>
         )}
-      </button>
 
-      <p className="text-center text-sm text-muted-foreground">
-        Already have an account?{" "}
-        <Link href="/login" className="text-primary font-medium">
-          Sign in
-        </Link>
-      </p>
+        {error && (
+          <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-base font-semibold text-primary-foreground active:opacity-80 transition-opacity ${loading ? "opacity-50" : ""}`}
+        >
+          {loading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin" />
+              Creating account…
+            </>
+          ) : (
+            "Create Account"
+          )}
+        </button>
+
+        <p className="text-center text-sm text-muted-foreground">
+          Already have an account?{" "}
+          <Link href="/login" className="text-primary font-medium">
+            Sign in
+          </Link>
+        </p>
+      </fieldset>
     </form>
   );
 }

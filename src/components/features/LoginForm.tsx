@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { authClient } from "@/lib/auth-client";
 import { signInRedirect } from "@/lib/utils/sign-in-redirect";
 import { Loader2 } from "lucide-react";
@@ -11,13 +12,17 @@ function LoginFormContent() {
   const searchParams = useSearchParams();
   // Embedded on /welcome, which an invite link opens with ?token=...
   const inviteToken = searchParams.get("token")?.trim() ?? "";
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const hydrated = useHydrated();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
+  // The fields are uncontrolled: text typed or autofilled before hydration
+  // stays, as React does not own their value. Read them at submit.
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const email = String(form.get("email") ?? "");
+    const password = String(form.get("password") ?? "");
     if (!email.trim() || !password) return;
 
     setLoading(true);
@@ -58,8 +63,7 @@ function LoginFormContent() {
           autoComplete="email"
           autoCapitalize="none"
           required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          name="email"
           placeholder="you@example.com"
           className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
         />
@@ -74,8 +78,7 @@ function LoginFormContent() {
           type="password"
           autoComplete="current-password"
           required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          name="password"
           placeholder="••••••••"
           className="w-full rounded-xl border border-border bg-muted px-4 py-3 text-base outline-none focus:ring-2 focus:ring-primary transition-shadow"
         />
@@ -89,8 +92,9 @@ function LoginFormContent() {
 
       <button
         type="submit"
-        disabled={loading}
-        className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-base font-semibold text-primary-foreground active:opacity-80 disabled:opacity-50 transition-opacity"
+        // Before hydration a tap is a native POST that returns an empty form.
+        disabled={!hydrated || loading}
+        className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-base font-semibold text-primary-foreground active:opacity-80 transition-opacity ${loading ? "opacity-50" : ""}`}
       >
         {loading ? (
           <>
