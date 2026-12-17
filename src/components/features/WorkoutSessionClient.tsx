@@ -138,8 +138,13 @@ export function WorkoutSessionClient({
   async function handleDeleteExercise(peId: number) {
     setExercises((prev) => prev.filter((e) => e.id !== peId));
     const r = await callAction(removeExerciseFromProgram(peId, programId));
-    if (!r.success) restoreAfterFailedSave();
-    router.refresh();
+    // A save re-renders this page in its own response (it revalidates). A
+    // failed one does not: the refresh shows what the server has, or sends
+    // the user home when the program is gone.
+    if (!r.success) {
+      restoreAfterFailedSave();
+      router.refresh();
+    }
   }
 
   async function handleReorder(orderedIds: number[]) {

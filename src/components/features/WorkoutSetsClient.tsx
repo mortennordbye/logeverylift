@@ -774,9 +774,8 @@ export function WorkoutSetsClient({
     }
     // The finish would otherwise flush this override to a set that is gone.
     workoutSession?.removeOverride(setId);
-    // Refresh in place. A push of this page made a second history entry, and
-    // the program's Back then looped to this list (e2e/back-nav.spec.ts).
-    router.refresh();
+    // No refresh: the delete revalidates, so its response already re-renders
+    // this page.
   }
 
   /**
