@@ -12,6 +12,19 @@
  */
 import dynamic from "next/dynamic";
 
+/**
+ * The workout page loads a sport's chunk early with these
+ * (EnduranceScreensPreload.tsx). The next/dynamic calls below compile their
+ * import() with the "next-dynamic" transition, and these must too: a plain
+ * import() of the same module gets other chunk files from Turbopack, and the
+ * screen then downloads its own chunk again on its first open. With the same
+ * transition both use one loader module, so the screen finds it loaded.
+ */
+export const loadScreens = {
+  bike: () => import("./bike/screens", { with: { "turbopack-transition": "next-dynamic" } }),
+  run: () => import("./run/screens", { with: { "turbopack-transition": "next-dynamic" } }),
+};
+
 export const BikeExercise = dynamic(() => import("./bike/screens").then((m) => m.BikeExercise));
 export const RideMode = dynamic(() => import("./bike/screens").then((m) => m.RideMode));
 export const RideResults = dynamic(() => import("./bike/screens").then((m) => m.RideResults));

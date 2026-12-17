@@ -184,10 +184,15 @@ describe("Progress client bundle", () => {
  * The exercise page shows a strength exercise's set list, or a bike or run
  * screen. Imported statically, the bike and run screens (about 31 files, with
  * zod through bike/useRide.ts) were in the chunks of every exercise, strength
- * too. They load through next/dynamic in endurance-screens.tsx instead.
+ * too. They load through next/dynamic in endurance-screens.tsx instead, and
+ * the workout page loads them with import() in idle time
+ * (EnduranceScreensPreload.tsx), never statically.
  */
-describe("exercise page client bundle", () => {
-  it("does not import a bike or run screen, or zod, statically", () => {
-    expect(forbiddenInClient(EXERCISE)).toEqual([]);
+describe("exercise and workout page client bundle", () => {
+  it.each([
+    "src/app/programs/[id]/workout/exercises/[programExerciseId]/page.tsx",
+    "src/app/programs/[id]/workout/page.tsx",
+  ])("%s does not import a bike or run screen, or zod, statically", (page) => {
+    expect(forbiddenInClient({ ...EXERCISE, entries: [page] })).toEqual([]);
   });
 });
