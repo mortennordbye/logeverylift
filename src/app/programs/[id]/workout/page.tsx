@@ -36,11 +36,22 @@ export default async function WorkoutSessionPage({ params, searchParams }: Props
   // the sync is what writes them (PZ-29).
   await syncActiveCyclePeriodization();
 
-  const [result, lastSessionResult, insight, periodizationResult] = await Promise.all([
+  // Structured endurance steps (docs/plans/one-program-model.md, 3): a summary
+  // per exercise, the session's totals, and the guided player when today's
+  // planned session runs this program. They need none of the other reads, so
+  // they run beside them; a program the user does not own redirects below
+  // before any of it is shown. The read of a finished ride or run of today also
+  // runs here: only startNew below uses it, and only for an endurance user.
+  const [result, lastSessionResult, insight, periodizationResult, steps, endurance, finishedToday] = await Promise.all([
     getProgramWithExercises(programId),
     getLastCompletedSession(programId),
     getWorkoutInsight(programId),
     getProgramPeriodization(programId),
+    programStepsView(user.id, programId),
+    enduranceEnabledFor(user.id),
+    enduranceEnabledFor(user.id).then((on) =>
+      on && planned === undefined && makeup === undefined ? finishedRideWorkout(user.id, programId) : false,
+    ),
   ]);
 
   if (!result.success) {
@@ -63,11 +74,6 @@ export default async function WorkoutSessionPage({ params, searchParams }: Props
     ? formatPeriodizationSummary(periodization)
     : null;
 
-  // Structured endurance steps (docs/plans/one-program-model.md, 3): a summary
-  // per exercise, the session's totals, and the guided player when today's
-  // planned session runs this program.
-  const [steps, endurance] = await Promise.all([programStepsView(user.id, programId), enduranceEnabledFor(user.id)]);
-
   const exercises = program.programExercises.map((pe) => ({
     id: pe.id,
     name: pe.exercise.name,
@@ -85,7 +91,7 @@ export default async function WorkoutSessionPage({ params, searchParams }: Props
   // workout: each exercise shows its summary with Ride again or Run again. A planned session or a make-up
   // (?planned, ?makeup) always starts its own workout.
   const startNew =
-    planned !== undefined || makeup !== undefined || !(exercises.length > 0 && exercises.every((e) => e.opensExercise) && (await finishedRideWorkout(user.id, programId)));
+    planned !== undefined || makeup !== undefined || !(exercises.length > 0 && exercises.every((e) => e.opensExercise) && finishedToday);
 
   return (
     <>

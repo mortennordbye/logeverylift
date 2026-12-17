@@ -39,19 +39,13 @@ export async function progressiveSuggestionsFor(
   userId: string,
   programId: number,
 ): Promise<Record<number, SetSuggestion>> {
-  // Ownership gate: never read a program's blueprint for a program the caller
-  // doesn't own. Without this, any programId leaks another user's plan.
-  const [owned] = await db
-    .select({ id: programs.id })
-    .from(programs)
-    .where(and(eq(programs.id, programId), eq(programs.userId, userId), livePrograms))
-    .limit(1);
-  if (!owned) {
-    return {};
-  }
-
-  // Step 1: get all program sets for this program with exercise metadata
-  const programData = await db
+  // The four reads below do not depend on each other, so they run together.
+  //
+  // Step 1: get all program sets for this program with exercise metadata.
+  // Ownership gate: the join on programs reads the blueprint only for a live
+  // program the caller owns. Without it, any programId leaks another user's
+  // plan; with it, a program of another user reads no rows and returns {}.
+  const blueprint = db
     .select({
       programSetId: programSets.id,
       programExerciseId: programExercises.id,
@@ -98,50 +92,16 @@ export async function progressiveSuggestionsFor(
       eq(programSets.programExerciseId, programExercises.id),
     )
     .innerJoin(exercises, eq(programExercises.exerciseId, exercises.id))
-    .where(and(eq(programExercises.programId, programId), liveProgramExercises, liveProgramSets));
-
-  if (programData.length === 0) {
-    return {};
-  }
-
-  // Step 2: fetch user profile and current session readiness in parallel
-  const [userProfile, activeSession] = await Promise.all([
-    db
-      .select({ experienceLevel: users.experienceLevel, goals: users.goals })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1)
-      .then((r) => r[0] ?? null),
-    db
-      .select({ readiness: workoutSessions.readiness })
-      .from(workoutSessions)
-      .where(
-        and(
-          eq(workoutSessions.userId, userId),
-          eq(workoutSessions.programId, programId),
-          eq(workoutSessions.isCompleted, false),
-        ),
-      )
-      .orderBy(desc(workoutSessions.startTime))
-      .limit(1)
-      .then((r) => r[0] ?? null),
-  ]);
-
-  const readiness = activeSession?.readiness ?? null;
-  // Today, as the plain date the sessions are stored in. The engine takes it
-  // as an argument rather than reading the clock, so it stays a pure function
-  // and a test fixture can sit three months after its own history.
-  const today = new Date().toISOString().slice(0, 10);
-
-  // buildSuggestion only special-cases an "endurance" goal (smaller increments);
-  // derive it from the user's goals array (endurance wins, else the first goal).
-  const userGoals = parseUserGoals(userProfile?.goals);
-  const profile = userProfile
-    ? {
-        experienceLevel: userProfile.experienceLevel,
-        goal: userGoals.includes("endurance") ? "endurance" : (userGoals[0] ?? null),
-      }
-    : null;
+    .innerJoin(programs, eq(programs.id, programExercises.programId))
+    .where(
+      and(
+        eq(programExercises.programId, programId),
+        eq(programs.userId, userId),
+        livePrograms,
+        liveProgramExercises,
+        liveProgramSets,
+      ),
+    );
 
   // Step 3: rank each slot's completed sessions independently, then keep the
   // most recent CONSENSUS_WINDOW of them. DENSE_RANK over session start time
@@ -197,11 +157,54 @@ export async function progressiveSuggestionsFor(
     )
     .as("ranked");
 
-  const history = await db
-    .select()
-    .from(ranked)
-    .where(lte(ranked.sessionRank, CONSENSUS_WINDOW))
-    .orderBy(ranked.sessionRank, ranked.setNumber);
+  const [programData, userProfile, activeSession, history] = await Promise.all([
+    blueprint,
+    // Step 2: the user profile and the current session's readiness
+    db
+      .select({ experienceLevel: users.experienceLevel, goals: users.goals })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+      .then((r) => r[0] ?? null),
+    db
+      .select({ readiness: workoutSessions.readiness })
+      .from(workoutSessions)
+      .where(
+        and(
+          eq(workoutSessions.userId, userId),
+          eq(workoutSessions.programId, programId),
+          eq(workoutSessions.isCompleted, false),
+        ),
+      )
+      .orderBy(desc(workoutSessions.startTime))
+      .limit(1)
+      .then((r) => r[0] ?? null),
+    db
+      .select()
+      .from(ranked)
+      .where(lte(ranked.sessionRank, CONSENSUS_WINDOW))
+      .orderBy(ranked.sessionRank, ranked.setNumber),
+  ]);
+
+  if (programData.length === 0) {
+    return {};
+  }
+
+  const readiness = activeSession?.readiness ?? null;
+  // Today, as the plain date the sessions are stored in. The engine takes it
+  // as an argument rather than reading the clock, so it stays a pure function
+  // and a test fixture can sit three months after its own history.
+  const today = new Date().toISOString().slice(0, 10);
+
+  // buildSuggestion only special-cases an "endurance" goal (smaller increments);
+  // derive it from the user's goals array (endurance wins, else the first goal).
+  const userGoals = parseUserGoals(userProfile?.goals);
+  const profile = userProfile
+    ? {
+        experienceLevel: userProfile.experienceLevel,
+        goal: userGoals.includes("endurance") ? "endurance" : (userGoals[0] ?? null),
+      }
+    : null;
 
   // Step 4: fold the rows into one window of sessions per slot. Rows arrive
   // in rank order and, within a session, in set order, so appending in place
