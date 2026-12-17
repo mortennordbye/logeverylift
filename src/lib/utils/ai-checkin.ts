@@ -7,25 +7,12 @@
  * to an AI edit, and those requests cache like any other.
  */
 
+import type { CheckinIssue } from "@/lib/utils/ai-checkin-issues";
 import { EDIT_CHIP_IDS, EDIT_TEXT_MAX, type EditChipId, type EditRequest } from "@/lib/utils/ai-edit";
 import { parseDateStr } from "@/lib/utils/cycle-position";
 import { SESSION_MINUTES, TEMPLATE_LEVELS, type TemplateParams } from "@/lib/utils/plan-templates";
 
 const CHECKIN_AFTER_DAYS = 7;
-export const CHECKIN_NOTE_MAX = 300;
-
-export const CHECKIN_ISSUES = [
-  { id: "too_long", label: "Sessions take too long" },
-  { id: "wrong_days", label: "Too few or too many training days" },
-  { id: "equipment", label: "Equipment doesn't match my gym" },
-  { id: "too_hard", label: "Too hard" },
-  { id: "too_easy", label: "Too easy" },
-  { id: "dislike_exercises", label: "I don't like some exercises" },
-  { id: "other", label: "Something else" },
-] as const;
-
-export type CheckinIssue = (typeof CHECKIN_ISSUES)[number]["id"];
-export const CHECKIN_ISSUE_IDS = CHECKIN_ISSUES.map((i) => i.id) as [CheckinIssue, ...CheckinIssue[]];
 
 /**
  * Whether to ask: the cycle is running, started at least a week ago, and the

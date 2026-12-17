@@ -27,6 +27,8 @@ const inter = Inter({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Only admin screens, the MCP card and error.tsx use font-mono: no page needs it preloaded.
+  preload: false,
 });
 
 export const viewport: Viewport = {
@@ -112,7 +114,10 @@ export default function RootLayout({
           <ViewportFix />
           <ForegroundRefresh />
           <ServiceWorkerRegistrar />
-          <ImpersonationBanner />
+          {/* Reads the session (request data): its own Suspense, as the loaders below. */}
+          <Suspense fallback={null}>
+            <ImpersonationBanner />
+          </Suspense>
           <ToastProvider>
             <PendingQueueProvider>
               <WorkoutSessionProvider>

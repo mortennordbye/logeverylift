@@ -1,5 +1,6 @@
 import { figureViewBox, renderSvg } from "./scene";
-import { artSpecSchema, slugify, type ArtSpec } from "./schema";
+import { slugify } from "./pose";
+import type { ArtSpec } from "./schema";
 import { MUSCLES, type Muscle } from "./skeleton";
 import { SPEC_LOADERS } from "./specs";
 
@@ -7,7 +8,9 @@ import { SPEC_LOADERS } from "./specs";
 export async function loadArtSpec(name: string): Promise<ArtSpec | null> {
   const load = SPEC_LOADERS[slugify(name)];
   if (!load) return null;
-  const parsed = artSpecSchema.safeParse(await load());
+  // The schema (and zod) loads with the first drawing, not with the page.
+  const [raw, { artSpecSchema }] = await Promise.all([load(), import("./schema")]);
+  const parsed = artSpecSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }
 

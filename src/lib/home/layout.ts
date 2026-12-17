@@ -8,7 +8,6 @@
  */
 
 import type { StoredHomeItem, StoredHomeLayout } from "@/lib/home/stored-layout";
-import { TRAINING_WIDGETS } from "@/lib/home/notices";
 import { RETIRED_IDS, WIDGETS, isWidgetId, widgetDef, type WidgetId } from "@/lib/home/widgets";
 import type { Audience, WidgetSize } from "@/lib/home/widgets/types";
 import { z } from "zod";
@@ -127,34 +126,6 @@ export function mergeForSave(
     (s) => !saved.has(s.id) && isWidgetId(s.id) && !widgetDef(s.id).available(audience),
   );
   return [...items, ...kept];
-}
-
-/** One row of the home outside edit mode: a full-width widget, or one or two S widgets. */
-export type HomeRow = { ids: WidgetId[]; half: boolean };
-
-/**
- * Visible widgets (the header excluded) as rows. Consecutive S widgets pair in
- * a two-column row, a lone S takes half a row, M and L take a full row. Visual
- * order equals DOM order.
- */
-export function toRows(items: ResolvedItem[]): HomeRow[] {
-  const rows: HomeRow[] = [];
-  for (const i of items) {
-    if (i.hidden || widgetDef(i.id).kind !== "widget") continue;
-    const last = rows.at(-1);
-    if (i.size === "s" && last?.half && last.ids.length === 1) last.ids.push(i.id);
-    else rows.push({ ids: [i.id], half: i.size === "s" });
-  }
-  return rows;
-}
-
-/** The row after which the `afterTraining` notices go: the later of Today and Endurance today. */
-export function afterTrainingRow(rows: HomeRow[]): number {
-  let at = -1;
-  rows.forEach((r, n) => {
-    if (r.ids.some((id) => (TRAINING_WIDGETS as readonly string[]).includes(id))) at = n;
-  });
-  return at;
 }
 
 /** A short key that changes whenever the layout does, to reset client state after a save. */

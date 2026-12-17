@@ -2,7 +2,7 @@
 
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { answerCheckin } from "@/lib/actions/ai-checkin";
-import { CHECKIN_ISSUES, CHECKIN_NOTE_MAX, type CheckinIssue } from "@/lib/utils/ai-checkin";
+import { CHECKIN_ISSUES, CHECKIN_NOTE_MAX, type CheckinIssue } from "@/lib/utils/ai-checkin-issues";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

@@ -8,7 +8,8 @@
  * component and the preview script, so what an agent checks is what ships.
  */
 
-import { hasHands, resolvePoses, type ArtProp, type ArtSpec, type Point3, type Pose } from "./schema";
+import { hasHands, resolvePoses, type Point3, type Pose } from "./pose";
+import type { ArtProp, ArtSpec } from "./schema";
 import { BONES, CENTER_X, FLOOR_Y, HEAD_RADIUS, JOINTS, LIMBS, NEIGHBOURS, TOP_Y, isHand, isOblique, type Camera, type Joint, type Muscle, type View } from "./skeleton";
 
 /** Where figures and equipment sit (checkSpec keeps joints inside it), so the figure fills its card. */

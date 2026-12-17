@@ -11,7 +11,10 @@
  * workout schema of package C4. A C4 workout fits it.
  */
 
+import { runExpired } from "@/lib/utils/saved-run";
 import { z } from "zod";
+
+export { PLAYER_STORAGE_KEY, PLAYER_TTL_MS, runExpired } from "@/lib/utils/saved-run";
 
 // ── Input: a workout, as far as the player needs it ──────────────────────────
 
@@ -248,9 +251,6 @@ export function totalActiveSeconds(s: PlayerState, now: number): number {
 
 // ── Persistence (localStorage "guidedWorkout", endurance-app.md 3.8) ─────────
 
-export const PLAYER_STORAGE_KEY = "guidedWorkout";
-/** A saved run older than this is dropped. */
-export const PLAYER_TTL_MS = 24 * 60 * 60 * 1000;
 
 const ms = z.number().int().nonnegative();
 const storedSchema = z.strictObject({
@@ -284,11 +284,6 @@ const storedSchema = z.strictObject({
 /** What goes into localStorage: ids, timestamps and step statuses, no names or notes. */
 export function serializePlayerState(s: PlayerState): string {
   return JSON.stringify(s);
-}
-
-/** An unfinished run older than PLAYER_TTL_MS. A finished run never expires: its results are not saved yet. */
-export function runExpired(s: Pick<PlayerState, "status" | "startedAt">, now: number): boolean {
-  return s.status !== "finished" && s.startedAt !== null && now - s.startedAt > PLAYER_TTL_MS;
 }
 
 export type RestoreResult =
