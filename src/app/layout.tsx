@@ -26,6 +26,8 @@ const inter = Inter({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Only admin screens, the MCP card and error.tsx use font-mono: no page needs it preloaded.
+  preload: false,
 });
 
 export const viewport: Viewport = {

@@ -548,6 +548,23 @@ select {
   border-radius: var(--radius-widget);
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
+/* Arial Bold scaled to Big Shoulders at weight 800 and opsz 72, shown until
+   the font arrives: "LOGEVERYLIFT" has the same width, ascent and descent,
+   so the title does not move or wrap on the swap. size-adjust is the ratio
+   of the two widths of the title (measured in Chromium and WebKit); the
+   overrides are Big Shoulders' ascent (1971/2000) and descent (429/2000)
+   divided by it. next/font has no metrics for Big Shoulders, so fonts.ts
+   names this face as its fallback. */
+@font-face {
+  font-family: "Big Shoulders Fallback";
+  /* Liberation Sans (Linux) has Arial's widths, so the same numbers hold. */
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  font-weight: 700;
+  size-adjust: 63.63%;
+  ascent-override: 154.87%;
+  descent-override: 33.71%;
+  line-gap-override: 0%;
+}
 /* Big Shoulders at its display optical size: the title, the Today name, big numbers. */
 .home-display {
   font-family: var(--font-display);

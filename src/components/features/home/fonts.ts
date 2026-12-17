@@ -6,7 +6,9 @@ import { Big_Shoulders, Work_Sans } from "next/font/google";
  * home page and its sheets set these variables; the rest of the app keeps
  * Inter. globals.css maps them to `font-display` and `font-ui`.
  */
-const display = Big_Shoulders({ subsets: ["latin"], axes: ["opsz"], variable: "--font-big-shoulders" });
+// next/font has no metrics for Big Shoulders to size a fallback with, so
+// globals.css declares a measured one.
+const display = Big_Shoulders({ subsets: ["latin"], axes: ["opsz"], variable: "--font-big-shoulders", fallback: ["Big Shoulders Fallback"] });
 const ui = Work_Sans({ subsets: ["latin"], variable: "--font-work-sans" });
 
 /** The class that scopes the home's look: font variables and the token mapping in `.home-ui`. */
