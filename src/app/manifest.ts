@@ -18,6 +18,7 @@
  * This file is automatically served at /manifest.webmanifest by Next.js
  */
 
+import { APP_BACKGROUND } from "@/lib/pwa-shell";
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
@@ -28,8 +29,10 @@ export default function manifest(): MetadataRoute.Manifest {
       "Log your sets, follow a plan built for you and see what to lift next time.",
     start_url: "/",
     display: "standalone", // Runs like a native app
-    background_color: "#ffffff",
-    theme_color: "#000000",
+    // The dark theme's background, the theme a new install starts in
+    // (src/lib/pwa-shell.ts). Android paints its launch screen with it.
+    background_color: APP_BACKGROUND.dark,
+    theme_color: APP_BACKGROUND.dark,
     orientation: "portrait-primary", // Best for workout logging
     categories: ["health", "fitness", "lifestyle"],
     icons: [

@@ -17,6 +17,7 @@ const NO_SKELETON = new Set([
   "(auth)/login",
   "(auth)/signup",
   "welcome",
+  "welcome/no",
   "consent",
   "oauth/consent",
   "privacy",

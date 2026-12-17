@@ -247,7 +247,7 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **What:** `/welcome?lang=no` translates all of the welcome page's own copy, but the embedded sign-in form (labels, "Sign In" button, "New here? Create account") stays in English, as do `/login` and `/signup`.
 - **Why deferred:** The Norwegian option was asked for on the front page only. `LoginForm` is shared with `/login`, so translating it means adding a language prop or real i18n rather than a page-local dictionary.
 - **Unblocked by:** Deciding whether Norwegian should extend past the front page. If yes, introduce i18n (or a `lang` prop on `LoginForm`) and pass the welcome page's language through to `/login` and `/signup`.
-- **Touchpoints:** `src/app/welcome/page.tsx` (`COPY`), `src/components/features/LoginForm.tsx`.
+- **Touchpoints:** `src/app/welcome/welcome-content.tsx` (`COPY`), `src/components/features/LoginForm.tsx`.
 
 ### AI Setup: seven training days a week
 - **What:** AI Setup's plan builder offers 2 to 6 days per week. There is no 7-day split, and an AI edit can't add a day, because edits keep the picked days (`docs/ai-setup-plan.md`, D-6 and D-7).

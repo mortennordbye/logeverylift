@@ -8,6 +8,9 @@ const PUBLIC_PATHS = [
   "/privacy",
   "/terms",
   "/screenshots/",
+  // iPhone launch screens: iOS fetches them when the app is added to the home
+  // screen, before any sign-in (src/lib/pwa-shell.ts)
+  "/splash/",
   "/api/auth",
   "/api/health",
   "/api/ready",
@@ -38,6 +41,27 @@ const PUBLIC_FILES = [
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Fast edge check: presence of the Better Auth session cookie.
+  // Full cryptographic verification happens inside requireSession() in each
+  // Server Component / Server Action.
+  const sessionToken =
+    request.cookies.get("better-auth.session_token") ??
+    request.cookies.get("__Secure-better-auth.session_token");
+
+  // The front page is prerendered, one page per language
+  // (src/app/welcome/welcome-content.tsx), so what depends on the request is
+  // decided here. A signed-in visitor goes to the app, as on `/`. `?lang=no`
+  // is served the Norwegian page under the same address.
+  if (pathname === "/welcome" || pathname.startsWith("/welcome/")) {
+    if (sessionToken) return NextResponse.redirect(new URL("/", request.url));
+    if (pathname === "/welcome" && request.nextUrl.searchParams.get("lang") === "no") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/welcome/no";
+      return NextResponse.rewrite(url);
+    }
+    return NextResponse.next();
+  }
+
   // Allow public paths and static PWA assets
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     return NextResponse.next();
@@ -45,13 +69,6 @@ export function middleware(request: NextRequest) {
   if (PUBLIC_FILES.includes(pathname)) {
     return NextResponse.next();
   }
-
-  // Fast edge check: presence of the Better Auth session cookie.
-  // Full cryptographic verification happens inside requireSession() in each
-  // Server Component / Server Action.
-  const sessionToken =
-    request.cookies.get("better-auth.session_token") ??
-    request.cookies.get("__Secure-better-auth.session_token");
 
   if (!sessionToken) {
     // The bare domain is the public showcase; deep links go to login and

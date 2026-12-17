@@ -76,7 +76,7 @@ export function BottomNav() {
   // Plan form screens with a pinned bottom bar (cycle setup, Edit details, the
   // season forms and Add phase) show no tab bar.
   // The guided player and the pool view fill the screen, and their own buttons sit where the bar would.
-  const hideNav = PLAN_FORM.test(pathname) || GUIDED.test(pathname) || pathname === MEASURE_LOG || pathname === "/login" || pathname === "/signup" || pathname === "/welcome" || LEGAL_PATHS.includes(pathname);
+  const hideNav = PLAN_FORM.test(pathname) || GUIDED.test(pathname) || pathname === MEASURE_LOG || pathname === "/login" || pathname === "/signup" || pathname === "/welcome" || pathname.startsWith("/welcome/") || LEGAL_PATHS.includes(pathname);
   const badgeScope = pathname === "/more" ? "more" : pathname.startsWith("/more/friends") ? "friends" : "other";
   useEffect(() => {
     if (hideNav || badgeScope === "friends") return;

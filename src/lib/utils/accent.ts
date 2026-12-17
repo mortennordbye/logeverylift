@@ -1,3 +1,5 @@
+import { APP_BACKGROUND } from "@/lib/pwa-shell";
+
 /**
  * The home's brand tokens for a custom accent colour (owner decision C,
  * 2026-11-14; docs/home-widgets-audit.md, section 12). A picked colour can be
@@ -64,8 +66,9 @@ export const ACCENT_PRIMARY = {
 export const ON_PRIMARY = { light: "oklch(0.985 0 0)", dark: "oklch(0.205 0 0)" } as const;
 
 /**
- * The script that runs before the first paint: the theme class, `data-accent`,
- * `--primary` and, for a custom accent, its tokens, read from the same
+ * The script that runs before the first paint: the theme class, the
+ * theme-color meta (setThemeColor), `data-accent`, `--primary` and, for a
+ * custom accent, its tokens, read from the same
  * localStorage keys as the theme provider. Without it a non-blue accent paints
  * blue first, and until hydration the tab bar's active tab took the theme's
  * default `--primary` (white in dark) on a slow load.
@@ -73,6 +76,7 @@ export const ON_PRIMARY = { light: "oklch(0.985 0 0)", dark: "oklch(0.205 0 0)" 
 export function prePaintThemeScript(): string {
   return `(function(){try{var d=document.documentElement;var t=localStorage.getItem('theme');if(t!=='light'){d.classList.add('dark')}
 var m=t!=='light'?'dark':'light';var P=${JSON.stringify(ACCENT_PRIMARY)};var O=${JSON.stringify(ON_PRIMARY)};
+var c=document.querySelector('meta[name="theme-color"]');if(!c){c=document.createElement('meta');c.name='theme-color';document.head.appendChild(c)}c.content=${JSON.stringify(APP_BACKGROUND)}[m];
 var a=localStorage.getItem('accentColor')||'blue';if(['blue','white','green','purple','orange','custom'].indexOf(a)<0){a='blue'}
 var p=a==='custom'?null:P[a][m];
 if(a==='custom'){var h=localStorage.getItem('customAccentHex')||'';if(!/^#[0-9a-fA-F]{6}$/.test(h)){h='${DEFAULT_CUSTOM_ACCENT}'}p=h;var f=${customAccentTokens.toString()};var k=f(h,m==='dark');

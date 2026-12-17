@@ -1,0 +1,47 @@
+import { expect, test } from "./fixtures/test";
+
+// The front page is prerendered (src/app/welcome/welcome-content.tsx); what
+// depends on the request is decided in src/middleware.ts. These pin that the
+// visitor still gets what the page gave them when it rendered per request.
+
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("?lang=no serves the Norwegian page under the same address, and the switch back keeps the invite", async ({ page }) => {
+    await page.goto("/welcome?lang=no&ref=abc_DEF-1");
+    await expect(page.getByRole("heading", { name: /Vit hva som kommer/, level: 1 })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("lang")).toBe("no");
+    // Both sign-up buttons keep the share link (the sign-in panel's link
+    // carries only an admin token, as before).
+    const signup = page.getByRole("link", { name: "Få tidlig tilgang" });
+    await expect(signup).toHaveCount(2);
+    for (const href of await signup.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
+      expect(href).toBe("/signup?ref=abc_DEF-1");
+    }
+
+    await page.getByRole("link", { name: "EN" }).click();
+    await expect(page.getByRole("heading", { name: /Know the next one/, level: 1 })).toBeVisible();
+    await expect(page).toHaveURL((url) => url.pathname === "/welcome" && url.search === "?ref=abc_DEF-1");
+    await expect(page.getByRole("link", { name: "NO" })).toHaveAttribute("href", "/welcome?lang=no&ref=abc_DEF-1");
+  });
+
+  test("the iPhone launch screens load without a session", async ({ page }) => {
+    await page.goto("/welcome");
+    const links = await page.locator('head link[rel="apple-touch-startup-image"]').evaluateAll((ls) =>
+      ls.map((l) => l.getAttribute("href")!),
+    );
+    expect(links).toHaveLength(24);
+    for (const href of [links[0], links[links.length - 1]]) {
+      const res = await page.request.get(href, { maxRedirects: 0 });
+      expect(res.status(), href).toBe(200);
+      expect(res.headers()["content-type"]).toBe("image/png");
+    }
+  });
+});
+
+test("a signed-in visitor on the front page goes to the app, as before", async ({ page }) => {
+  for (const path of ["/welcome", "/welcome?token=abc", "/welcome?lang=no"]) {
+    await page.goto(path);
+    await expect(page, path).toHaveURL((url) => url.pathname === "/");
+  }
+});

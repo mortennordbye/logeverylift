@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { APP_BACKGROUND } from "@/lib/pwa-shell";
 import { ACCENT_PRIMARY, ON_PRIMARY, customAccentTokens, prePaintThemeScript } from "@/lib/utils/accent";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -79,6 +80,16 @@ describe("prePaintThemeScript", () => {
     localStorage.setItem("customAccentHex", "#1a1a40");
     run();
     expect(html.style.getPropertyValue("--primary")).toBe("#1a1a40");
+  });
+
+  it("sets the theme-color meta to the stored theme's background, making the meta once", () => {
+    run();
+    const metas = () => document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+    expect([...metas()].map((m) => m.content)).toEqual([APP_BACKGROUND.dark]);
+    localStorage.setItem("theme", "light");
+    run();
+    expect([...metas()].map((m) => m.content)).toEqual([APP_BACKGROUND.light]);
+    metas().forEach((m) => m.remove());
   });
 
   it("dark by default, blue by default, and an unknown accent is blue", () => {
