@@ -2,9 +2,9 @@
  * The home screen's page-level data (docs/home-widgets-audit.md, 6.4).
  *
  * Every write the home makes runs here, at page level, before any Suspense
- * boundary: `getActiveCycleForUser` can start a scheduled block, end one and
- * write auto sessions, and the week read can make a cycle's sessions. The
- * completed-sessions read runs after them, so the week strip sees today's auto
+ * boundary: `getActiveCycleForUser` can start a scheduled block, end one,
+ * make the cycle's dated sessions and write auto sessions. The
+ * completed-sessions read runs after it, so the week strip sees today's auto
  * session. Widget loaders only read, and take cycle data from `HomeCore`,
  * never by calling `getActiveCycleForUser` again.
  *
@@ -111,10 +111,9 @@ export async function readTodayPlan(userId: string, programId: number) {
 async function enduranceHome(userId: string, today: string) {
   if (!(await enduranceEnabledFor(userId))) return { enabled: false, home: null };
   try {
-    const [home, todayRows] = await Promise.all([homeEndurance(userId), enduranceToday(userId, today)]);
+    const [home, todayRows, swap] = await Promise.all([homeEndurance(userId), enduranceToday(userId, today), readinessSwapFor(userId)]);
     const info = home.returnInfo;
     const sick = info?.phase === "sick" ? ((await listIllness(userId)).find((p) => p.id === info.periodId) ?? null) : null;
-    const swap = await readinessSwapFor(userId);
     return {
       enabled: true,
       home: {
@@ -154,7 +153,7 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
   const info = cycleResult.success ? cycleResult.data : null;
   const todayProgram = info?.todaySlot?.program ?? null;
 
-  const [statsResult, sessionsResult, insight, checkinResult, policyNotice, enduranceRead, todayPlanRead, scheduledNext, coachProposal] = await Promise.all([
+  const [statsResult, sessionsResult, insight, checkinResult, policyNotice, enduranceRead, todayPlanRead, scheduledNext, coachProposal, weekPlanned] = await Promise.all([
     getWorkoutStats(),
     getCompletedSessions(monday),
     todayProgram
@@ -183,6 +182,12 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
           return null;
         })
       : Promise.resolve(null),
+    // This week's dated sessions, so a moved session shows on its new day and a
+    // day with several shows how many. Outside the block the template shows, as before.
+    // A failed read falls back to the template's week (review 5). The active
+    // cycle's read above made the cycle's sessions, so this one writes nothing
+    // and runs with the others.
+    info?.cycle.scheduleType === "day_of_week" ? homeWeekPlanned(session.user.id, weekDates[0], weekDates[6], info.cycle.id) : Promise.resolve([]),
   ]);
   // A run day of an endurance user says where the run happens (R4).
   const todayPlan =
@@ -252,14 +257,6 @@ export async function loadHomeCore(session: Session, settings: UserSettings, tod
   // Day-of-week mode: missed workouts to surface as make-up prompts.
   const dowMissed =
     info?.cycle.scheduleType === "day_of_week" ? info.missedSlots : [];
-
-  // This week's dated sessions, so a moved session shows on its new day and a
-  // day with several shows how many. Outside the block the template shows, as before.
-  // A failed read falls back to the template's week (review 5).
-  const weekPlanned =
-    info?.cycle.scheduleType === "day_of_week"
-      ? await homeWeekPlanned(session.user.id, weekDates[0], weekDates[6], info.cycle.id)
-      : [];
 
   const upcoming = info ? null : scheduledNext;
   // A running block ends the day before a draft scheduled inside it starts (cutByStart).

@@ -21,6 +21,10 @@ import { asUser } from "./setup";
  * (`upcomingCycle` in src/lib/cycle-start.ts), +2 the same way. With a
  * program today, the suggestions check the owner in the blueprint read
  * (`progressiveSuggestionsFor` in src/lib/progressive-suggestions.ts), -2.
+ * Round 3 of the speed work: the active cycle read also takes a due draft
+ * (`activeOrDueCycle` in src/lib/plan-revisions.ts), one statement where it
+ * was two, and a cycle whose dated sessions exist skips the check that makes
+ * them (`weekdayToday`, `listPlanned` in src/lib/planned-sessions.ts).
  *
  * A statement is a `pool.query` call or a `pool.connect` (a transaction). The
  * page runs twice per user: the first render writes the cycle's sessions, the
@@ -84,7 +88,7 @@ describe("statements per home render (T2)", () => {
     await weekdayCycle();
     const first = await countHome();
     const steady = await countHome();
-    expect({ first, steady }).toEqual({ first: 78, steady: 70 });
+    expect({ first, steady }).toEqual({ first: 72, steady: 62 });
   });
 
   it("lifter, rotation cycle", async () => {
@@ -98,13 +102,13 @@ describe("statements per home render (T2)", () => {
     ]);
     const first = await countHome();
     const steady = await countHome();
-    expect({ first, steady }).toEqual({ first: 61, steady: 54 });
+    expect({ first, steady }).toEqual({ first: 57, steady: 50 });
   });
 
   it("no cycle", async () => {
     const first = await countHome();
     const steady = await countHome();
-    expect({ first, steady }).toEqual({ first: 26, steady: 26 });
+    expect({ first, steady }).toEqual({ first: 24, steady: 24 });
   });
 
   it("endurance, weekday cycle with a session today and one to confirm", async () => {
@@ -119,6 +123,6 @@ describe("statements per home render (T2)", () => {
     ]);
     const first = await countHome();
     const steady = await countHome();
-    expect({ first, steady }).toEqual({ first: 160, steady: 120 });
+    expect({ first, steady }).toEqual({ first: 160, steady: 116 });
   });
 });

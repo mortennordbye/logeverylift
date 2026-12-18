@@ -25,21 +25,43 @@ export default async function MetricsPage() {
   const session = await requireSession();
   const userId = session.user.id;
 
-  // Fetch metrics first to discover the top exercise for the progress chart
-  const metricsResult = await getMetricsData();
-  const metrics = metricsResult.success
-    ? metricsResult.data
-    : { weekly: [], personalRecords: [], muscleBalance: [], moodDistribution: [] };
+  // Every read starts at once. The progress chart waits only for the top
+  // exercise, and the stills only for the lists that name exercises, not for
+  // the slowest of the other reads.
+  const metricsRead = getMetricsData().then((r) =>
+    r.success ? r.data : { weekly: [], personalRecords: [], muscleBalance: [], moodDistribution: [] },
+  );
+  const prFeedRead = getRecentPRs(150);
+  const topProgressRead = getTopProgressingExercises();
+  const progressRead = metricsRead.then((m) => {
+    const top = m.personalRecords[0] ?? null;
+    return top ? getExerciseProgress(top.exerciseId) : null;
+  });
+  // Stills for every exercise the lists show. Built-ins only: a custom
+  // exercise that shares a name is not the movement that was drawn.
+  const builtInsRead = Promise.all([metricsRead, topProgressRead, prFeedRead]).then(([m, topProgressResult, prFeedResult]) => {
+    const listedIds = [
+      ...m.personalRecords.map((r) => r.exerciseId),
+      ...(topProgressResult.success ? topProgressResult.data.map((r) => r.exerciseId) : []),
+      ...(prFeedResult.success ? prFeedResult.data.map((r) => r.exerciseId) : []),
+    ];
+    return listedIds.length
+      ? db
+          .select({ id: exercises.id, name: exercises.name })
+          .from(exercises)
+          .where(and(inArray(exercises.id, [...new Set(listedIds)]), eq(exercises.isCustom, false)))
+      : [];
+  });
 
-  const topExercise = metrics.personalRecords[0] ?? null;
-
-  // Batch remaining queries in parallel, including progress chart now that we know the exercise
   const [
-    summaryResult,
+    metrics,
+    prFeedResult,
     topProgressResult,
+    progressResult,
+    builtIns,
+    summaryResult,
     weightHistoryResult,
     userRow,
-    progressResult,
     cyclesResult,
     cardioResult,
     triathlonResult,
@@ -47,13 +69,15 @@ export default async function MetricsPage() {
     movementResult,
     readinessResult,
     weeklyVolumeResult,
-    prFeedResult,
   ] = await Promise.all([
+    metricsRead,
+    prFeedRead,
+    topProgressRead,
+    progressRead,
+    builtInsRead,
     getSummaryStats(),
-    getTopProgressingExercises(),
     getWeightHistory(),
     db.query.users.findFirst({ where: eq(users.id, userId) }),
-    topExercise ? getExerciseProgress(topExercise.exerciseId) : Promise.resolve(null),
     getMetricsCycles(),
     getCardioMetrics(),
     getTriathlonMetrics(),
@@ -61,22 +85,8 @@ export default async function MetricsPage() {
     getMovementPatternBalance(),
     getReadinessPerformance(),
     getWeeklyMuscleVolume(),
-    getRecentPRs(150),
   ]);
-
-  // Stills for every exercise the lists show. Built-ins only: a custom
-  // exercise that shares a name is not the movement that was drawn.
-  const listedIds = [
-    ...metrics.personalRecords.map((r) => r.exerciseId),
-    ...(topProgressResult.success ? topProgressResult.data.map((r) => r.exerciseId) : []),
-    ...(prFeedResult.success ? prFeedResult.data.map((r) => r.exerciseId) : []),
-  ];
-  const builtIns = listedIds.length
-    ? await db
-        .select({ id: exercises.id, name: exercises.name })
-        .from(exercises)
-        .where(and(inArray(exercises.id, [...new Set(listedIds)]), eq(exercises.isCustom, false)))
-    : [];
+  const topExercise = metrics.personalRecords[0] ?? null;
   const artThumbs = await loadArtThumbs(builtIns);
 
   return (

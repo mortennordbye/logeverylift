@@ -19,13 +19,14 @@ export default async function ProgramDetailPage({ params, searchParams }: Props)
   if (isNaN(programId)) notFound();
 
   const { user } = await requireSession();
-  // Shows a periodized set's target, so this week's sync runs first (PZ-29).
-  await syncActiveCyclePeriodization();
+  // Shows a periodized set's target, so this week's sync runs before the
+  // program's sets are read (PZ-29). The other reads do not wait for it.
+  const synced = syncActiveCyclePeriodization();
   const [programResult, lastSessionResult, friendsResult, steps] = await Promise.all([
-    getProgramWithExercises(programId),
+    synced.then(() => getProgramWithExercises(programId)),
     getLastCompletedSession(programId),
     getFriends(),
-    programStepsView(user.id, programId),
+    synced.then(() => programStepsView(user.id, programId)),
   ]);
   if (!programResult.success) notFound();
 

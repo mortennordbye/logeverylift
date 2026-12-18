@@ -57,11 +57,9 @@ export default async function CycleDetailPage({ params }: { params: Promise<{ id
   const userId = auth.user.id;
   // Like home: a block whose day has come starts, and one that is over completes, before the cycle is read.
   await getActiveCycleForUser();
-  const [cycleResult, programsResult, periodizationResult] = await Promise.all([
-    getTrainingCycleWithSlots(cycleId),
-    getPrograms(),
-    getCyclePeriodization(cycleId),
-  ]);
+  // Only the render needs it: it runs on while the reads below go.
+  const periodizationRead = getCyclePeriodization(cycleId);
+  const [cycleResult, programsResult] = await Promise.all([getTrainingCycleWithSlots(cycleId), getPrograms()]);
   // Delete in the menu renders this page again in its response.
   const deleted = cycleResult.success ? null : await ownDeletedCycle(userId, cycleId);
   if (deleted) return <PlanItemDeleted item={deleted} />;
@@ -69,25 +67,43 @@ export default async function CycleDetailPage({ params }: { params: Promise<{ id
 
   const cycle = cycleResult.data;
   const programs = (programsResult.success ? programsResult.data : []).map((p) => ({ id: p.id, name: p.name }));
-  const periodization = periodizationResult.success ? periodizationResult.data : null;
   const lengthDays = cycleLengthDays(cycle);
   const weekday = cycle.scheduleType === "day_of_week";
   // The block's first day: a running block's start, or the day a scheduled draft starts.
   const blockStart = cycle.status === "active" ? cycle.startDate : cycle.status === "draft" ? cycle.scheduledStartDate : null;
   const lastDay = blockStart ? addDaysStr(blockStart, lengthDays - 1) : null;
 
-  const todayRead = userToday(userId).then(toDateStr);
-  const [season, limitWarnings, today, endurance, { running, scheduled }, planned] = await Promise.all([
+  // Both come from the user row this request has read already.
+  const [today, endurance] = await Promise.all([userToday(userId).then(toDateStr), enduranceEnabledFor(userId)]);
+  // Endurance users see key sessions, bricks and "Did you do it?"; lifters get none of them (D18).
+  const showEndurance = endurance && weekday && blockStart != null && lastDay != null && cycle.status !== "completed";
+  // The template's programs are read now; a dated session's other program
+  // (a changed session) is read after the planned read names it.
+  const slotProgramIds = new Set<number>();
+  for (const s of cycle.slots) if (s.programId) slotProgramIds.add(s.programId);
+  const slotProgramsRead = getProgramsWithExercises([...slotProgramIds]);
+  const plannedRead = blockStart && lastDay && cycle.status !== "completed" ? listPlanned(userId, blockStart, lastDay, cycle.id) : Promise.resolve([]);
+  const [season, limitWarnings, { running, scheduled }, planned, compliance, completedAt, periodizationResult, slotProgramsMap] = await Promise.all([
     // A phase of a season shows where it sits (D8).
     seasonOfCycle(userId, cycle),
     // T4: limits this week's sync broke (only an endurance user's sync stores any).
     cycle.status === "active" ? syncLimitWarnings(userId, cycle.id, cycle.lastSyncedWeek) : [],
-    todayRead,
-    enduranceEnabledFor(userId),
     // A start names what it ends or drops: the running cycle and the draft scheduled next.
-    todayRead.then((day) => cycleStartContext(userId, day)),
-    blockStart && lastDay && cycle.status !== "completed" ? listPlanned(userId, blockStart, lastDay, cycle.id) : [],
+    cycleStartContext(userId, today),
+    plannedRead,
+    // The planned read makes the cycle's dated sessions when it has none yet,
+    // so then compliance waits for it; a cycle with its stamp has them.
+    showEndurance
+      ? cycle.sessionsGeneratedAt != null
+        ? sessionCompliance(userId, blockStart, lastDay, { cycleId: cycle.id })
+        : plannedRead.then(() => sessionCompliance(userId, blockStart, lastDay, { cycleId: cycle.id }))
+      : [],
+    // A block another start ended early says the day it ended (J8-09).
+    cycle.status === "completed" ? cycleCompletedAt(userId, cycle.id) : null,
+    periodizationRead,
+    slotProgramsRead,
   ]);
+  const periodization = periodizationResult.success ? periodizationResult.data : null;
   const otherRunning = running && running.id !== cycle.id ? running : null;
   const otherScheduled = scheduled && scheduled.id !== cycle.id ? scheduled : null;
 
@@ -104,25 +120,25 @@ export default async function CycleDetailPage({ params }: { params: Promise<{ id
   const dated = planned.filter((p) => p.rotationPosition == null && p.id != null);
   const walk = planned.filter((p) => p.rotationPosition != null);
 
-  const programIds = new Set<number>();
-  for (const s of cycle.slots) if (s.programId) programIds.add(s.programId);
-  for (const p of planned) if (p.programId) programIds.add(p.programId);
+  const otherProgramIds = new Set<number>();
+  for (const p of planned) if (p.programId && !slotProgramIds.has(p.programId)) otherProgramIds.add(p.programId);
 
-  // Endurance users see key sessions, bricks and "Did you do it?"; lifters get none of them (D18).
-  const showEndurance = endurance && weekday && blockStart != null && lastDay != null && cycle.status !== "completed";
-  const [programsMap, compliance, completedAt] = await Promise.all([
-    getProgramsWithExercises([...programIds]),
-    showEndurance ? sessionCompliance(userId, blockStart, lastDay, { cycleId: cycle.id }) : [],
-    // A block another start ended early says the day it ended (J8-09).
-    cycle.status === "completed" ? cycleCompletedAt(userId, cycle.id) : null,
-  ]);
   const complianceById = new Map(compliance.map((c) => [c.id, c]));
-  // A missed key session of this week gets the day home suggests for it (D19).
-  const moveTo = new Map(
-    await Promise.all(
+  // A completed cycle names what followed it: the cycle that started after
+  // it, else the cycle scheduled next. A completed phase names its season's
+  // next phase, even when the chain is paused and another cycle holds the
+  // scheduled start (J8-09).
+  const following = season?.following ?? null;
+  const [otherPrograms, moveEntries, startedAfter] = await Promise.all([
+    getProgramsWithExercises([...otherProgramIds]),
+    // A missed key session of this week gets the day home suggests for it (D19).
+    Promise.all(
       compliance.filter((c) => c.priority === "key" && c.status === "missed" && c.date >= mondayOf(today)).map(async (c) => [c.id, await moveSuggestion(userId, c)] as const),
     ),
-  );
+    cycle.status === "completed" && !following ? cycleStartedAfter(userId, cycle) : null,
+  ]);
+  const programsMap = { ...slotProgramsMap, ...otherPrograms };
+  const moveTo = new Map(moveEntries);
   const sessions: DetailSession[] = dated.map((p) => {
     const c = complianceById.get(p.id!);
     return {
@@ -147,13 +163,7 @@ export default async function CycleDetailPage({ params }: { params: Promise<{ id
     };
   });
 
-  // A completed cycle names what followed it: the cycle that started after
-  // it, else the cycle scheduled next. A completed phase names its season's
-  // next phase, even when the chain is paused and another cycle holds the
-  // scheduled start (J8-09).
   let next: NextCycle | null = null;
-  const following = season?.following ?? null;
-  const startedAfter = cycle.status === "completed" && !following ? await cycleStartedAfter(userId, cycle) : null;
   if (cycle.status === "completed" && following) {
     next = {
       id: following.id,

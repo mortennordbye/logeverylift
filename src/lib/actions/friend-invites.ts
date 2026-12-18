@@ -18,6 +18,9 @@ export async function getMyFriendCode(): Promise<ActionResult<string>> {
   const auth = await requireSession();
   const me = auth.user.id;
   try {
+    // A user who has a code: one read.
+    const [mine] = await db.select({ code: users.friendCode }).from(users).where(eq(users.id, me));
+    if (mine?.code) return { success: true, data: mine.code };
     // Set only where still null, then read back: two first shares at once
     // both end up with the same code.
     await db

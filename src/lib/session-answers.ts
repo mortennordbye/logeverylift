@@ -138,14 +138,16 @@ export type HomeEndurance = {
 export async function homeEndurance(userId: string): Promise<HomeEndurance> {
   const today = toDateStr(await userToday(userId));
   const from = addDaysStr(today, -PROMPT_DAYS);
-  const sessions = await sessionCompliance(userId, from < mondayOf(today) ? from : mondayOf(today), addDaysStr(mondayOf(today), 6));
+  const [sessions, illness] = await Promise.all([
+    sessionCompliance(userId, from < mondayOf(today) ? from : mondayOf(today), addDaysStr(mondayOf(today), 6)),
+    illnessOf(userId),
+  ]);
   const unconfirmed = sessions.filter((s) => s.state === "unconfirmed").sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.position - b.position));
   const missedKey: HomeEndurance["missedKey"] = [];
   for (const s of sessions.filter((x) => x.status === "missed" && x.state === "missed" && x.priority === "key" && x.date >= mondayOf(today))) {
     const suggestion = await moveSuggestion(userId, s, sessions);
     if (suggestion) missedKey.push({ session: s, suggestion });
   }
-  const illness = await illnessOf(userId);
   const done = sessions.filter((s) => s.state === "done" && s.sport != null).map((s) => s.date);
   return { unconfirmed, missedKey, returnInfo: returnInfo(illness, today, done) };
 }

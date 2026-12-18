@@ -102,7 +102,15 @@ function loadedPaths(page: Page): Set<string> {
 test("after a set, the next exercise and the tabs open with no page request", async ({ page }, testInfo) => {
   await holdRecords(testInfo.parallelIndex);
   const loaded = loadedPaths(page);
+  // Opening the workout starts its session, and that save drops every
+  // prefetch made before it. Count only what comes in after it.
+  const sessionStarted = page.waitForResponse((res) => {
+    const start = !!res.request().headers()["next-action"] && res.headers()["x-action-revalidated"] === "1";
+    if (start) loaded.clear();
+    return start;
+  });
   await openWorkout(page);
+  await sessionStarted;
   const listPath = new URL(page.url()).pathname;
   const [first, second] = await exercisePaths(page);
   expect(second, "the workout needs two exercises").toBeTruthy();
