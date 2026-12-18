@@ -46,9 +46,16 @@ const nextConfig: NextConfig = {
   // elsewhere: another phone, the coach over MCP. A background job's change
   // (a Garmin import) can take up to 5 minutes to show on a page opened again
   // while the app stays open. e2e/router-cache.spec.ts.
+  //
+  // `static` is set although 300 is its default: the server only caps the
+  // stale time of a full prefetch when it is set (createSelectStaleTime in
+  // node_modules/next/dist/server/app-render/stale-time.js). Unset, a page
+  // loaded in full ahead of time (a tab, IdlePrefetch, a press) stayed fresh
+  // until the next save, at any age.
   experimental: {
     staleTimes: {
       dynamic: 300,
+      static: 300,
     },
   },
 };

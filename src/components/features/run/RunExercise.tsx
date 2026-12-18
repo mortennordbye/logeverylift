@@ -17,7 +17,8 @@ import { RideProfileChart, RideZoneBar } from "@/components/features/bike/RidePr
 import { StepAlertsRow, useStepAlerts } from "@/components/features/bike/StepAlerts";
 import { ModeSwitch } from "@/components/features/run/ModeSwitch";
 import { armRide, disarmRide, sendQueuedEvents } from "@/components/features/bike/useRide";
-import { BackLink } from "@/components/ui/BackLink";
+import { IdlePrefetch } from "@/components/features/IdlePrefetch";
+import { BackLink, useBack } from "@/components/ui/BackLink";
 import { useHydrated } from "@/components/ui/use-hydrated";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
 import type { RideMode, RunSurface } from "@/db/schema/rides";
@@ -27,6 +28,7 @@ import type { BrickRide } from "@/lib/run-brick";
 import { rideClock } from "@/lib/utils/ride-screen";
 import { rideLengthText } from "@/lib/utils/bike-ride-view";
 import { loadText } from "@/lib/utils/format";
+import { backToWorkoutList } from "@/lib/utils/next-exercises";
 import { RUN_MODE_NAME, runAnchorText } from "@/lib/utils/run-view";
 import { SICK_TEXT } from "@/lib/utils/run-test";
 import { callAction } from "@/lib/utils/stale-bundle";
@@ -69,6 +71,10 @@ export function RunExercise({
   const router = useRouter();
   const pathname = usePathname();
   const treadmill = mode === "indoor";
+  // Back to the workout list opens with the list, as on a strength exercise
+  // (WorkoutSetsClient): loaded in full, and again after a save drops it.
+  const workoutList = { href: `/programs/${programId}/workout`, label: "Workout" };
+  const backLoad = backToWorkoutList(useBack(workoutList).to, workoutList.href);
   const view = treadmill ? data.treadmill : data[surface];
   const n = view.numbers;
   // A run of the user runs: Resume. A ride runs: "End ride and start run", with the mode still to choose.
@@ -148,8 +154,9 @@ export function RunExercise({
 
   return (
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden" data-testid="run-exercise">
+      <IdlePrefetch paths={backLoad} full={backLoad} />
       <div className="flex items-center justify-between px-4 pt-6 pb-2 shrink-0">
-        <BackLink fallback={{ href: `/programs/${programId}/workout`, label: "Workout" }} />
+        <BackLink fallback={workoutList} />
         <Link href={`/programs/${programId}/exercises/${programExerciseId}`} className="text-primary text-sm font-medium min-h-11 inline-flex items-center" data-testid="edit-steps">
           Edit
         </Link>

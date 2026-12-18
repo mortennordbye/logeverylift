@@ -348,6 +348,7 @@ export function WorkoutSessionClient({
             </button>
             <button
               onClick={() => router.push(finishPath)}
+              data-prefetch-href={finishPath}
               className="w-full py-4 text-base font-semibold text-primary active:bg-muted/50 transition-colors"
             >
               Yes, finish

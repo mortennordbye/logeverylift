@@ -19,6 +19,7 @@ vi.mock("@/lib/actions/programs", () => ({
   updateProgram: vi.fn(),
 }));
 vi.mock("@/components/features/ProgramShareButton", () => ({ ProgramShareButton: () => null }));
+vi.mock("@/contexts/workout-session-context", () => ({ useWorkoutSession: () => null }));
 
 afterEach(cleanup);
 

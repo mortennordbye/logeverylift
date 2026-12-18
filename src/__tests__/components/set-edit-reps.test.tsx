@@ -26,7 +26,9 @@ vi.mock("@/contexts/pending-queue-context", () => ({
   useWorkoutSetWriter: () => ({ logWithRetry: vi.fn(async () => ({ success: true })) }),
 }));
 vi.mock("@/contexts/toast-context", () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
+// Save goes Back first and sends after it lands: here the replace with the sets (no page before).
+const replace = (href: string) => window.history.replaceState(null, "", href);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), replace, refresh: vi.fn() }) }));
 vi.mock("@/lib/actions/programs", () => ({
   updateProgramSet: (...a: unknown[]) => updateProgramSet(...a),
   setProgramExerciseType: vi.fn(),
@@ -100,6 +102,6 @@ describe("SetEditView — reps done during a workout", () => {
       5,
       expect.objectContaining({ targetReps: 6, actualReps: 6 }),
     );
-    expect(updateProgramSet).toHaveBeenCalledWith({ id: 5, targetReps: 6 });
+    await vi.waitFor(() => expect(updateProgramSet).toHaveBeenCalledWith({ id: 5, targetReps: 6 }));
   });
 });

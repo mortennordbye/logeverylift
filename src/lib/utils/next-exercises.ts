@@ -32,3 +32,12 @@ export function allSetsLogged(exercises: { sets: { id: number }[] }[], completed
   const sets = exercises.flatMap((e) => e.sets);
   return sets.length > 0 && sets.every((s) => completedSetIds.has(s.id));
 }
+
+/**
+ * Where Back goes from an exercise screen (`to`, from useBack), as a list of
+ * one to load early, when that is the workout list (`workoutPath`, with any
+ * query it was opened with). None when Back goes anywhere else.
+ */
+export function backToWorkoutList(to: string, workoutPath: string): string[] {
+  return to.split("?")[0] === workoutPath ? [to] : [];
+}

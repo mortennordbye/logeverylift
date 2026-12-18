@@ -136,7 +136,11 @@ export function BottomNav() {
             <Link
               key={item.label}
               href={href}
-              prefetch={true}
+              // Each tab loads its page in full, and again after every save
+              // drops it, except the page on screen: the Workout tab's href
+              // is the workout page the user is on, without its query
+              // (?planned=), and loading that was a server render for nothing.
+              prefetch={href !== pathname}
               // A tab switch does not slide, even to a deep workout page.
               onClick={markTabSwitch}
               suppressHydrationWarning
