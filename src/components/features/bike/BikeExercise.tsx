@@ -15,6 +15,7 @@ import { RideProfileChart, RideZoneBar } from "@/components/features/bike/RidePr
 import { StepAlertsRow, useStepAlerts } from "@/components/features/bike/StepAlerts";
 import { armRide, disarmRide } from "@/components/features/bike/useRide";
 import { BackLink } from "@/components/ui/BackLink";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
 import type { RideMode } from "@/db/schema/rides";
 import { startRide } from "@/lib/actions/rides";
@@ -44,6 +45,10 @@ export function BikeExercise({
 }) {
   const [mode, setMode] = useState<RideMode>(data.defaultMode);
   const [starting, setStarting] = useState(false);
+  // The screen's code loads as its own chunk, so after a full load its server
+  // HTML can show before it runs. Its buttons wait for it: a tap before then
+  // would do nothing.
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const alerts = useStepAlerts(pushPublicKey);
   const session = useWorkoutSession();
@@ -115,8 +120,9 @@ export function BikeExercise({
           <button
             type="button"
             onClick={() => setMode(indoor ? "outdoor" : "indoor")}
+            disabled={!hydrated}
             aria-label={`Change to ${MODE_NAME[indoor ? "outdoor" : "indoor"]}`}
-            className="min-h-11 px-3 text-sm text-primary active:opacity-70"
+            className="min-h-11 px-3 text-sm text-primary active:opacity-70 disabled:opacity-50"
           >
             Change
           </button>
@@ -190,7 +196,7 @@ export function BikeExercise({
             <button
               type="button"
               onClick={start}
-              disabled={starting}
+              disabled={starting || !hydrated}
               className="min-h-12 rounded-2xl bg-brand-fill px-4 text-base font-semibold text-white active:opacity-80 disabled:opacity-50"
             >
               Start ride

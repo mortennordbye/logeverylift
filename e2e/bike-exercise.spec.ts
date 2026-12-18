@@ -46,6 +46,25 @@ async function setup(parallelIndex: number, endurance: boolean) {
   return { userId, programId, peId: pe.id };
 }
 
+/**
+ * The bike screen loads as its own chunk (endurance-screens.tsx) and hydrates
+ * after the rest of the page. On a slow phone a tap on its server HTML did
+ * nothing; its buttons now wait until it runs. A 12x slower CPU (Chromium
+ * only) opens that gap.
+ */
+test("the bike mode takes a tap while the bike screen's code is still loading", async ({ page, browserName }, testInfo) => {
+  test.skip(browserName !== "chromium", "CPU throttling is a Chromium feature");
+  const { programId, peId } = await setup(testInfo.parallelIndex, true);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
+  await page.goto(`/programs/${programId}/workout/exercises/${peId}`);
+  await expect(page.getByTestId("bike-exercise").filter({ visible: true })).toBeVisible();
+  const first = (await page.getByTestId("ride-mode").textContent())!;
+  const other = first === "Outdoor" ? "Indoor trainer" : "Outdoor";
+  await page.getByRole("button", { name: `Change to ${other}` }).click();
+  await expect(page.getByTestId("ride-mode")).toHaveText(other);
+});
+
 test("an endurance user's bike exercise shows the ride, switches mode, starts the ride and offers Resume", async ({ page }, testInfo) => {
   const { userId, programId, peId } = await setup(testInfo.parallelIndex, true);
   await page.goto(`/programs/${programId}/workout/exercises/${peId}`);

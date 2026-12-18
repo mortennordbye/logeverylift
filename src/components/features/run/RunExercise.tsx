@@ -18,6 +18,7 @@ import { StepAlertsRow, useStepAlerts } from "@/components/features/bike/StepAle
 import { ModeSwitch } from "@/components/features/run/ModeSwitch";
 import { armRide, disarmRide, sendQueuedEvents } from "@/components/features/bike/useRide";
 import { BackLink } from "@/components/ui/BackLink";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
 import type { RideMode, RunSurface } from "@/db/schema/rides";
 import { startRide } from "@/lib/actions/rides";
@@ -58,6 +59,10 @@ export function RunExercise({
   const [mode, setMode] = useState<RideMode>(data.defaultMode);
   const [surface, setSurface] = useState<RunSurface>("road");
   const [starting, setStarting] = useState(false);
+  // The screen's code loads as its own chunk, so after a full load its server
+  // HTML can show before it runs. Its buttons wait for it: a tap before then
+  // would do nothing.
+  const hydrated = useHydrated();
   const [error, setError] = useState<string | null>(null);
   const alerts = useStepAlerts(pushPublicKey);
   const session = useWorkoutSession();
@@ -166,7 +171,7 @@ export function RunExercise({
             </span>
           </div>
         ) : (
-          <ModeSwitch mode={mode} onChange={setMode} />
+          <ModeSwitch mode={mode} onChange={setMode} disabled={!hydrated} />
         )}
 
         {/* Before the start only: a running run keeps the surface it started with. */}
@@ -177,8 +182,9 @@ export function RunExercise({
                 key={s}
                 type="button"
                 aria-pressed={surface === s}
+                disabled={!hydrated}
                 onClick={() => setSurface(s)}
-                className={`min-h-11 rounded-lg text-sm font-semibold active:opacity-70 ${surface === s ? "bg-background text-foreground" : "text-muted-foreground"}`}
+                className={`min-h-11 rounded-lg text-sm font-semibold active:opacity-70 disabled:opacity-50 ${surface === s ? "bg-background text-foreground" : "text-muted-foreground"}`}
               >
                 {SURFACE_NAME[s]}
               </button>
@@ -272,7 +278,7 @@ export function RunExercise({
             <button
               type="button"
               onClick={() => start(true)}
-              disabled={starting}
+              disabled={starting || !hydrated}
               className="min-h-12 rounded-2xl bg-brand-fill px-4 text-base font-semibold text-white active:opacity-80 disabled:opacity-50"
             >
               End ride and start run
@@ -300,7 +306,7 @@ export function RunExercise({
             <button
               type="button"
               onClick={() => start()}
-              disabled={starting || !!data.test?.sick}
+              disabled={starting || !hydrated || !!data.test?.sick}
               className="min-h-12 rounded-2xl bg-brand-fill px-4 text-base font-semibold text-white active:opacity-80 disabled:opacity-50"
             >
               Start run

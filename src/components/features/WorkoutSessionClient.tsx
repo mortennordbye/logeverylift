@@ -4,6 +4,7 @@ import { WorkoutExerciseList } from "@/components/features/WorkoutExerciseList";
 import { IdlePrefetch } from "@/components/features/IdlePrefetch";
 import { ReadinessSheet } from "@/components/features/ReadinessSheet";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { EnduranceScreensPreload } from "@/components/features/EnduranceScreensPreload";
 import { useToast } from "@/contexts/toast-context";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
 import { callAction } from "@/lib/utils/stale-bundle";
@@ -319,6 +320,11 @@ export function WorkoutSessionClient({
         />
 
       </div>
+
+      {/* The bike and run screens load on their own; start their chunk while this page is idle. */}
+      <EnduranceScreensPreload
+        sports={exercises.flatMap((e) => (e.opensExercise && (e.discipline === "bike" || e.discipline === "run") ? [e.discipline] : []))}
+      />
 
       {/* Finish confirmation sheet */}
       <BottomSheet
