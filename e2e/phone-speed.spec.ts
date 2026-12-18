@@ -47,6 +47,8 @@ test("an admin's phone sends its screen times by route pattern when the app goes
   await page.getByRole("link", { name: "Programs" }).click();
   await expect(page).toHaveURL(/\/programs$/);
   await expect(page.getByRole("heading", { name: "Programs", level: 1 })).toBeVisible();
+  // The screen is timed one frame after it shows: let that frame pass first.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
 
   await goToBackground(page);
   const bodies = await beaconBodies(page);

@@ -31,6 +31,17 @@ function closeVisit(v: Visit) {
   record({ n: "cls", p: v.pattern, v: Math.round(v.cls * 1000) / 1000 });
 }
 
+/**
+ * A loading skeleton on the screen being shown. The page that slides out keeps
+ * its own until its layer goes, which is the slide, not the new screen.
+ */
+function skeletonShown(): boolean {
+  for (const el of document.querySelectorAll("[data-skeleton]")) {
+    if (!el.closest('.page-layer[data-slide^="out-"]')) return true;
+  }
+  return false;
+}
+
 function observe(type: string, cb: (entries: PerformanceEntryList) => void, opts: Record<string, unknown> = {}) {
   if (!PerformanceObserver.supportedEntryTypes?.includes(type)) return null;
   const po = new PerformanceObserver((list) => cb(list.getEntries()));
@@ -118,7 +129,7 @@ export function PhoneSpeed() {
     let observer: MutationObserver | null = null;
     const giveUp = setTimeout(() => observer?.disconnect(), MAX_MS);
     const shown = () => {
-      if (document.querySelector("[data-skeleton]")) {
+      if (skeletonShown()) {
         skeletonAt ??= performance.now();
         return false;
       }
