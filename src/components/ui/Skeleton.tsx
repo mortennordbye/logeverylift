@@ -15,6 +15,8 @@ export function Skeleton({
       className={`animate-pulse bg-muted rounded ${className}`}
       style={style}
       aria-hidden="true"
+      // Phone speed numbers time a screen change until no skeleton is left.
+      data-skeleton=""
     />
   );
 }
