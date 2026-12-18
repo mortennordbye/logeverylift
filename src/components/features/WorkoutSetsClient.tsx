@@ -30,7 +30,7 @@ import { sanitizeDecimalInput } from "@/lib/utils/format";
 import type { Equipment } from "@/lib/utils/picker-options";
 import { warmupRamp } from "@/lib/utils/plates";
 import { sharedSuggestionSets } from "@/lib/utils/suggestion-chip";
-import { backToWorkoutList, nextSetToLog } from "@/lib/utils/next-exercises";
+import { backToWorkoutList, nextSetsToLog } from "@/lib/utils/next-exercises";
 import { stackLabel, usableStack } from "@/lib/utils/weight-stacks";
 import {
   DELOAD_PCT,
@@ -464,17 +464,18 @@ export function WorkoutSetsClient({
   const completedSetIds = workoutSession?.completedSetIds ?? EMPTY_SET_IDS;
 
   // In a workout, the screens most likely opened next from here: the workout
-  // list, by Back, and the editor of the next set to log. Each logged set drops
-  // both from the router (its save revalidates), so they opened on their
-  // skeleton. Loaded in full, and again after each save (IdlePrefetch). The
-  // list only when Back goes to it, with its own query (?planned=<id>).
+  // list, by Back, and the editors of the next two sets to log. Two editors:
+  // a lifter can log a set and tap the next one within a second, before a load
+  // started after the log comes in. A plain logged set keeps what is loaded
+  // (keepsPrefetches in src/lib/actions/workout-sets.ts). Loaded in full, and
+  // again after a save that drops them (IdlePrefetch). The list only when Back
+  // goes to it, with its own query (?planned=<id>).
   const workoutPath = `/programs/${programId}/workout`;
   const backTo = useBack({ href: workoutPath, label: "Workout" }).to;
-  const nextSet = nextSetToLog(sets, completedSetIds);
   const earlyLoads = isWorkout
     ? [
         ...backToWorkoutList(backTo, workoutPath),
-        ...(nextSet ? [`${workoutPath}/exercises/${programExerciseId}/sets/${nextSet.id}`] : []),
+        ...nextSetsToLog(sets, completedSetIds).map((s) => `${workoutPath}/exercises/${programExerciseId}/sets/${s.id}`),
       ]
     : [];
 

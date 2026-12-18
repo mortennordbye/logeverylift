@@ -4,7 +4,7 @@ import { exercisePrs, programExercises, programs, users } from "../src/db/schema
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
-import { backLink, openFirstExercise, openWorkout, tapAndSave } from "./helpers";
+import { backLink, openFirstExercise, openWorkout, tapAndSave, tapToOpen } from "./helpers";
 
 /**
  * A logged set keeps what the phone has already loaded.
@@ -135,6 +135,32 @@ test("after a set, the next exercise and the tabs open with no page request", as
   await expect(page.locator('a[href^="/programs/"]').filter({ visible: true }).first()).toBeVisible();
 
   expect(requests, "page requests after the set").toEqual([]);
+});
+
+test("a set logged and the next one tapped at once opens its editor with no skeleton", async ({ page }, testInfo) => {
+  await holdRecords(testInfo.parallelIndex);
+  const loaded = loadedPaths(page);
+  await openWorkout(page);
+  const exercisePath = (await page.locator('a[href*="/exercises/"]').first().getAttribute("href"))!;
+  await openFirstExercise(page);
+  const second = page.getByTestId("set-row").nth(1);
+  const setId = await second.getAttribute("data-set-id");
+  expect(setId, "the exercise needs two sets").toBeTruthy();
+  const editor = `${exercisePath}/sets/${setId}`;
+  // The exercise screen loads the editors of the next sets to log as it opens.
+  await expect.poll(() => loaded.has(editor), { timeout: 5_000 }).toBe(true).catch(() => {});
+
+  // The owner tapped set 2 0.7 s after logging set 1: here as soon as the save is in.
+  const saved = page.waitForResponse((res) => !!res.request().headers()["next-action"] && (res.request().postData() ?? "").includes('"isCompleted":true'));
+  await page.getByTestId("set-row").first().getByRole("button", { name: "Log set 1" }).click();
+  expect.soft((await saved).headers()["x-action-revalidated"], "the save kept the prefetches").toBe("2");
+  const seen = await tapToOpen(page, second.getByTestId("set-prescription"), {
+    path: editor,
+    ready: page.getByRole("button", { name: "Save", exact: true }),
+  });
+  expect(seen.sampled, "no frame of the change was sampled").toBeGreaterThan(0);
+  expect.soft(seen.readsAfterTap, "the tap fetched the set editor").toBe(0);
+  expect(seen.skeletons, "frames that showed the skeleton").toBe(0);
 });
 
 /**

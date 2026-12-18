@@ -1,4 +1,4 @@
-import { allSetsLogged, backToWorkoutList, nextExercisesToOpen, nextSetToLog } from "@/lib/utils/next-exercises";
+import { allSetsLogged, backToWorkoutList, nextExercisesToOpen, nextSetsToLog } from "@/lib/utils/next-exercises";
 import { describe, expect, it } from "vitest";
 
 const ex = (id: number, setIds: number[]) => ({ id, sets: setIds.map((s) => ({ id: s })) });
@@ -29,21 +29,21 @@ describe("the exercises the lifter most likely opens next", () => {
   });
 });
 
-describe("the set the lifter most likely opens next", () => {
+describe("the sets the lifter most likely opens next", () => {
   const sets = [{ id: 11 }, { id: 12 }, { id: 13 }];
 
-  it("is the first set not logged", () => {
-    expect(nextSetToLog(sets, new Set())?.id).toBe(11);
-    expect(nextSetToLog(sets, new Set([11]))?.id).toBe(12);
+  it("are the first two sets not logged", () => {
+    expect(ids(nextSetsToLog(sets, new Set()))).toEqual([11, 12]);
+    expect(ids(nextSetsToLog(sets, new Set([11])))).toEqual([12, 13]);
   });
 
-  it("skips a set logged out of order", () => {
-    expect(nextSetToLog(sets, new Set([11, 12]))?.id).toBe(13);
-    expect(nextSetToLog(sets, new Set([12]))?.id).toBe(11);
+  it("skip a set logged out of order", () => {
+    expect(ids(nextSetsToLog(sets, new Set([12])))).toEqual([11, 13]);
   });
 
-  it("is none when every set is logged", () => {
-    expect(nextSetToLog(sets, new Set([11, 12, 13]))).toBeUndefined();
+  it("are fewer near the end, and none when every set is logged", () => {
+    expect(ids(nextSetsToLog(sets, new Set([11, 12])))).toEqual([13]);
+    expect(nextSetsToLog(sets, new Set([11, 12, 13]))).toEqual([]);
   });
 });
 
