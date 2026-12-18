@@ -10,7 +10,7 @@ import { useWorkoutSession } from "@/contexts/workout-session-context";
 import { callAction } from "@/lib/utils/stale-bundle";
 import type { ExerciseInsight, WorkoutInsight } from "@/lib/actions/workout-sets";
 import { formatTime, formatDateShort } from "@/lib/utils/format";
-import { nextExercisesToOpen } from "@/lib/utils/next-exercises";
+import { allSetsLogged, nextExercisesToOpen } from "@/lib/utils/next-exercises";
 import type { Discipline } from "@/lib/utils/discipline";
 import {
     removeExerciseFromProgram,
@@ -127,6 +127,11 @@ export function WorkoutSessionClient({
   const { showToast } = useToast();
   const [noteDismissed, setNoteDismissed] = useState(false);
   const exercisePath = (id: number) => `/programs/${programId}/workout/exercises/${id}`;
+  const finishPath = `/programs/${programId}/workout/finish?start=${startTime.toISOString()}`;
+  const completedSetIds = workoutSession?.completedSetIds ?? NO_SETS;
+  // Once every set is logged, Finish is the next tap: its screen loads in full
+  // too, so it opens with no skeleton.
+  const finishNext = allSetsLogged(exercises, completedSetIds) ? [finishPath] : [];
 
   // Both edits show at once and save behind. If the save fails, put back the
   // list the server sent rather than leave the screen showing a change the
@@ -163,10 +168,8 @@ export function WorkoutSessionClient({
           dashboard CTA only prefetched the workout route itself. The next
           exercises come in full, so they open with their sets. */}
       <IdlePrefetch
-        paths={exercises.map((e) => exercisePath(e.id))}
-        full={nextExercisesToOpen(exercises, workoutSession?.completedSetIds ?? NO_SETS).map((e) =>
-          exercisePath(e.id),
-        )}
+        paths={[...exercises.map((e) => exercisePath(e.id)), ...finishNext]}
+        full={[...nextExercisesToOpen(exercises, completedSetIds).map((e) => exercisePath(e.id)), ...finishNext]}
       />
       {/* Header */}
       {/* Fixed-width side slots. With justify-between the title was positioned
@@ -344,7 +347,7 @@ export function WorkoutSessionClient({
               Cancel
             </button>
             <button
-              onClick={() => router.push(`/programs/${programId}/workout/finish?start=${startTime.toISOString()}`)}
+              onClick={() => router.push(finishPath)}
               className="w-full py-4 text-base font-semibold text-primary active:bg-muted/50 transition-colors"
             >
               Yes, finish
