@@ -113,6 +113,15 @@ describe("useBack", () => {
     expect(replace).toHaveBeenCalledWith("/history");
     expect(back).not.toHaveBeenCalled();
   });
+
+  it("says where Back goes: the page before with its query, else the fallback", async () => {
+    const { useBack } = await load();
+    const workout = { href: "/programs/3/workout", label: "Workout" };
+    at("/programs/3/workout/exercises/9", "/programs/3/workout?planned=5");
+    expect(renderHook(() => useBack(workout)).result.current.to).toBe("/programs/3/workout?planned=5");
+    at("/programs/3/workout/exercises/9", null);
+    expect(renderHook(() => useBack(workout)).result.current.to).toBe("/programs/3/workout");
+  });
 });
 
 describe("useReturnTo", () => {

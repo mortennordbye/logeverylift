@@ -466,3 +466,76 @@ export function rideClock(page: Page, quietMs = 200) {
   };
   return { settled, jump };
 }
+
+/**
+ * Page data reads (rsc, not a prefetch, not an action) started from now on, of
+ * `path` or of the URLs `path` accepts.
+ */
+export function pageReads(page: Page, path: string | ((url: URL) => boolean)): { count: () => number; done: () => number } {
+  let started = 0;
+  let finished = 0;
+  const matches = typeof path === "string" ? (u: URL) => u.pathname === path : path;
+  const isRead = (r: Request) => {
+    const h = r.headers();
+    return (
+      r.method() === "GET" &&
+      h["rsc"] === "1" &&
+      !h["next-router-prefetch"] &&
+      !h["next-router-segment-prefetch"] &&
+      matches(new URL(r.url()))
+    );
+  };
+  page.on("request", (r) => {
+    if (isRead(r)) started++;
+  });
+  page.on("requestfinished", (r) => {
+    if (isRead(r)) finished++;
+  });
+  return { count: () => started, done: () => finished };
+}
+
+/** One frame of a screen change, as `sampleFrames` saw it. */
+export type Frame = {
+  path: string;
+  /** Page layers on screen: more than one while a slide runs. */
+  layers: number;
+  /** Set rows in the top layer. */
+  rows: number;
+  /** Loading skeletons (`data-skeleton`) on screen, outside a page that is leaving. */
+  skeletons: number;
+};
+
+/**
+ * Samples every frame from now on. The returned function stops the sampling
+ * and gives the frames.
+ */
+export async function sampleFrames(page: Page): Promise<() => Promise<Frame[]>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __frames: Frame[]; __stop?: () => void };
+    w.__frames = [];
+    let stop = false;
+    w.__stop = () => {
+      stop = true;
+    };
+    const tick = () => {
+      const layers = document.querySelectorAll(".page-layer");
+      const top = layers[layers.length - 1];
+      w.__frames.push({
+        path: location.pathname,
+        layers: layers.length,
+        rows: top ? top.querySelectorAll('[data-testid="set-row"]').length : 0,
+        skeletons: [...document.querySelectorAll("[data-skeleton]")].filter(
+          (el) => !el.closest('.page-layer[data-slide^="out-"]'),
+        ).length,
+      });
+      if (!stop) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  return () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __frames: Frame[]; __stop?: () => void };
+      w.__stop?.();
+      return w.__frames;
+    });
+}

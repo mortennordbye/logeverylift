@@ -23,14 +23,21 @@ function decide(fallback: BackTarget): BackDecision {
  * shows the wrong name. The server and the hydrating client render the
  * fallback, so after a reload of a deep page the name can change once.
  */
-export function useBack(fallback: BackTarget): { label: string; onClick: (e: MouseEvent) => void; go: () => void } {
+export function useBack(fallback: BackTarget): {
+  label: string;
+  /** Where Back goes: the page before when it pops, else the fallback. */
+  to: string;
+  onClick: (e: MouseEvent) => void;
+  go: () => void;
+} {
   const router = useRouter();
-  const [decision, setDecision] = useState<BackDecision>({ kind: "link", ...fallback });
+  const [decision, setDecision] = useState<BackDecision & { to: string }>({ kind: "link", ...fallback, to: fallback.href });
   const { href, label } = fallback;
 
   useLayoutEffect(() => {
+    const d = decide({ href, label });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- history.state is unavailable at SSR render; the first client render must match the server HTML
-    setDecision(decide({ href, label }));
+    setDecision({ ...d, to: d.kind === "pop" ? (readPrevEntry() ?? href) : href });
   }, [href, label]);
 
   const pop = () => {
@@ -40,6 +47,7 @@ export function useBack(fallback: BackTarget): { label: string; onClick: (e: Mou
 
   return {
     label: decision.label,
+    to: decision.to,
     onClick: (e) => {
       // The link to the parent is a back step too: it slides back.
       if (decision.kind !== "pop") return markProgrammaticBack();

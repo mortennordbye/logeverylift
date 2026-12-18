@@ -2,6 +2,7 @@
 
 import type { StepLabel } from "@/lib/program-steps-view";
 import { WorkoutSetsList } from "@/components/features/WorkoutSetsList";
+import { IdlePrefetch } from "@/components/features/IdlePrefetch";
 import {
   addWarmupSets,
   applyProgressionToPlan,
@@ -29,6 +30,7 @@ import { sanitizeDecimalInput } from "@/lib/utils/format";
 import type { Equipment } from "@/lib/utils/picker-options";
 import { warmupRamp } from "@/lib/utils/plates";
 import { sharedSuggestionSets } from "@/lib/utils/suggestion-chip";
+import { nextSetToLog } from "@/lib/utils/next-exercises";
 import { stackLabel, usableStack } from "@/lib/utils/weight-stacks";
 import {
   DELOAD_PCT,
@@ -83,7 +85,7 @@ import { useEffect, useMemo, useState } from "react";
 // SetSuggestionDisplay is the canonical SetSuggestion type from types/workout.ts
 export type { SetSuggestion as SetSuggestionDisplay } from "@/types/workout";
 import type { SetSuggestion } from "@/types/workout";
-import { BackLink } from "@/components/ui/BackLink";
+import { BackLink, useBack } from "@/components/ui/BackLink";
 
 const KG_INCREMENT_PRESETS = [0.5, 1, 2.5, 5, 10] as const;
 /** Sessions-at-target presets. Beyond 3 the gate is slower than most cycles. */
@@ -460,6 +462,22 @@ export function WorkoutSetsClient({
     planned: sets.find((p) => p.id === s.id),
   }));
   const completedSetIds = workoutSession?.completedSetIds ?? EMPTY_SET_IDS;
+
+  // In a workout, the screens most likely opened next from here: the workout
+  // list, by Back, and the editor of the next set to log. Each logged set drops
+  // both from the router (its save revalidates), so they opened on their
+  // skeleton. Loaded in full, and again after each save (IdlePrefetch). The
+  // list only when Back goes to it, with its own query (?planned=<id>).
+  const workoutPath = `/programs/${programId}/workout`;
+  const backTo = useBack({ href: workoutPath, label: "Workout" }).to;
+  const nextSet = nextSetToLog(sets, completedSetIds);
+  const earlyLoads = isWorkout
+    ? [
+        ...(backTo.split("?")[0] === workoutPath ? [backTo] : []),
+        ...(nextSet ? [`${workoutPath}/exercises/${programExerciseId}/sets/${nextSet.id}`] : []),
+      ]
+    : [];
+
   // No suggestion on any working set of a scheme that would make one: the
   // engine has no completed session to read yet (SI-15).
   const hasNoHistory =
@@ -791,6 +809,7 @@ export function WorkoutSetsClient({
 
   return (
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden">
+      <IdlePrefetch paths={earlyLoads} full={earlyLoads} />
       {/* Header */}
       <div className="flex items-center px-4 pt-6 pb-4 shrink-0">
         {/* Left — fixed width so layout never shifts */}

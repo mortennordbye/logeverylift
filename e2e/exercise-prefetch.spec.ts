@@ -1,6 +1,6 @@
-import type { Page, Request } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/test";
-import { backLink, openFirstExercise, openWorkout, tapAndSave } from "./helpers";
+import { backLink, openFirstExercise, openWorkout, pageReads, sampleFrames, tapAndSave } from "./helpers";
 
 /**
  * The next exercise opens with its sets, not its skeleton, after a set is logged.
@@ -20,61 +20,6 @@ async function exerciseHrefs(page: Page): Promise<string[]> {
     .locator('a[href*="/exercises/"]')
     .evaluateAll((els) => els.map((el) => el.getAttribute("href")).filter((h): h is string => h !== null));
   return [...new Set(hrefs)];
-}
-
-/** Page data reads of `path` (rsc, not a prefetch, not an action) started from now on. */
-function pageReads(page: Page, path: string): { count: () => number; done: () => number } {
-  let started = 0;
-  let finished = 0;
-  const isRead = (r: Request) => {
-    const h = r.headers();
-    return (
-      r.method() === "GET" &&
-      h["rsc"] === "1" &&
-      !h["next-router-prefetch"] &&
-      !h["next-router-segment-prefetch"] &&
-      new URL(r.url()).pathname === path
-    );
-  };
-  page.on("request", (r) => {
-    if (isRead(r)) started++;
-  });
-  page.on("requestfinished", (r) => {
-    if (isRead(r)) finished++;
-  });
-  return { count: () => started, done: () => finished };
-}
-
-/**
- * Samples every frame from now on: the path, how many page layers are on
- * screen, and how many set rows the top layer shows.
- */
-async function sampleFrames(page: Page) {
-  await page.evaluate(() => {
-    const w = window as unknown as { __frames: { path: string; layers: number; rows: number }[]; __stop?: () => void };
-    w.__frames = [];
-    let stop = false;
-    w.__stop = () => {
-      stop = true;
-    };
-    const tick = () => {
-      const layers = document.querySelectorAll(".page-layer");
-      const top = layers[layers.length - 1];
-      w.__frames.push({
-        path: location.pathname,
-        layers: layers.length,
-        rows: top ? top.querySelectorAll('[data-testid="set-row"]').length : 0,
-      });
-      if (!stop) requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-  return () =>
-    page.evaluate(() => {
-      const w = window as unknown as { __frames: { path: string; layers: number; rows: number }[]; __stop?: () => void };
-      w.__stop?.();
-      return w.__frames;
-    });
 }
 
 test("after a logged set the next exercise opens with its sets during the slide", async ({ page }) => {

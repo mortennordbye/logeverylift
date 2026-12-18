@@ -14,3 +14,21 @@ export function nextExercisesToOpen<T extends { sets: { id: number }[] }>(
     .filter((e) => e.sets.length === 0 || e.sets.some((s) => !completedSetIds.has(s.id)))
     .slice(0, count);
 }
+
+/**
+ * The set a lifter most likely opens next on an exercise screen: the first one
+ * not logged yet, whose weight or reps they check before the lift. None when
+ * every set is logged.
+ */
+export function nextSetToLog<S extends { id: number }>(sets: S[], completedSetIds: ReadonlySet<number>): S | undefined {
+  return sets.find((s) => !completedSetIds.has(s.id));
+}
+
+/**
+ * Whether every set of the workout is logged, so Finish is the next tap.
+ * False for a workout with no sets at all.
+ */
+export function allSetsLogged(exercises: { sets: { id: number }[] }[], completedSetIds: ReadonlySet<number>): boolean {
+  const sets = exercises.flatMap((e) => e.sets);
+  return sets.length > 0 && sets.every((s) => completedSetIds.has(s.id));
+}
