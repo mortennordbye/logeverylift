@@ -1,6 +1,7 @@
 import { BottomNav } from "@/components/ui/bottom-nav";
 import { ForegroundRefresh } from "@/components/features/ForegroundRefresh";
 import { ImpersonationBanner } from "@/components/features/ImpersonationBanner";
+import { PhoneSpeedLoader } from "@/components/features/PhoneSpeedLoader";
 import { OnboardingTutorialLoader } from "@/components/features/OnboardingTutorialLoader";
 import { PageTransition } from "@/components/features/PageTransition";
 import { ServiceWorkerRegistrar } from "@/components/features/ServiceWorkerRegistrar";
@@ -117,6 +118,9 @@ export default function RootLayout({
           {/* Reads the session (request data): its own Suspense, as the loaders below. */}
           <Suspense fallback={null}>
             <ImpersonationBanner />
+          </Suspense>
+          <Suspense fallback={null}>
+            <PhoneSpeedLoader />
           </Suspense>
           <ToastProvider>
             <PendingQueueProvider>

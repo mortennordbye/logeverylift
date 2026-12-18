@@ -1,3 +1,5 @@
+import { markNavStart } from "@/lib/phone-speed/nav-start";
+
 // The Sentry SDK loads only when a DSN is set at build time. A static import
 // puts it in the shared chunk of every page even when it never runs (about
 // 115 KB gzip). Guarded by src/__tests__/client-bundle.test.ts.
@@ -35,4 +37,6 @@ if (dsn) {
 
 export function onRouterTransitionStart(href: string, navigationType: string) {
   sentry?.captureRouterTransitionStart(href, navigationType);
+  // Read only by the phone speed component, which only admins load.
+  markNavStart(href);
 }
