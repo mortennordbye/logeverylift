@@ -42,7 +42,7 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
   revalidateTag: () => {},
   updateTag: () => {},
-  refresh: () => {},
+  refresh: vi.fn(),
 }));
 
 beforeEach(async () => {

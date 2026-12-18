@@ -20,8 +20,10 @@ import { and, asc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
  * Undo the PR rows a single set produced: delete each, and make the record it
  * beat current again (followed through `supersededById`, so it is exactly the
  * displaced row, including the right load or pace bracket).
+ *
+ * True when the set had records to undo.
  */
-export async function rollbackPRsForSet(tx: Tx, userId: string, setId: number): Promise<void> {
+export async function rollbackPRsForSet(tx: Tx, userId: string, setId: number): Promise<boolean> {
   const earned = await tx
     .select({ id: exercisePrs.id })
     .from(exercisePrs)
@@ -35,6 +37,7 @@ export async function rollbackPRsForSet(tx: Tx, userId: string, setId: number): 
       .where(and(eq(exercisePrs.userId, userId), eq(exercisePrs.supersededById, pr.id)));
     await tx.delete(exercisePrs).where(eq(exercisePrs.id, pr.id));
   }
+  return earned.length > 0;
 }
 
 /** The instant honest rep logging started, as isUnverifiedPr reads HONEST_REPS_FROM. */
