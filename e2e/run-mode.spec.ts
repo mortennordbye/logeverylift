@@ -219,6 +219,24 @@ async function beltEvents(userId: string) {
   return db.select().from(rideEvents).where(and(eq(rideEvents.rideId, ride.id), eq(rideEvents.kind, "belt"))).orderBy(asc(rideEvents.seq));
 }
 
+/**
+ * The run screen loads as its own chunk (endurance-screens.tsx) and hydrates
+ * after the rest of the page. On a slow phone the server HTML shows the screen
+ * before its code runs, and a tap then did nothing. Its buttons now stay
+ * disabled until it runs, so the tap waits and lands. A 12x slower CPU
+ * (Chromium only) opens that gap.
+ */
+test("0: the run mode takes a tap while the run screen's code is still loading", async ({ page, browserName }, testInfo) => {
+  test.skip(browserName !== "chromium", "CPU throttling is a Chromium feature");
+  const s = await program(await userOf(testInfo.parallelIndex), shortRun);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 12 });
+  await page.goto(`/programs/${s.programId}/workout/exercises/${s.peId}`);
+  await expect(visible(page, "run-exercise")).toBeVisible();
+  await visible(page, "run-mode").getByRole("button", { name: "Outdoor" }).click();
+  await expect(visible(page, "run-mode").getByRole("button", { name: "Outdoor" })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("1: a treadmill run counts in, saves belt taps with an Undo, resumes after a reload and saves each step with its belt", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const s = await program(await userOf(testInfo.parallelIndex), treadmillRun);
