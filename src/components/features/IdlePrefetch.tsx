@@ -16,8 +16,15 @@ type NetworkInformation = {
  * to the next set), so the drops of one tap cost one round, after the last.
  * It is also the least time between two rounds, so drops that came in a loop
  * could not prefetch more often than this.
+ *
+ * A logged set sends one action, whose drop comes within 100 ms of the tap,
+ * and the router holds every prefetch back for 300 ms after it anyway. At
+ * 2 s, Back to the workout list in the first 2.5 s after a logged set showed
+ * the skeleton; at 500 ms the list is in again about a second after the tap.
+ * Taps faster than this (ticking sets done after the fact) still cost one
+ * round per pause.
  */
-export const REPREFETCH_GAP_MS = 2_000;
+export const REPREFETCH_GAP_MS = 500;
 
 /**
  * Warms the router cache for routes the user is likely to open next.

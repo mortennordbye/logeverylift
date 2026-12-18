@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures/test";
-import { type Frame, backLink, openFirstExercise, openWorkout, pageReads, sampleFrames, tapAndSave } from "./helpers";
+import { backLink, isPage, lookAtScreen, openFirstExercise, openWorkout, pageReads, sampleFrames, skeletonFrames, slideOver, tapAndSave } from "./helpers";
 
 /**
  * Three screen changes in a workout open with their content, not their
@@ -14,44 +14,6 @@ import { type Frame, backLink, openFirstExercise, openWorkout, pageReads, sample
  * about 600 ms on the owner's phone. Now the screen before loads each of them
  * in full in idle time, and again after each save (IdlePrefetch).
  */
-
-/**
- * A lifter looks at the screen for a moment before the next tap. That moment
- * is enough for the early load to come in, so wait for it, but only as long as
- * a look takes: without an early load the tap still comes, and what it shows
- * is the test.
- */
-async function lookAtScreen(reads: { done: () => number }) {
-  await expect
-    .poll(() => reads.done(), { timeout: 5_000 })
-    .toBeGreaterThan(0)
-    .catch(() => {});
-}
-
-/** Waits until only the new page's layer is left: the slide is over. */
-async function slideOver(page: Page) {
-  await expect.poll(() => page.locator(".page-layer").count()).toBe(1);
-}
-
-/**
- * Whether `url` is `path` with exactly the query `search` ("" for none).
- *
- * Reads are matched on the query too. The Workout tab loads the workout page
- * the user is on in full, by its path alone (`prefetch` in bottom-nav.tsx),
- * so landing on a page that has a query fetches the same page without it.
- * That is the tab's load, not the tap's.
- */
-function isPage(url: URL, path: string, search: string) {
-  const params = new URLSearchParams(url.search);
-  params.delete("_rsc");
-  const rest = params.toString();
-  return url.pathname === path && (rest ? `?${rest}` : "") === search;
-}
-
-/** The frames of the change to `path` that showed a loading skeleton. */
-function skeletonFrames(frames: Frame[], path: string) {
-  return frames.filter((f) => f.path === path && f.skeletons > 0).length;
-}
 
 /** Logs set 1 of the first exercise and gives the exercise's path. */
 async function logFirstSet(page: Page): Promise<string> {

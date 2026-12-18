@@ -1,6 +1,7 @@
 "use client";
 
 import { OpenDot } from "@/components/features/account/CoachProposals";
+import { IdlePrefetch } from "@/components/features/IdlePrefetch";
 import { useToast } from "@/contexts/toast-context";
 import { authClient } from "@/lib/auth-client";
 import { DEMO_USER_EMAIL } from "@/lib/constants/demo";
@@ -8,6 +9,9 @@ import { shareApp } from "@/lib/utils/share";
 import { Activity, BarChart2, CalendarDays, ChevronRight, Clock, Droplets, FileText, Library, LogOut, MapPin, MessageSquare, Settings, Share2, Shield, Sparkles, UserCircle, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+
+/** The screens most often opened from More (the owner's phone): loaded in full in idle time. */
+const MORE_NEXT = ["/more/metrics", "/history"];
 
 // A row either links to a page or runs an action in place.
 type MoreItem = {
@@ -182,6 +186,7 @@ export function MoreClient({
 
   return (
     <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
+      <IdlePrefetch paths={MORE_NEXT} full={MORE_NEXT} />
       <header className="flex-none px-4 pt-6 pb-4 border-b border-border">
         <h1 className="text-3xl font-bold tracking-tight">More</h1>
       </header>

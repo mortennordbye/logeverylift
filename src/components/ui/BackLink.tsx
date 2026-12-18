@@ -12,6 +12,38 @@ function decide(fallback: BackTarget): BackDecision {
   return resolveBack(readPrevEntry(), window.location.pathname + window.location.search, fallback);
 }
 
+/** The longest Back is waited for: it always lands, but nothing may hang on that. */
+const BACK_LANDS_MAX_MS = 1_000;
+
+/** Resolves at the next popstate: a step back in history is done. */
+function nextPopstate(): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      window.removeEventListener("popstate", done);
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(done, BACK_LANDS_MAX_MS);
+    window.addEventListener("popstate", done);
+  });
+}
+
+/** Resolves once the address bar shows `href`: the router has replaced this page with it. */
+function urlIs(href: string): Promise<void> {
+  return new Promise((resolve) => {
+    const until = Date.now() + BACK_LANDS_MAX_MS;
+    const check = () => {
+      // The page can be gone before Back lands (a test's window is torn down).
+      if (typeof window === "undefined") return resolve();
+      if (window.location.pathname + window.location.search === href || Date.now() > until) resolve();
+      // A timer, not a frame: frames stop while the app is in the background,
+      // and the editor's writes wait on this.
+      else window.setTimeout(check, 16);
+    };
+    check();
+  });
+}
+
 /**
  * Back for a page: to where the user came from when that is in the app, else
  * to `fallback`, the page's parent. Use `BackLink` for a header; this hook is
@@ -28,7 +60,8 @@ export function useBack(fallback: BackTarget): {
   /** Where Back goes: the page before when it pops, else the fallback. */
   to: string;
   onClick: (e: MouseEvent) => void;
-  go: () => void;
+  /** Goes Back; resolves once it has landed on the page it goes to. */
+  go: () => Promise<void>;
 } {
   const router = useRouter();
   const [decision, setDecision] = useState<BackDecision & { to: string }>({ kind: "link", ...fallback, to: fallback.href });
@@ -56,11 +89,14 @@ export function useBack(fallback: BackTarget): {
     },
     // Read again at the call: the page may have changed its own entry since mount.
     go: () => {
-      if (decide({ href, label }).kind === "pop") pop();
-      else {
-        markProgrammaticBack();
-        router.replace(href);
+      if (decide({ href, label }).kind === "pop") {
+        const stepped = nextPopstate();
+        pop();
+        return stepped;
       }
+      markProgrammaticBack();
+      router.replace(href);
+      return urlIs(href);
     },
   };
 }
@@ -79,6 +115,8 @@ export function BackLink({ fallback }: { fallback: BackTarget }) {
       href={fallback.href}
       replace
       onClick={back.onClick}
+      // A pop opens the page before, not the fallback: load that one on press (PressPrefetch).
+      data-prefetch-href={back.to}
       // Spoken as "Back to More", not just "More", which is also the tab's name.
       aria-label={`Back to ${back.label}`}
       data-testid="back-link"

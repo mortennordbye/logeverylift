@@ -42,12 +42,14 @@ export default function NewWorkoutClient({ activeCycleInfo, programs }: Props) {
             <div className="flex gap-3">
               <button
                 onClick={() => router.push("/")}
+                data-prefetch-href="/"
                 className="flex-1 py-3 rounded-lg border border-border text-sm font-medium active:bg-muted/50 transition-colors"
               >
                 Skip today
               </button>
               <button
                 onClick={() => router.push(`/programs/${cycleProgram.id}/workout`)}
+                data-prefetch-href={`/programs/${cycleProgram.id}/workout`}
                 className="flex-1 py-3 rounded-lg bg-primary text-primary-foreground text-sm font-medium active:opacity-80 transition-opacity"
               >
                 Start

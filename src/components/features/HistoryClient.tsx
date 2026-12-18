@@ -7,6 +7,7 @@ import { Calendar, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BackLink } from "@/components/ui/BackLink";
+import { IdlePrefetch } from "@/components/features/IdlePrefetch";
 import { dateLabel } from "@/lib/utils/date-label";
 
 function formatDate(d: Date): string {
@@ -26,9 +27,12 @@ export function HistoryClient({ sessions, garmin = {} }: { sessions: SessionWith
       return s.exerciseNames.some((name) => name.toLowerCase().includes(q));
     });
   }, [sessions, query]);
+  const newest = sessions[0] ? `/history/${sessions[0].id}` : null;
 
   return (
     <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
+      {/* The newest session is the one most often opened from here. */}
+      {newest && <IdlePrefetch paths={[newest]} full={[newest]} />}
       <div className="flex items-center px-4 pt-6 pb-2 shrink-0">
         <BackLink fallback={{ href: "/more", label: "More" }} />
       </div>

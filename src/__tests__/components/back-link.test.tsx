@@ -99,17 +99,30 @@ describe("useBack", () => {
     at("/history/4", "/exercises/7");
     const { result } = renderHook(() => useBack({ href: "/history", label: "History" }));
     expect(result.current.label).toBe("Exercise");
-    act(() => result.current.go());
+    act(() => void result.current.go());
     expect(back).toHaveBeenCalledTimes(1);
     expect(markProgrammaticBack).toHaveBeenCalledTimes(1);
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("go() resolves once the step back is done, so a save can send its writes after it", async () => {
+    const { useBack } = await load();
+    at("/history/4", "/exercises/7");
+    const { result } = renderHook(() => useBack({ href: "/history", label: "History" }));
+    let done = false;
+    act(() => void result.current.go().then(() => (done = true)));
+    await act(() => Promise.resolve());
+    expect(done).toBe(false);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await act(() => Promise.resolve());
+    expect(done).toBe(true);
   });
 
   it("go() replaces with the fallback otherwise, so the page does not stay in history", async () => {
     const { useBack } = await load();
     at("/history/4", null);
     const { result } = renderHook(() => useBack({ href: "/history", label: "History" }));
-    act(() => result.current.go());
+    act(() => void result.current.go());
     expect(replace).toHaveBeenCalledWith("/history");
     expect(back).not.toHaveBeenCalled();
   });

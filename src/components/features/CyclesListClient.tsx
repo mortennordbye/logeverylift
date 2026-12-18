@@ -4,6 +4,7 @@ import { HOME_UI } from "@/components/features/home/fonts";
 import { PlanSheetPanel, SHEET_CANCEL } from "@/components/features/PlanSheetPanel";
 import { ACCENT_TINT } from "@/components/features/season-ui";
 import { FlagIcon, SeasonsSection } from "@/components/features/SeasonsSection";
+import { IdlePrefetch } from "@/components/features/IdlePrefetch";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { deleteManyTrainingCycles } from "@/lib/actions/training-cycles";
 import type { PlanListData, SelectRow } from "@/lib/plan-list";
@@ -411,6 +412,8 @@ export function CyclesListClient({ data, deletedCount }: Props) {
         ) : (
           <>
             {data.hero && <HeroCard hero={data.hero} />}
+            {/* The cycle in the hero is the one most often opened from here. */}
+            {data.hero && <IdlePrefetch paths={[`/cycles/${data.hero.id}`]} full={[`/cycles/${data.hero.id}`]} />}
             <SeasonsSection seasons={data.seasons} />
             {data.upNext.length > 0 && (
               <section className="flex flex-col gap-2">

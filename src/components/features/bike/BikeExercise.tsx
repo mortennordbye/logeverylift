@@ -14,7 +14,8 @@
 import { RideProfileChart, RideZoneBar } from "@/components/features/bike/RideProfileChart";
 import { StepAlertsRow, useStepAlerts } from "@/components/features/bike/StepAlerts";
 import { armRide, disarmRide } from "@/components/features/bike/useRide";
-import { BackLink } from "@/components/ui/BackLink";
+import { IdlePrefetch } from "@/components/features/IdlePrefetch";
+import { BackLink, useBack } from "@/components/ui/BackLink";
 import { useHydrated } from "@/components/ui/use-hydrated";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
 import type { RideMode } from "@/db/schema/rides";
@@ -22,6 +23,7 @@ import { startRide } from "@/lib/actions/rides";
 import type { BikeExerciseData } from "@/lib/bike-exercise-view";
 import { rideLengthText } from "@/lib/utils/bike-ride-view";
 import { loadText } from "@/lib/utils/format";
+import { backToWorkoutList } from "@/lib/utils/next-exercises";
 import { callAction } from "@/lib/utils/stale-bundle";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -57,6 +59,10 @@ export function BikeExercise({
   const view = data[mode];
   const n = view.numbers;
   const indoor = mode === "indoor";
+  // Back to the workout list opens with the list, as on a strength exercise
+  // (WorkoutSetsClient): loaded in full, and again after a save drops it.
+  const workoutList = { href: `/programs/${programId}/workout`, label: "Workout" };
+  const backLoad = backToWorkoutList(useBack(workoutList).to, workoutList.href);
 
   const sub = [
     rideLengthText(n),
@@ -98,8 +104,9 @@ export function BikeExercise({
 
   return (
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden" data-testid="bike-exercise">
+      <IdlePrefetch paths={backLoad} full={backLoad} />
       <div className="flex items-center justify-between px-4 pt-6 pb-2 shrink-0">
-        <BackLink fallback={{ href: `/programs/${programId}/workout`, label: "Workout" }} />
+        <BackLink fallback={workoutList} />
         <Link href={`/programs/${programId}/exercises/${programExerciseId}`} className="text-primary text-sm font-medium min-h-11 inline-flex items-center" data-testid="edit-steps">
           Edit
         </Link>

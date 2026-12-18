@@ -294,7 +294,8 @@ function SetEditForm({
 
   const handleSave = async () => {
     setSaving(true);
-    const writes: Promise<unknown>[] = [];
+    // A workout's writes are sent once the editor has gone Back (see the end).
+    const sends: (() => Promise<unknown>)[] = [];
     // Editing the plan (outside a workout) waits for the write. If it fails,
     // stay on the editor with the values still in it: going back as if it had
     // saved threw the edit away, and offline the rejection left the Save
@@ -321,7 +322,7 @@ function SetEditForm({
     // Telemetry for tuning the weight presets: record the weights people have
     // to type in because no circle offers them. Fire-and-forget.
     if (!isRunning && !isTimed && exerciseId != null && isCustomWeight(weight, weightStack, equipment) && weight > 0) {
-      writes.push(callAction(logCustomWeight({ exerciseId, weightKg: weight })));
+      sends.push(() => callAction(logCustomWeight({ exerciseId, weightKg: weight })));
     }
 
     if (isRunning) {
@@ -375,7 +376,7 @@ function SetEditForm({
         if (changesTarget) {
           // Mid-workout this must not hold up the lifter; the session override
           // already carries the new target.
-          writes.push(callAction(updateProgramSet({ id: set.id, targetReps: reps })));
+          sends.push(() => callAction(updateProgramSet({ id: set.id, targetReps: reps })));
         }
       }
     } else if (isTimed) {
@@ -392,7 +393,7 @@ function SetEditForm({
         // ones. Rewrite the row (logWorkoutSet upserts) with the corrected
         // values — otherwise history, volume and PRs keep what the user has
         // just corrected away.
-        writes.push(logWithRetry({
+        sends.push(() => logWithRetry({
           sessionId: activeSessionId,
           exerciseId,
           setNumber,
@@ -415,21 +416,28 @@ function SetEditForm({
         // Not yet logged: the override carries the values (and the note)
         // forward to the next logWorkoutSet call. The note still goes through
         // in case a row exists from an earlier session state.
-        writes.push(callAction(updateWorkoutSetNotes({ sessionId: activeSessionId, exerciseId, setNumber, programSetId: set.id, notes: noteValue })));
+        sends.push(() => callAction(updateWorkoutSetNotes({ sessionId: activeSessionId, exerciseId, setNumber, programSetId: set.id, notes: noteValue })));
       }
     }
 
-    // Wait for this edit's writes before leaving. WebKit cancels in-flight
-    // fetches when a history traversal starts, even a same-document one, so on
-    // iOS router.back() killed the re-log of a corrected set and the lifter got
-    // "Set didn't save" for an edit that had only been cut off. Each write
-    // resolves either way (failures are queued or swallowed), so this cannot
-    // strand the editor.
-    await Promise.all(writes);
-
+    // Go Back first, then send. Back to the sets is a step back in history,
+    // and the router still holds that page as it was shown, so it opens at
+    // once, with the new values from the override. A write sent before it
+    // revalidates, the router then drops every page it holds, and the sets
+    // opened on their loading skeleton (e2e/load-early.spec.ts). The write's
+    // response then renders the sets on screen in place.
+    //
+    // Sending after the step back also keeps the writes clear of WebKit, which
+    // cancels in-flight fetches when a history traversal starts, even a
+    // same-document one: on iOS router.back() killed the re-log of a
+    // corrected set and the lifter got "Set didn't save" for an edit that had
+    // only been cut off. Each write resolves either way (failures are queued
+    // or swallowed).
+    //
     // A pop marked as our own back (not an edge swipe: both arrive as
     // popstate, and only the swipe is animated by the system).
-    back.go();
+    await back.go();
+    await Promise.all(sends.map((send) => send()));
   };
 
   // The load row, shared by rep sets and timed sets. A timed set can carry a

@@ -1833,6 +1833,8 @@ function SortableSetRow({
       }}
       className={`flex items-center gap-3 py-4 border-t border-b border-border transition-opacity duration-200${(isEditing || isWorkout) ? " cursor-pointer" : ""}${isWorkout && isCompleted ? " opacity-50" : ""}`}
       onClick={handleRowClick}
+      // Loads the set editor while the finger is down (PressPrefetch).
+      data-prefetch-href={isEditing || isWorkout ? setEditHref : undefined}
       data-testid="set-row"
       data-set-id={set.id}
     >

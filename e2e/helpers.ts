@@ -539,3 +539,91 @@ export async function sampleFrames(page: Page): Promise<() => Promise<Frame[]>> 
       return w.__frames;
     });
 }
+
+/**
+ * A lifter looks at the screen for a moment before the next tap. That moment
+ * is enough for an early load to come in, so wait for it, but only as long as
+ * a look takes: without an early load the tap still comes, and what it shows
+ * is the test.
+ */
+export async function lookAtScreen(reads: { done: () => number }, before = 0) {
+  await expect
+    .poll(() => reads.done(), { timeout: 5_000 })
+    .toBeGreaterThan(before)
+    .catch(() => {});
+}
+
+/** Waits until only the new page's layer is left: the slide is over. */
+export async function slideOver(page: Page) {
+  await expect.poll(() => page.locator(".page-layer").count()).toBe(1);
+}
+
+/**
+ * Whether `url` is `path` with exactly the query `search` ("" for none).
+ *
+ * Reads are matched on the query too: the same page with another query is
+ * another entry in the router, and another server render.
+ */
+export function isPage(url: URL, path: string, search = "") {
+  const params = new URLSearchParams(url.search);
+  params.delete("_rsc");
+  const rest = params.toString();
+  return url.pathname === path && (rest ? `?${rest}` : "") === search;
+}
+
+/** The frames of the change to `path` that showed a loading skeleton. */
+export function skeletonFrames(frames: Frame[], path: string) {
+  return frames.filter((f) => f.path === path && f.skeletons > 0).length;
+}
+
+/**
+ * Taps `control` and reports how the screen it opens came in: the frames of
+ * the change that showed a loading skeleton, and the page reads of the screen
+ * that started after the finger came up (a read before is a load on press).
+ *
+ * `hold` presses as a finger does, down and then up, and holds the press until
+ * a load of the screen started on press has finished (at most 3 s), as a tap
+ * of the length of that load would. Without `hold` the tap is instant.
+ */
+export async function tapToOpen(
+  page: Page,
+  control: Locator,
+  {
+    path,
+    search = "",
+    ready,
+    hold = false,
+  }: {
+    /** The path of the screen the tap opens. */
+    path: string;
+    /** Its query, "" for none. */
+    search?: string;
+    /** Visible once the screen shows its content. */
+    ready: Locator;
+    hold?: boolean;
+  },
+): Promise<{ sampled: number; skeletons: number; readsAfterTap: number }> {
+  const reads = pageReads(page, (u) => isPage(u, path, search));
+  const frames = await sampleFrames(page);
+  let atRelease: number;
+  if (hold) {
+    const box = await stableBox(control);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect.poll(() => reads.done(), { timeout: 3_000 }).toBeGreaterThan(0).catch(() => {});
+    atRelease = reads.count();
+    await page.mouse.up();
+  } else {
+    atRelease = 0;
+    await control.click();
+  }
+  await page.waitForURL((u) => u.pathname === path);
+  await expect(ready).toBeVisible();
+  await slideOver(page);
+  const seen = await frames();
+  return {
+    sampled: seen.filter((f) => f.path === path).length,
+    skeletons: skeletonFrames(seen, path),
+    readsAfterTap: reads.count() - atRelease,
+  };
+}

@@ -1,4 +1,4 @@
-import { allSetsLogged, nextExercisesToOpen, nextSetToLog } from "@/lib/utils/next-exercises";
+import { allSetsLogged, backToWorkoutList, nextExercisesToOpen, nextSetToLog } from "@/lib/utils/next-exercises";
 import { describe, expect, it } from "vitest";
 
 const ex = (id: number, setIds: number[]) => ({ id, sets: setIds.map((s) => ({ id: s })) });
@@ -62,5 +62,17 @@ describe("every set of the workout logged", () => {
   it("is false for a workout with no sets", () => {
     expect(allSetsLogged([], new Set())).toBe(false);
     expect(allSetsLogged([ex(1, [])], new Set())).toBe(false);
+  });
+});
+
+describe("Back to the workout list, to load early", () => {
+  it("is where Back goes, with its query, when that is the list", () => {
+    expect(backToWorkoutList("/programs/3/workout", "/programs/3/workout")).toEqual(["/programs/3/workout"]);
+    expect(backToWorkoutList("/programs/3/workout?planned=5", "/programs/3/workout")).toEqual(["/programs/3/workout?planned=5"]);
+  });
+
+  it("is none when Back goes elsewhere", () => {
+    expect(backToWorkoutList("/history/4", "/programs/3/workout")).toEqual([]);
+    expect(backToWorkoutList("/programs/3/workout/finish", "/programs/3/workout")).toEqual([]);
   });
 });

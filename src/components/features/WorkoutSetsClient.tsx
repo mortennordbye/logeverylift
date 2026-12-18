@@ -30,7 +30,7 @@ import { sanitizeDecimalInput } from "@/lib/utils/format";
 import type { Equipment } from "@/lib/utils/picker-options";
 import { warmupRamp } from "@/lib/utils/plates";
 import { sharedSuggestionSets } from "@/lib/utils/suggestion-chip";
-import { nextSetToLog } from "@/lib/utils/next-exercises";
+import { backToWorkoutList, nextSetToLog } from "@/lib/utils/next-exercises";
 import { stackLabel, usableStack } from "@/lib/utils/weight-stacks";
 import {
   DELOAD_PCT,
@@ -473,7 +473,7 @@ export function WorkoutSetsClient({
   const nextSet = nextSetToLog(sets, completedSetIds);
   const earlyLoads = isWorkout
     ? [
-        ...(backTo.split("?")[0] === workoutPath ? [backTo] : []),
+        ...backToWorkoutList(backTo, workoutPath),
         ...(nextSet ? [`${workoutPath}/exercises/${programExerciseId}/sets/${nextSet.id}`] : []),
       ]
     : [];

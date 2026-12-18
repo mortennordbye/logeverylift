@@ -4,6 +4,8 @@ import { createProgram, deleteManyPrograms, exportAllPrograms, exportProgram, im
 import { callAction } from "@/lib/utils/stale-bundle";
 import type { Program } from "@/types/workout";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { IdlePrefetch } from "@/components/features/IdlePrefetch";
+import { useWorkoutSession } from "@/contexts/workout-session-context";
 import { ArrowDownUp, Check, ChevronRightIcon, Download, PlusIcon, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,6 +26,10 @@ export function ProgramListClient({ programs: initial }: Props) {
     setPrograms(initial);
   }
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  // The program of the workout in progress is the one most likely opened from
+  // here. The list does not know which program was used last otherwise.
+  const workoutProgramId = useWorkoutSession()?.programId ?? null;
+  const likelyNext = programs.some((p) => p.id === workoutProgramId) ? [`/programs/${workoutProgramId}`] : [];
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [showBulkConfirm, setShowBulkConfirm] = useState(false);
   const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
@@ -193,6 +199,7 @@ export function ProgramListClient({ programs: initial }: Props) {
 
   return (
     <>
+      <IdlePrefetch paths={likelyNext} full={likelyNext} />
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-6 pb-2">
         <h1 className="text-3xl font-bold tracking-tight">Programs</h1>
