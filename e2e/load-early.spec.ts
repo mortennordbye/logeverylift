@@ -115,8 +115,15 @@ test.describe("main screens load their likeliest next screens", () => {
     await expect.poll(() => over.has("/history"), { timeout: 1_000 }).toBe(true).catch(() => {});
     const history = sent.indexOf("full /history");
     expect(history, "History was not loaded in full").toBeGreaterThanOrEqual(0);
+    // Only More's own rows count: the home page can still send its own early
+    // loads (today's workout, New workout) after the tap on More.
+    const rows = new Set(
+      await page.getByRole("main").locator("a[href^='/']").evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
+    );
+    rows.delete("/history");
+    rows.delete("/more/metrics");
     expect
-      .soft(sent.slice(0, history).filter((r) => !/ \/(more|more\/metrics|history)$/.test(r)), "requests for other screens before History's load")
+      .soft(sent.slice(0, history).filter((r) => rows.has(r.split(" ")[1])), "requests for More's other rows before History's load")
       .toEqual([]);
     const seen = await tapToOpen(page, page.getByRole("link", { name: /^History/ }), { path: "/history", ready: backReady(page) });
     expect(seen.sampled, "no frame of the change was sampled").toBeGreaterThan(0);
