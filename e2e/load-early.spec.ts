@@ -1,11 +1,11 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { athleteThresholds, programExercises, users, workoutSessions } from "../src/db/schema";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { insertStepProgram } from "./fixtures/step-program";
 import { expect, test } from "./fixtures/test";
-import { backLink, isPage, lookAtScreen, openFirstExercise, openWorkout, pageReads, tapAndSave, tapToOpen, trackActions } from "./helpers";
+import { backLink, isPage, lookAtScreen, openFirstExercise, openWorkout, pageReads, slideOver, tapAndSave, tapToOpen, trackActions } from "./helpers";
 
 /**
  * Screens load before the tap that opens them, so they open with their
@@ -23,6 +23,26 @@ import { backLink, isPage, lookAtScreen, openFirstExercise, openWorkout, pageRea
  * - Save in the set editor waits for the exercise screen before it goes back,
  * - the Workout tab no longer loads the page that is on screen.
  */
+
+/**
+ * The paths whose full load is over from now on: finished, or ended by the
+ * router once it had read what it needed, which Chromium reports as failed.
+ * A save that drops what the router holds (`x-action-revalidated: 1`) empties
+ * the set.
+ */
+function loadsOver(page: Page): Set<string> {
+  const over = new Set<string>();
+  const end = (r: Request) => {
+    const h = r.headers();
+    if (h["rsc"] === "1" && !h["next-router-prefetch"] && !h["next-router-segment-prefetch"]) over.add(new URL(r.url()).pathname);
+  };
+  page.on("requestfinished", end);
+  page.on("requestfailed", end);
+  page.on("response", (res) => {
+    if (res.headers()["x-action-revalidated"] === "1") over.clear();
+  });
+  return over;
+}
 
 /** The screen a test lands on is ready when its Back control shows. */
 const backReady = (page: Page) => backLink(page);
@@ -71,6 +91,73 @@ test.describe("main screens load their likeliest next screens", () => {
       expect(seen.skeletons, "frames that showed the skeleton").toBe(0);
     });
   }
+
+  test("More to History right after More opens", async ({ page }) => {
+    const over = loadsOver(page);
+    await page.goto("/");
+    // The tab bar loads More in full: the tap on it then opens it at once.
+    await expect.poll(() => over.has("/more"), { timeout: 5_000 }).toBe(true);
+    // The page requests from the tap on More on, in the order they went out:
+    // a load in full (no prefetch header) or a part of one.
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      const h = r.headers();
+      if (h["rsc"] !== "1") return;
+      const part = h["next-router-prefetch"] || h["next-router-segment-prefetch"];
+      sent.push(`${part ? "part" : "full"} ${new URL(r.url()).pathname}`);
+    });
+    over.clear();
+    await page.getByRole("navigation").getByRole("link", { name: "More", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "More", level: 1 })).toBeVisible();
+    // The owner tapped History 0.9 s after More opened. On a phone network
+    // (150 ms a request) the router's four-at-a-time queue decides when that
+    // load comes in, so nothing for another screen goes out before it.
+    await expect.poll(() => over.has("/history"), { timeout: 1_000 }).toBe(true).catch(() => {});
+    const history = sent.indexOf("full /history");
+    expect(history, "History was not loaded in full").toBeGreaterThanOrEqual(0);
+    // Only More's own rows count: the home page can still send its own early
+    // loads (today's workout, New workout) after the tap on More.
+    const rows = new Set(
+      await page.getByRole("main").locator("a[href^='/']").evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
+    );
+    rows.delete("/history");
+    rows.delete("/more/metrics");
+    expect
+      .soft(sent.slice(0, history).filter((r) => rows.has(r.split(" ")[1])), "requests for More's other rows before History's load")
+      .toEqual([]);
+    const seen = await tapToOpen(page, page.getByRole("link", { name: /^History/ }), { path: "/history", ready: backReady(page) });
+    expect(seen.sampled, "no frame of the change was sampled").toBeGreaterThan(0);
+    expect.soft(seen.readsAfterTap, "the tap fetched the screen").toBe(0);
+    expect(seen.skeletons, "frames that showed the skeleton").toBe(0);
+  });
+
+  test("More to each of its rows", async ({ page }, testInfo) => {
+    // An admin with the endurance features on sees every row More has.
+    await testDb()
+      .update(users)
+      .set({ role: "admin", enduranceEnabled: true })
+      .where(eq(users.email, e2eUser(testInfo.parallelIndex).email));
+    // Better Auth caches the session, role included, in a cookie for 5 minutes.
+    await page.context().clearCookies({ name: /session_data/ });
+    const loaded = loadsOver(page);
+    await page.goto("/more");
+    const rows = await page.locator("main a[href]").evaluateAll((els) => els.map((el) => el.getAttribute("href")!));
+    expect(rows).toEqual(expect.arrayContaining(["/settings", "/more/garmin", "/more/nutrition", "/more/admin"]));
+
+    for (const path of rows) {
+      await expect.poll(() => loaded.has(path), { timeout: 3_000 }).toBe(true).catch(() => {});
+      const row = page.locator(`main a[href="${path}"]`).filter({ visible: true }).first();
+      // Not every row's screen has a Back link (Exercises draws its own).
+      const shown = page.locator(".page-layer").last().filter({ hasNot: page.locator("[data-skeleton]") });
+      const seen = await tapToOpen(page, row, { path, ready: shown });
+      expect.soft(seen.sampled, `${path}: no frame of the change was sampled`).toBeGreaterThan(0);
+      expect.soft(seen.readsAfterTap, `${path}: the tap fetched the screen`).toBe(0);
+      expect.soft(seen.skeletons, `${path}: frames that showed the skeleton`).toBe(0);
+      await page.goBack();
+      await page.waitForURL((u) => u.pathname === "/more");
+      await slideOver(page);
+    }
+  });
 
   test("Plan to the current cycle", async ({ page }) => {
     const reads = pageReads(page, (u) => /^\/cycles\/\d+$/.test(u.pathname));

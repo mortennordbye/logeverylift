@@ -27,6 +27,18 @@ type NetworkInformation = {
 export const REPREFETCH_GAP_MS = 500;
 
 /**
+ * Whether this phone may load whole screens ahead of a tap: not with Data
+ * Saver on or on a 2G or 3G connection. False on the server.
+ */
+export function fullLoadsAllowed(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const conn = (navigator as Navigator & { connection?: NetworkInformation }).connection;
+  if (conn?.saveData) return false;
+  if (conn?.effectiveType && /(^|-)[23]g$/.test(conn.effectiveType)) return false;
+  return true;
+}
+
+/**
  * Warms the router cache for routes the user is likely to open next.
  *
  * `paths` get the router's default prefetch: under cacheComponents that is the
@@ -41,17 +53,31 @@ export const REPREFETCH_GAP_MS = 500;
  * 300 ms the router itself holds prefetches back after an action (its
  * revalidation cooldown).
  *
+ * The router loads the newest prefetch first (compareQueuePriority in next's
+ * segment-cache/scheduler.js), at most four requests at a time, so the routes
+ * are asked for last to first: they load in the order of `paths`.
+ *
  * Gated three ways, because this runs on a phone that may be on cellular in a
  * gym basement:
  *   - `requestIdleCallback`, so it never competes with the render that just
- *     happened,
+ *     happened. With `startAfterMs` the first round runs that long after the
+ *     screen mounts, with no wait for idle time: for a screen whose next tap
+ *     can come within the first second (More),
  *   - skipped entirely when the user has Data Saver on,
  *   - skipped on 2g/3g, where prefetching a route the user may not open costs
  *     more than the navigation it might save.
  *
  * Renders nothing.
  */
-export function IdlePrefetch({ paths, full = [] }: { paths: string[]; full?: string[] }) {
+export function IdlePrefetch({
+  paths,
+  full = [],
+  startAfterMs,
+}: {
+  paths: string[];
+  full?: string[];
+  startAfterMs?: number;
+}) {
   const router = useRouter();
   // The earliest time for the next round. Kept across changes of `paths` and
   // `full`: a change (an exercise ticked done) comes just before the drops of
@@ -62,11 +88,7 @@ export function IdlePrefetch({ paths, full = [] }: { paths: string[]; full?: str
   useEffect(() => {
     if (paths.length === 0) return;
 
-    const conn = (
-      navigator as Navigator & { connection?: NetworkInformation }
-    ).connection;
-    if (conn?.saveData) return;
-    if (conn?.effectiveType && /(^|-)[23]g$/.test(conn.effectiveType)) return;
+    if (!fullLoadsAllowed()) return;
 
     const schedule =
       window.requestIdleCallback ??
@@ -75,6 +97,7 @@ export function IdlePrefetch({ paths, full = [] }: { paths: string[]; full?: str
     const cancel = window.cancelIdleCallback ?? window.clearTimeout;
 
     if (ranOnce.current) notBefore.current = Date.now() + REPREFETCH_GAP_MS;
+    else if (startAfterMs !== undefined) notBefore.current = Date.now() + startAfterMs;
     ranOnce.current = true;
     const fullSet = new Set(full);
     const due = new Set(paths);
@@ -85,9 +108,9 @@ export function IdlePrefetch({ paths, full = [] }: { paths: string[]; full?: str
     const round = () => {
       idle = null;
       notBefore.current = Date.now() + REPREFETCH_GAP_MS;
-      const now = [...due];
+      const now = paths.filter((path) => due.has(path));
       due.clear();
-      for (const path of now) {
+      for (const path of now.reverse()) {
         router.prefetch(path, {
           kind: fullSet.has(path) ? PrefetchKind.FULL : PrefetchKind.AUTO,
           onInvalidate: () => {
@@ -107,7 +130,8 @@ export function IdlePrefetch({ paths, full = [] }: { paths: string[]; full?: str
       wait = window.setTimeout(
         () => {
           wait = null;
-          idle = schedule(round, { timeout: 2000 }) as number;
+          if (startAfterMs !== undefined) round();
+          else idle = schedule(round, { timeout: 2000 }) as number;
         },
         Math.max(0, notBefore.current - Date.now()),
       );
@@ -122,7 +146,7 @@ export function IdlePrefetch({ paths, full = [] }: { paths: string[]; full?: str
     // `paths` and `full` are rebuilt each render by the caller; join them so
     // the effect only re-runs when the set of routes actually changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paths.join("|"), full.join("|"), router]);
+  }, [paths.join("|"), full.join("|"), startAfterMs, router]);
 
   return null;
 }

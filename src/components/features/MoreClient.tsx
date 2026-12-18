@@ -1,7 +1,7 @@
 "use client";
 
 import { OpenDot } from "@/components/features/account/CoachProposals";
-import { IdlePrefetch } from "@/components/features/IdlePrefetch";
+import { IdlePrefetch, fullLoadsAllowed } from "@/components/features/IdlePrefetch";
 import { useToast } from "@/contexts/toast-context";
 import { authClient } from "@/lib/auth-client";
 import { DEMO_USER_EMAIL } from "@/lib/constants/demo";
@@ -10,8 +10,22 @@ import { Activity, BarChart2, CalendarDays, ChevronRight, Clock, Droplets, FileT
 import Link from "next/link";
 import { useState } from "react";
 
-/** The screens most often opened from More (the owner's phone): loaded in full in idle time. */
-const MORE_NEXT = ["/more/metrics", "/history"];
+/**
+ * More loads the screen of every row in full as it opens, so each opens with
+ * its data and no skeleton: first the two most often opened from here (the
+ * owner's phone), the rest `REST_AFTER_MS` later, Garmin, the slowest to
+ * render, last.
+ *
+ * The router asks for the route tree of every queued load before the data of
+ * any (compareQueuePriority in next's segment-cache/scheduler.js), four
+ * requests at a time. With all rows at once, on a phone network (150 ms a
+ * request) History came in 1 s after the tap on More; with the rest held back
+ * 500 ms, by when the first two have sent their data requests, 0.4 s. For the
+ * same reason the rows do not load their static shell when they come into
+ * view: those shell loads went ahead of History before.
+ */
+const MORE_FIRST = ["/more/metrics", "/history"];
+const REST_AFTER_MS = 500;
 
 // A row either links to a page or runs an action in place.
 type MoreItem = {
@@ -111,9 +125,10 @@ const groups: { title: string; items: MoreItem[] }[] = [
 ];
 
 // Under Training after Progress, where the Garmin feature is enabled.
+const GARMIN = "/more/garmin";
 const garminItem: MoreItem = {
   label: "Garmin",
-  href: "/more/garmin",
+  href: GARMIN,
   icon: Activity,
   description: "HRV, sleep, activities and more",
 };
@@ -184,9 +199,29 @@ export function MoreClient({
     }
   }
 
+  const sections = groups.map((group) => {
+    // Admin Tools sits at the end of the App group, for admins only.
+    let items = isAdmin && group.title === "App" ? [...group.items, adminItem] : group.items;
+    if (showGarmin && group.title === "Training") {
+      const at = items.findIndex((i) => i.label === "Progress") + 1;
+      items = [...items.slice(0, at), garminItem, ...items.slice(at)];
+    }
+    if (showAthlete && group.title === "Training") {
+      items = [...items, nutritionItem];
+    }
+    return { title: group.title, items };
+  });
+  const rows = sections.flatMap((s) => s.items.flatMap((i) => ("href" in i ? [i.href] : [])));
+  // The rows' own frame loads would go out before History's full load, so
+  // they are off while full loads run. Where full loads are off (Data Saver,
+  // 2G, 3G), the rows keep them, as before.
+  const fullLoads = fullLoadsAllowed();
+  const rest = [...rows.filter((href) => !MORE_FIRST.includes(href) && href !== GARMIN), ...(showGarmin ? [GARMIN] : [])];
+
   return (
     <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
-      <IdlePrefetch paths={MORE_NEXT} full={MORE_NEXT} />
+      <IdlePrefetch paths={MORE_FIRST} full={MORE_FIRST} startAfterMs={0} />
+      <IdlePrefetch paths={rest} full={rest} startAfterMs={REST_AFTER_MS} />
       <header className="flex-none px-4 pt-6 pb-4 border-b border-border">
         <h1 className="text-3xl font-bold tracking-tight">More</h1>
       </header>
@@ -211,20 +246,11 @@ export function MoreClient({
             </button>
           </div>
         )}
-        {groups.map((group) => {
-          // Admin Tools sits at the end of the App group, for admins only.
-          let items = isAdmin && group.title === "App" ? [...group.items, adminItem] : group.items;
-          if (showGarmin && group.title === "Training") {
-            const at = items.findIndex((i) => i.label === "Progress") + 1;
-            items = [...items.slice(0, at), garminItem, ...items.slice(at)];
-          }
-          if (showAthlete && group.title === "Training") {
-            items = [...items, nutritionItem];
-          }
+        {sections.map(({ title, items }) => {
           return (
-            <section key={group.title} className="pt-6">
+            <section key={title} className="pt-6">
               <h2 className="px-4 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {group.title}
+                {title}
               </h2>
               <div className="divide-y divide-border border-y border-border">
                 {items.map((item) => {
@@ -254,7 +280,7 @@ export function MoreClient({
                     </>
                   );
                   return "href" in item ? (
-                    <Link key={item.href} href={item.href} className={rowClass}>
+                    <Link key={item.href} href={item.href} prefetch={fullLoads ? false : null} className={rowClass}>
                       {content}
                     </Link>
                   ) : (

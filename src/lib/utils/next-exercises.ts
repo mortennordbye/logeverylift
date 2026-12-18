@@ -16,12 +16,14 @@ export function nextExercisesToOpen<T extends { sets: { id: number }[] }>(
 }
 
 /**
- * The set a lifter most likely opens next on an exercise screen: the first one
- * not logged yet, whose weight or reps they check before the lift. None when
+ * The sets a lifter most likely opens next on an exercise screen: the first
+ * ones not logged yet, whose weight or reps they check before the lift. Two,
+ * because the lifter can log one set and tap the next within a second, before
+ * a load started after the log could come in. Fewer near the end, none when
  * every set is logged.
  */
-export function nextSetToLog<S extends { id: number }>(sets: S[], completedSetIds: ReadonlySet<number>): S | undefined {
-  return sets.find((s) => !completedSetIds.has(s.id));
+export function nextSetsToLog<S extends { id: number }>(sets: S[], completedSetIds: ReadonlySet<number>, count = 2): S[] {
+  return sets.filter((s) => !completedSetIds.has(s.id)).slice(0, count);
 }
 
 /**
