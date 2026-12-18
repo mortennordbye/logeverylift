@@ -501,6 +501,10 @@ export type Frame = {
   layers: number;
   /** Set rows in the top layer. */
   rows: number;
+  /** Exercise rows of the workout list on screen, outside a page that is leaving. */
+  exercises: number;
+  /** The page's clock (`Date.now()`) at the frame. */
+  at: number;
   /** Loading skeletons (`data-skeleton`) on screen, outside a page that is leaving. */
   skeletons: number;
 };
@@ -524,6 +528,10 @@ export async function sampleFrames(page: Page): Promise<() => Promise<Frame[]>> 
         path: location.pathname,
         layers: layers.length,
         rows: top ? top.querySelectorAll('[data-testid="set-row"]').length : 0,
+        exercises: [...document.querySelectorAll('[data-testid="exercise-row"]')].filter(
+          (el) => el.getClientRects().length > 0 && !el.closest('.page-layer[data-slide^="out-"]'),
+        ).length,
+        at: Date.now(),
         skeletons: [...document.querySelectorAll("[data-skeleton]")].filter(
           (el) => !el.closest('.page-layer[data-slide^="out-"]'),
         ).length,

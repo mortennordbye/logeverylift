@@ -19,6 +19,7 @@ import { programStepsView } from "@/lib/program-steps-view";
 import { requireSession } from "@/lib/utils/session";
 import { notFound, redirect } from "next/navigation";
 import { finishedRideWorkout } from "@/lib/bike-exercise-view";
+import { workoutRow } from "@/lib/utils/workout-row";
 import { WorkoutSessionStart } from "./session-start";
 
 type Props = {
@@ -74,18 +75,13 @@ export default async function WorkoutSessionPage({ params, searchParams }: Props
     ? formatPeriodizationSummary(periodization)
     : null;
 
-  const exercises = program.programExercises.map((pe) => ({
-    id: pe.id,
-    name: pe.exercise.name,
-    exerciseId: pe.exercise.id,
-    isTimed: pe.exercise.isTimed,
-    isRunning: pe.exercise.name === "Running" || pe.exercise.discipline != null,
-    discipline: pe.exercise.discipline,
-    sets: pe.programSets,
-    stepSummary: steps?.summaries.get(pe.id) ?? null,
-    // A ride or a run (docs/plans/bike-ride-logger.md, docs/plans/run-logger.md): the ring opens the exercise screen.
-    opensExercise: endurance && (pe.exercise.discipline === "bike" || pe.exercise.discipline === "run") && pe.programSets.some((s) => s.stepKind != null),
-  }));
+  const exercises = program.programExercises.map((pe) =>
+    workoutRow(pe.id, pe.exercise, pe.programSets, {
+      stepSummary: steps?.summaries.get(pe.id) ?? null,
+      // A ride or a run (docs/plans/bike-ride-logger.md, docs/plans/run-logger.md): the ring opens the exercise screen.
+      opensExercise: endurance && (pe.exercise.discipline === "bike" || pe.exercise.discipline === "run") && pe.programSets.some((s) => s.stepKind != null),
+    }),
+  );
 
   // A program of only rides and runs whose newest one is in a finished workout of today starts no new, empty
   // workout: each exercise shows its summary with Ride again or Run again. A planned session or a make-up
