@@ -3,7 +3,7 @@
 ## Why
 - **Empty workout:** you can only start a workout from a program (`NewWorkoutClient.tsx`).
   Strong and Hevy users expect "start empty, add exercises as you go".
-- **Swap:** adding an exercise mid-workout calls `addExerciseToProgram`
+- **Swap:** adding an exercise mid-workout calls `addExerciseToWorkout`
   (`src/lib/actions/programs.ts`), which changes the program for good. There's no "just for
   today" option and no "replace this exercise" when a machine is taken.
 

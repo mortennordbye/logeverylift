@@ -1,4 +1,4 @@
-// Journeys of a strength workout: log a set, Back to the list, open the next set's editor, finish.
+// Journeys of a strength workout: log a set, Back to the list, open the next set's editor, finish, add an exercise.
 // Data: scripts/seed-showcase-demo.ts (upper/lower programs). Run: pnpm journeys workout --seed --base <url>
 // The shots "at the tap" are taken as the new screen comes, during its slide, to show whether it opens on its skeleton.
 import type { Ctx, JourneySet } from "./types";
@@ -42,12 +42,13 @@ const set: JourneySet = {
     { id: 1, title: "Log a set and go Back", summary: "The workout list, the first exercise, set 1 logged, Back to the list." },
     { id: 2, title: "The next set's editor", summary: "The exercise with set 1 logged, a tap on set 2, its editor, Back." },
     { id: 3, title: "Finish", summary: "Every set logged, Finished, the summary, Save." },
+    { id: 4, title: "Add an exercise", summary: "A new workout, the + sheet, Add exercise, an exercise picked, back on the list with it." },
   ],
   flows: [
     {
       name: "workout",
       account: "showcase",
-      journeys: [1, 2, 3],
+      journeys: [1, 2, 3, 4],
       async run(ctx: Ctx) {
         const { page, step, shot, settle } = ctx;
         await step("J1 list", async () => {
@@ -121,6 +122,35 @@ const set: JourneySet = {
           await page.waitForURL((u) => u.pathname === "/");
           await settle();
           await shot(3, 5, "home", "Home after the save");
+        });
+        await step("J4 sheet", async () => {
+          await openWorkout(ctx);
+          // A look at the screen: the early loads come in.
+          await settle(3000);
+          await page.getByRole("button", { name: "Workout actions" }).click();
+          await page.getByRole("link", { name: "Add Exercise" }).waitFor();
+          await settle(300);
+          await shot(4, 1, "sheet", "The + sheet on the workout list");
+        });
+        await step("J4 add", async () => {
+          await page.getByRole("link", { name: "Add Exercise" }).click();
+          await page.waitForURL(/\/workout\/add-exercise$/);
+          await shot(4, 2, "add-at-tap", "Add Exercise, at the tap: the list of exercises slides in", { raw: true });
+          await page.getByRole("listitem").first().waitFor();
+          await settle();
+          await shot(4, 3, "add", "The Add Exercise screen");
+        });
+        await step("J4 picked", async () => {
+          const have = await page.getByTestId("exercise-row").evaluateAll((els) => els.map((el) => el.querySelector("p")?.textContent ?? ""));
+          const listed = await page.getByRole("listitem").locator("span:first-child").allInnerTexts();
+          const name = listed.find((n) => !have.includes(n));
+          if (!name) throw new Error("every exercise is in the workout already");
+          await page.getByRole("listitem").filter({ hasText: name }).getByRole("button").click();
+          await page.waitForURL((u) => u.pathname.endsWith("/workout"));
+          await shot(4, 4, "picked-at-tap", `${name} picked, at the return: the list slides in with it`, { raw: true });
+          await page.getByTestId("exercise-row").filter({ hasText: name }).filter({ visible: true }).waitFor();
+          await settle();
+          await shot(4, 5, "list", `The workout list with ${name} last`);
         });
       },
     },

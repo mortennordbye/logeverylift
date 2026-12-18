@@ -11,31 +11,17 @@ import { callAction } from "@/lib/utils/stale-bundle";
 import type { ExerciseInsight, WorkoutInsight } from "@/lib/actions/workout-sets";
 import { formatTime, formatDateShort } from "@/lib/utils/format";
 import { allSetsLogged, nextExercisesToOpen } from "@/lib/utils/next-exercises";
-import type { Discipline } from "@/lib/utils/discipline";
 import {
     removeExerciseFromProgram,
     reorderProgramExercises,
 } from "@/lib/actions/programs";
-import type { ProgramSet } from "@/types/workout";
+import { clearAddedRows, useAddedRows } from "@/lib/utils/added-rows";
+import { type WorkoutRow, withAdded } from "@/lib/utils/workout-row";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-
-type Exercise = {
-  id: number;
-  exerciseId: number;
-  name: string;
-  sets: ProgramSet[];
-  isTimed?: boolean;
-  isRunning?: boolean;
-  discipline?: Discipline | null;
-  /** A structured endurance exercise's steps in one line (docs/plans/one-program-model.md). */
-  stepSummary?: string | null;
-  /** A ride's bike exercise: the ring opens it (docs/plans/bike-ride-logger.md). */
-  opensExercise?: boolean;
-};
 
 const NO_SETS: ReadonlySet<number> = new Set();
 
@@ -70,7 +56,7 @@ const EXERCISE_INSIGHT_ICON: Record<ExerciseInsight["status"], string> = {
 type Props = {
   programId: number;
   programName: string;
-  exercises: Exercise[];
+  exercises: WorkoutRow[];
   lastSession?: LastSession | null;
   insight?: WorkoutInsight | null;
   periodization?: { headline: string; note: string } | null;
@@ -123,7 +109,21 @@ export function WorkoutSessionClient({
 
   const [showActionSheet, setShowActionSheet] = useState(false);
   const [showFinishConfirm, setShowFinishConfirm] = useState(false);
-  const [exercises, setExercises] = useState(initial);
+  const [held, setExercises] = useState(initial);
+  // An exercise just added from the Add exercise screen shows from the first
+  // frame, before the list takes it in below (src/lib/utils/added-rows.ts).
+  const added = useAddedRows(programId);
+  const exercises = withAdded(held, added);
+  useEffect(() => {
+    if (added.length === 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- takes in the rows the Add screen handed over; they already show through `added`, so the screen does not change
+    setExercises((prev) => withAdded(prev, added));
+    clearAddedRows(programId);
+    // The Add screen saved without revalidating, so this page came from the
+    // router's copy from before the add, and the router still holds other
+    // pages without the exercise. The refresh fetches this page and drops them.
+    if (added.some((a) => !initial.some((e) => e.id === a.id))) router.refresh();
+  }, [added, initial, programId, router]);
   const { showToast } = useToast();
   const [noteDismissed, setNoteDismissed] = useState(false);
   const exercisePath = (id: number) => `/programs/${programId}/workout/exercises/${id}`;
@@ -132,6 +132,14 @@ export function WorkoutSessionClient({
   // Once every set is logged, Finish is the next tap: its screen loads in full
   // too, so it opens with no skeleton.
   const finishNext = allSetsLogged(exercises, completedSetIds) ? [finishPath] : [];
+  const addPath = `/programs/${programId}/workout/add-exercise`;
+  const [nextUp, afterThat] = nextExercisesToOpen(exercises, completedSetIds).map((e) => exercisePath(e.id));
+  // At most 3 full loads, likeliest tap first: the next exercise, Finish once
+  // every set is logged, then Add exercise, a rare tap whose screen took
+  // 667 ms to come on the owner's phone. The exercise after the next comes
+  // last: before Finish is due there is room for all three, and once it is
+  // due, the exercises left are those with no sets.
+  const full = [nextUp, ...finishNext, addPath, afterThat].filter((p) => p !== undefined).slice(0, 3);
 
   // Both edits show at once and save behind. If the save fails, put back the
   // list the server sent rather than leave the screen showing a change the
@@ -165,12 +173,9 @@ export function WorkoutSessionClient({
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden">
       {/* Warm the per-exercise routes. From this screen the next tap is almost
           always one of these rows, and nothing prefetched them before — the
-          dashboard CTA only prefetched the workout route itself. The next
-          exercises come in full, so they open with their sets. */}
-      <IdlePrefetch
-        paths={[...exercises.map((e) => exercisePath(e.id)), ...finishNext]}
-        full={[...nextExercisesToOpen(exercises, completedSetIds).map((e) => exercisePath(e.id)), ...finishNext]}
-      />
+          dashboard CTA only prefetched the workout route itself. The routes
+          in `full` come in full, so they open with their content. */}
+      <IdlePrefetch paths={[...exercises.map((e) => exercisePath(e.id)), ...finishNext, addPath]} full={full} />
       {/* Header */}
       {/* Fixed-width side slots. With justify-between the title was positioned
           by whatever the sides happened to measure, so it sat 4px off centre and

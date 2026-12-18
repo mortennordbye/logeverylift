@@ -1,7 +1,9 @@
 "use client";
 
-import { addExerciseToProgram } from "@/lib/actions/programs";
+import { addExerciseToWorkout } from "@/lib/actions/programs";
+import { addToWorkoutList } from "@/lib/utils/added-rows";
 import { callAction } from "@/lib/utils/stale-bundle";
+import { workoutRow } from "@/lib/utils/workout-row";
 import type { Exercise } from "@/types/workout";
 import { useBack, useReturnTo } from "@/components/ui/BackLink";
 import { ChevronLeft, Search } from "lucide-react";
@@ -28,13 +30,17 @@ export function WorkoutAddExerciseClient({ programId, exercises }: Props) {
       )
     : exercises;
 
-  async function handleSelect(exerciseId: number) {
+  // The save keeps the router's pages, the workout this screen steps back to
+  // included. The new row goes to the workout list, which shows it from its
+  // first frame and then refreshes from the server (addExerciseToWorkout).
+  async function handleSelect(exercise: Exercise) {
     setLoading(true);
-    const result = await callAction(addExerciseToProgram({ programId, exerciseId }));
+    const result = await callAction(addExerciseToWorkout({ programId, exerciseId: exercise.id }));
     if (!result.success) {
       setLoading(false);
       return;
     }
+    addToWorkoutList(programId, workoutRow(result.data.id, exercise, []));
     returnTo(workout);
   }
 
@@ -83,7 +89,7 @@ export function WorkoutAddExerciseClient({ programId, exercises }: Props) {
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => handleSelect(ex.id)}
+                  onClick={() => handleSelect(ex)}
                   className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-card active:bg-muted/50 transition-colors text-left disabled:opacity-50 min-h-[44px]"
                 >
                   <span className="text-sm font-medium">{ex.name}</span>

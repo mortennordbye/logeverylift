@@ -282,6 +282,31 @@ export async function addExerciseToProgram(
   data: unknown,
 ): Promise<ActionResult<ProgramExercise>> {
   const auth = await requireSession();
+  return addProgramExercise(auth.user.id, data, true);
+}
+
+/**
+ * `addExerciseToProgram` for the Add exercise screen of a workout: the same
+ * write, with no revalidation. A Server Action that revalidates makes the
+ * router drop every page it holds, the workout page the screen steps back to
+ * included, which then showed its skeleton while it was fetched again. The
+ * screen hands the new row to the workout list instead, and the workout
+ * refreshes from the server once it shows (`addToWorkoutList` in
+ * src/lib/utils/added-rows.ts, WorkoutSessionClient). That refresh drops every
+ * other page the router holds, so none shows the program without the exercise.
+ */
+export async function addExerciseToWorkout(
+  data: unknown,
+): Promise<ActionResult<ProgramExercise>> {
+  const auth = await requireSession();
+  return addProgramExercise(auth.user.id, data, false);
+}
+
+async function addProgramExercise(
+  userId: string,
+  data: unknown,
+  revalidate: boolean,
+): Promise<ActionResult<ProgramExercise>> {
   try {
     const validation = addExerciseToProgramSchema.safeParse(data);
     if (!validation.success) {
@@ -289,7 +314,7 @@ export async function addExerciseToProgram(
     }
     const programId = validation.data.programId;
 
-    const done = await writeProgram(auth.user.id, programId, async (tx) => {
+    const done = await writeProgram(userId, programId, async (tx) => {
       // Place at end if no orderIndex given
       if (validation.data.orderIndex === undefined) {
         const existing = await tx
@@ -306,11 +331,13 @@ export async function addExerciseToProgram(
     });
     if (!done) return { success: false, error: "Program not found" };
 
-    revalidatePath(`/programs/${programId}`);
-    revalidatePath(`/programs/${programId}/workout`);
+    if (revalidate) {
+      revalidatePath(`/programs/${programId}`);
+      revalidatePath(`/programs/${programId}/workout`);
+    }
     return { success: true, data: done.result };
   } catch (err) {
-    console.error("[addExerciseToProgram] failed", err);
+    console.error(revalidate ? "[addExerciseToProgram] failed" : "[addExerciseToWorkout] failed", err);
     return { success: false, error: "Failed to add exercise" };
   }
 }
