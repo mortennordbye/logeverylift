@@ -68,7 +68,7 @@ import { rideStepSnapshot, sessionRide } from "@/lib/ride-plan-db";
 import { serverBeltResults } from "@/lib/run-belt-results";
 import { WORKOUT_LIMITS } from "@/lib/utils/workout-steps";
 import { and, asc, desc, eq, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 
 /**
@@ -313,6 +313,40 @@ async function typedOverBelt(sessionId: number, programSetId: number, sources: P
   return new Set(belt.filter((k) => stored?.sources?.[k] === "typed"));
 }
 
+/** The exercise's discipline (swim, bike, run), null for a strength exercise. */
+async function exerciseDiscipline(exerciseId: number): Promise<string | null> {
+  const [row] = await db.select({ discipline: exercises.discipline }).from(exercises).where(eq(exercises.id, exerciseId));
+  return row?.discipline ?? null;
+}
+
+/**
+ * Whether a set write leaves every screen the router holds in full as it was,
+ * so the action can refresh() instead of revalidating.
+ *
+ * Any revalidation in a Server Action makes the router drop every page it has
+ * prefetched (invalidateEntirePrefetchCache in next's server-action-reducer.js,
+ * for `x-action-revalidated: 1`), so after each set the phone fetched the next
+ * exercises and the tab pages again. refresh() (`x-action-revalidated: 2`)
+ * re-renders the page on screen and drops the pages the user saw (the BFCache:
+ * home, history, metrics, opened by Back or a tap), but keeps the prefetches.
+ * A prefetch made before the write then opens as it was before it.
+ *
+ * That is safe only when no prefetched page reads what the write changed.
+ * During a workout the router prefetches in full the workout list, its
+ * exercises and set pages, and the tab pages (Plan, Programs, More). For a
+ * strength set of an open workout that changed no record, none of them reads
+ * it: the sets on screen come from the workout's client state, and history,
+ * metrics, home and the plan read finished workouts only. So the other writes
+ * still revalidate:
+ * - a set of a finished workout (history, metrics and home read it),
+ * - a set of a ride, run or swim (their screens read their sets),
+ * - a write that changed records (the workout's insight, home and the
+ *   Records tab read them).
+ */
+function keepsPrefetches(w: { sessionCompleted: boolean; discipline: string | null; recordsChanged: boolean }): boolean {
+  return !w.sessionCompleted && w.discipline == null && !w.recordsChanged;
+}
+
 /**
  * Log a workout set
  *
@@ -387,7 +421,12 @@ export async function logWorkoutSet(
 
     // Verify the session belongs to the authenticated user
     const [session] = await db
-      .select({ userId: workoutSessions.userId, programId: workoutSessions.programId, startTime: workoutSessions.startTime })
+      .select({
+        userId: workoutSessions.userId,
+        programId: workoutSessions.programId,
+        startTime: workoutSessions.startTime,
+        isCompleted: workoutSessions.isCompleted,
+      })
       .from(workoutSessions)
       .where(eq(workoutSessions.id, sessionId))
       .limit(1);
@@ -526,7 +565,7 @@ export async function logWorkoutSet(
     };
     // One transaction for the row and the records it earns, under a per-user,
     // per-exercise lock (lockRecords).
-    const { set, newPRs } = await db.transaction(async (tx) => {
+    const { set, newPRs, recordsChanged } = await db.transaction(async (tx) => {
       await lockRecords(tx, auth.user.id, exerciseId);
       // A bulk log (the workout list's ring) leaves a ride's step or typed results as they are.
       if (bulk && setValues.programSetId != null) {
@@ -534,7 +573,7 @@ export async function logWorkoutSet(
           .select()
           .from(workoutSets)
           .where(and(eq(workoutSets.sessionId, sessionId), eq(workoutSets.programSetId, setValues.programSetId), or(isNotNull(workoutSets.stepStatus), isNotNull(workoutSets.sources))));
-        if (kept) return { set: kept, newPRs: [] };
+        if (kept) return { set: kept, newPRs: [], recordsChanged: false };
       }
       // A treadmill step's belt numbers are the server's timeline's, whichever
       // write lands last: a step save queued offline can reach the server after
@@ -608,7 +647,7 @@ export async function logWorkoutSet(
           await rebuildPRsFrom(sp, auth.user.id, exerciseId, session.startTime);
           return [];
         });
-        return { set, newPRs: [] };
+        return { set, newPRs: [], recordsChanged: true };
       }
 
       // A re-log of a set with later sets or records after it (correcting set 1
@@ -620,13 +659,13 @@ export async function logWorkoutSet(
           await rebuildPRsFrom(sp, auth.user.id, exerciseId, set.createdAt);
           return [];
         });
-        return { set, newPRs: [] };
+        return { set, newPRs: [], recordsChanged: true };
       }
 
       // A re-log replaces the set's values, so the records the old values earned
       // go first. Otherwise correcting a mistyped 200 kg to 100 kg left the 200 kg
       // record standing, and nothing would ever beat it.
-      await rollbackPRsForSet(tx, auth.user.id, set.id);
+      const rolledBack = await rollbackPRsForSet(tx, auth.user.id, set.id);
 
       // PR Detection: check for new records using the authenticated user's ID
       const newPRs: PRResult[] = [];
@@ -659,13 +698,9 @@ export async function logWorkoutSet(
           at: set.createdAt,
         })));
       }
-      return { set, newPRs };
+      return { set, newPRs, recordsChanged: rolledBack || newPRs.length > 0 };
     });
 
-    // `/workout/[sessionId]` is not a route; the screen this write affects is
-    // /programs/[id]/workout (and its exercise subtree, covered by the layout
-    // segment). Without this the router cache served up-to-30s-stale insight
-    // and suggestions after logging a set.
     // A ride logged by hand: once every step it would ride is in, the steps a
     // repeat drops are logged as not done (docs/plans/bike-ride-logger.md, 4.4).
     if (rideWrite && setValues.programExerciseId != null) {
@@ -676,10 +711,16 @@ export async function logWorkoutSet(
       }
     }
 
-    if (session.programId != null) {
-      revalidatePath(`/programs/${session.programId}/workout`, "layout");
+    if (keepsPrefetches({ sessionCompleted: session.isCompleted, discipline: exercise.discipline, recordsChanged })) {
+      refresh();
+    } else {
+      // The screen this write affects is /programs/[id]/workout (and its
+      // exercise subtree, covered by the layout segment).
+      if (session.programId != null) {
+        revalidatePath(`/programs/${session.programId}/workout`, "layout");
+      }
+      revalidatePath("/history");
     }
-    revalidatePath("/history");
 
     return {
       success: true,
@@ -724,7 +765,7 @@ export async function unlogWorkoutSet(
 
   try {
     const [session] = await db
-      .select({ userId: workoutSessions.userId, programId: workoutSessions.programId })
+      .select({ userId: workoutSessions.userId, programId: workoutSessions.programId, isCompleted: workoutSessions.isCompleted })
       .from(workoutSessions)
       .where(eq(workoutSessions.id, sessionId))
       .limit(1);
@@ -747,7 +788,7 @@ export async function unlogWorkoutSet(
       return { success: false, error: resolved.error };
     }
 
-    await db.transaction(async (tx) => {
+    const recordsChanged = await db.transaction(async (tx) => {
       await lockRecords(tx, auth.user.id, exerciseId);
       const [existing] = await tx
         .select({ id: workoutSets.id, createdAt: workoutSets.createdAt, stepStatus: workoutSets.stepStatus, sources: workoutSets.sources })
@@ -756,24 +797,29 @@ export async function unlogWorkoutSet(
         .limit(1);
 
       // A bulk un-log (the workout list's ring) leaves a ride's step or typed results.
-      if (existing && bulk && (existing.stepStatus != null || existing.sources != null)) return;
+      if (existing && bulk && (existing.stepStatus != null || existing.sources != null)) return false;
 
       // Already absent — the user un-logged a set that never reached the server
       // (offline queue, failed write). Nothing to do, and reporting success keeps
       // the replay queue from looping.
-      if (!existing) return;
+      if (!existing) return false;
 
       // As for a re-log: with later history the chain is rebuilt without it.
       if (await hasLaterHistory(tx, auth.user.id, exerciseId, existing)) {
         await tx.delete(workoutSets).where(eq(workoutSets.id, existing.id));
         await rebuildPRsFrom(tx, auth.user.id, exerciseId, existing.createdAt);
-        return;
+        return true;
       }
-      await rollbackPRsForSet(tx, auth.user.id, existing.id);
+      const rolledBack = await rollbackPRsForSet(tx, auth.user.id, existing.id);
       await tx.delete(workoutSets).where(eq(workoutSets.id, existing.id));
+      return rolledBack;
     });
 
-    revalidatePath("/history");
+    if (keepsPrefetches({ sessionCompleted: session.isCompleted, discipline: await exerciseDiscipline(exerciseId), recordsChanged })) {
+      refresh();
+    } else {
+      revalidatePath("/history");
+    }
 
     return { success: true, data: undefined };
   } catch (error) {
@@ -1340,7 +1386,7 @@ export async function updateWorkoutSetNotes(
     }
     // Verify the session belongs to the user before touching anything
     const [session] = await db
-      .select({ userId: workoutSessions.userId, programId: workoutSessions.programId })
+      .select({ userId: workoutSessions.userId, programId: workoutSessions.programId, isCompleted: workoutSessions.isCompleted })
       .from(workoutSessions)
       .where(eq(workoutSessions.id, data.sessionId))
       .limit(1);
@@ -1370,7 +1416,11 @@ export async function updateWorkoutSetNotes(
           setRowKey(resolved.slot, data.exerciseId, data.setNumber),
         ),
       );
-    revalidatePath(`/history`);
+    if (keepsPrefetches({ sessionCompleted: session.isCompleted, discipline: await exerciseDiscipline(data.exerciseId), recordsChanged: false })) {
+      refresh();
+    } else {
+      revalidatePath(`/history`);
+    }
     return { success: true, data: undefined };
   } catch (e) {
     console.error("[updateWorkoutSetNotes] failed", e);
