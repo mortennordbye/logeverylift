@@ -10,7 +10,7 @@ import { exercises, garminDailyMetrics, programExercises, programSets, trainingC
 import { userToday } from "@/lib/user-settings";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import { liveCycles, liveProgramExercises, liveProgramSets, livePrograms } from "@/lib/plan-live";
-import { planWrite, startDueScheduledCycle, type PlanWriteContext } from "@/lib/plan-revisions";
+import { activeOrDueCycle, planWrite, startDueScheduledCycle, type PlanWriteContext } from "@/lib/plan-revisions";
 import { NO_OVERRIDE, limitContext, withLimits } from "@/lib/training-limits";
 import { programs } from "@/db/schema";
 import { cycleWeek, parseDateStr, toDateStr } from "@/lib/utils/cycle-position";
@@ -28,7 +28,7 @@ import {
   type TrainingGoal,
   type WearableSignals,
 } from "@/lib/utils/periodization";
-import { and, asc, eq, gt, gte, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 
 /**
  * A set is periodized when it carries either peak anchor. Shared by the sync and
@@ -45,14 +45,16 @@ export const hasPeakAnchor = or(
  * completes it), or when the week is already synced, which is one indexed read.
  */
 export async function syncDueCycle(userId: string): Promise<void> {
-  // A block scheduled to start today (or earlier) starts first.
-  await startDueScheduledCycle(userId);
-  const cycle = await db.query.trainingCycles.findFirst({
-    where: and(eq(trainingCycles.userId, userId), eq(trainingCycles.status, "active"), liveCycles),
-    with: { slots: true },
-  });
-  if (!cycle?.startDate) return;
   const today = await userToday(userId);
+  const read = (where: SQL | undefined) => db.query.trainingCycles.findMany({ where: and(where, liveCycles), with: { slots: true } });
+  const first = await read(activeOrDueCycle(userId, toDateStr(today)));
+  let cycle = first.find((c) => c.status === "active");
+  // A block scheduled to start today (or earlier) starts first.
+  if (first.some((c) => c.status === "draft")) {
+    await startDueScheduledCycle(userId);
+    [cycle] = await read(and(eq(trainingCycles.userId, userId), eq(trainingCycles.status, "active")));
+  }
+  if (!cycle?.startDate) return;
   const { currentWeek, isOver } = cycleWeek(parseDateStr(cycle.startDate), cycle.durationWeeks, today, cycle.durationDays);
   if (!isOver && cycle.lastSyncedWeek !== currentWeek) {
     await syncPeriodizedTargets(cycle.id, userId, cycle.slots, currentWeek, cycle.durationWeeks, cycle.goal, cycle.athleteLevel);

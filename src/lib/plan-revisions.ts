@@ -1119,6 +1119,26 @@ export async function settleSeason(w: PlanWriteSession, seasonId: number) {
   await chainSeason(w, seasonId);
 }
 
+/** A draft of the user whose scheduled start has come: the cycles startDueScheduledCycle starts. */
+function dueDraft(userId: string, today: string) {
+  return and(
+    eq(trainingCycles.userId, userId),
+    eq(trainingCycles.status, "draft"),
+    isNull(trainingCycles.deletedAt),
+    isNotNull(trainingCycles.scheduledStartDate),
+    lte(trainingCycles.scheduledStartDate, today),
+  );
+}
+
+/**
+ * The user's active cycle or a due draft. A page that reads the active cycle
+ * reads with this, and runs startDueScheduledCycle (then reads again) only
+ * when a due draft came back: one round trip, not two, on a normal day.
+ */
+export function activeOrDueCycle(userId: string, today: string) {
+  return or(and(eq(trainingCycles.userId, userId), eq(trainingCycles.status, "active"), isNull(trainingCycles.deletedAt)), dueDraft(userId, today));
+}
+
 /**
  * Start the user's scheduled cycle once its day has come: it becomes active
  * with that day as its start, and any other active cycle completes. Called
@@ -1131,15 +1151,7 @@ async function startOneDueCycle(userId: string): Promise<boolean> {
   const [due] = await db
     .select({ id: trainingCycles.id, day: trainingCycles.scheduledStartDate })
     .from(trainingCycles)
-    .where(
-      and(
-        eq(trainingCycles.userId, userId),
-        eq(trainingCycles.status, "draft"),
-        isNull(trainingCycles.deletedAt),
-        isNotNull(trainingCycles.scheduledStartDate),
-        lte(trainingCycles.scheduledStartDate, today),
-      ),
-    )
+    .where(dueDraft(userId, today))
     .orderBy(desc(trainingCycles.scheduledStartDate))
     .limit(1);
   if (!due?.day) return false;

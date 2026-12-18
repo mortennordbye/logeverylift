@@ -1326,45 +1326,50 @@ export async function getExerciseHistory(
 ): Promise<ActionResult<ExerciseHistorySession[]>> {
   const auth = await requireSession();
   try {
-    const sessions = await db
-      .selectDistinct({ id: workoutSessions.id, date: workoutSessions.date })
-      .from(workoutSessions)
-      .innerJoin(workoutSets, eq(workoutSets.sessionId, workoutSessions.id))
-      .where(
-        and(
-          eq(workoutSessions.userId, auth.user.id),
-          eq(workoutSessions.isCompleted, true),
-          eq(workoutSets.exerciseId, exerciseId),
-        ),
-      )
-      .orderBy(desc(workoutSessions.date), desc(workoutSessions.id))
-      .limit(20);
+    const recentSessions = () =>
+      db
+        .selectDistinct({ id: workoutSessions.id, date: workoutSessions.date })
+        .from(workoutSessions)
+        .innerJoin(workoutSets, eq(workoutSets.sessionId, workoutSessions.id))
+        .where(
+          and(
+            eq(workoutSessions.userId, auth.user.id),
+            eq(workoutSessions.isCompleted, true),
+            eq(workoutSets.exerciseId, exerciseId),
+          ),
+        )
+        .orderBy(desc(workoutSessions.date), desc(workoutSessions.id))
+        .limit(20);
+    const recent = recentSessions().as("recent");
+    // The sets read takes the same sessions as a subquery (already the
+    // user's own), so both run at once.
+    const [sessions, sets] = await Promise.all([
+      recentSessions(),
+      db
+        .select({
+          id: workoutSets.id,
+          sessionId: workoutSets.sessionId,
+          setNumber: workoutSets.setNumber,
+          setType: workoutSets.setType,
+          actualReps: workoutSets.actualReps,
+          weightKg: workoutSets.weightKg,
+          durationSeconds: workoutSets.durationSeconds,
+          distanceMeters: workoutSets.distanceMeters,
+          rir: workoutSets.rir,
+          rpe: workoutSets.rpe,
+          isFailed: workoutSets.isFailed,
+          notes: workoutSets.notes,
+        })
+        .from(workoutSets)
+        .where(
+          and(
+            inArray(workoutSets.sessionId, db.select({ id: recent.id }).from(recent)),
+            eq(workoutSets.exerciseId, exerciseId),
+          ),
+        )
+        .orderBy(asc(workoutSets.setNumber), asc(workoutSets.id)),
+    ]);
     if (sessions.length === 0) return { success: true, data: [] };
-
-    // Scoped to the sessions above, which are already the user's own.
-    const sets = await db
-      .select({
-        id: workoutSets.id,
-        sessionId: workoutSets.sessionId,
-        setNumber: workoutSets.setNumber,
-        setType: workoutSets.setType,
-        actualReps: workoutSets.actualReps,
-        weightKg: workoutSets.weightKg,
-        durationSeconds: workoutSets.durationSeconds,
-        distanceMeters: workoutSets.distanceMeters,
-        rir: workoutSets.rir,
-        rpe: workoutSets.rpe,
-        isFailed: workoutSets.isFailed,
-        notes: workoutSets.notes,
-      })
-      .from(workoutSets)
-      .where(
-        and(
-          inArray(workoutSets.sessionId, sessions.map((s) => s.id)),
-          eq(workoutSets.exerciseId, exerciseId),
-        ),
-      )
-      .orderBy(asc(workoutSets.setNumber), asc(workoutSets.id));
 
     return {
       success: true,

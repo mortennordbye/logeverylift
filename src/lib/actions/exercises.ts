@@ -212,12 +212,15 @@ export async function getExerciseWithNote(
 ): Promise<ActionResult<{ exercise: Exercise; note: string | null }>> {
   const auth = await requireSession();
   try {
-    const exercise = await findVisibleExercise(exerciseId, auth.user.id);
+    // The note read is the caller's own row, so it runs with the visibility check.
+    const [exercise, [row]] = await Promise.all([
+      findVisibleExercise(exerciseId, auth.user.id),
+      db
+        .select({ note: exerciseNotes.note })
+        .from(exerciseNotes)
+        .where(and(eq(exerciseNotes.userId, auth.user.id), eq(exerciseNotes.exerciseId, exerciseId))),
+    ]);
     if (!exercise) return { success: false, error: "Not found" };
-    const [row] = await db
-      .select({ note: exerciseNotes.note })
-      .from(exerciseNotes)
-      .where(and(eq(exerciseNotes.userId, auth.user.id), eq(exerciseNotes.exerciseId, exerciseId)));
     return { success: true, data: { exercise, note: row?.note ?? null } };
   } catch (error) {
     console.error("[getExerciseWithNote] failed", { exerciseId }, error);

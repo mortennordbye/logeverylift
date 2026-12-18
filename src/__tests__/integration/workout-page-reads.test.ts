@@ -154,7 +154,10 @@ describe("progressiveSuggestionsFor", () => {
  * counted as home-queries.test.ts counts them. Under Vitest React's cache() does
  * not dedupe, so these are for comparison, not the production number. Before
  * the insight read its own cycle week and the suggestions ran their reads
- * together, the counts were 62, 42 and 54.
+ * together, the counts were 62, 42 and 54. Then 46, 40 and 52, before the
+ * weekly sync's active cycle read also took a due draft (`activeOrDueCycle`
+ * in src/lib/plan-revisions.ts) and a cycle with its dated sessions stopped
+ * checking for them.
  */
 async function countPage(id = programId): Promise<number> {
   const query = vi.spyOn(pool, "query");
@@ -171,12 +174,12 @@ describe("statements per workout page render", () => {
     await cycle({ startDate: "2026-11-02", durationWeeks: 4 });
     await clearedHistory();
     await countPage();
-    expect(await countPage()).toBe(46);
+    expect(await countPage()).toBe(42);
   });
 
   it("lifter with no cycle", async () => {
     await clearedHistory();
-    expect(await countPage()).toBe(40);
+    expect(await countPage()).toBe(38);
   });
 
   it("endurance user on a run program", async () => {
@@ -184,6 +187,6 @@ describe("statements per workout page render", () => {
     const runEx = (await createExercise({ name: "Run", category: "cardio", discipline: "run" })).id;
     const run = { v: 1, sport: "run", name: "Run", steps: [{ type: "work", end: { type: "time", seconds: 1800 } }] };
     const runProgram = (await createStepProgram(me, runEx, run)).program.id;
-    expect(await countPage(runProgram)).toBe(52);
+    expect(await countPage(runProgram)).toBe(50);
   });
 });

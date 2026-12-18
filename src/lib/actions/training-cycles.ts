@@ -20,8 +20,8 @@ import { insertAutoSessions } from "@/lib/auto-sessions";
 import { declineDay, removeSlotInTx, rotationOverrides, skipAutoDay, upsertSlotInTx, weekdayToday } from "@/lib/planned-sessions";
 import { enduranceEnabledFor } from "@/lib/endurance";
 import { liveCycles, liveProgramExercises, liveProgramSets, livePrograms, liveSlotProgram } from "@/lib/plan-live";
-import { OpenWorkoutError, PlanConflictError, PlanNotFoundError, PlanStateError, activateCycle, deleteCycles, liveSeasonId, planWrite, scheduleCycle, startDueScheduledCycle, type Tx } from "@/lib/plan-revisions";
-import { userToday } from "@/lib/user-settings";
+import { OpenWorkoutError, PlanConflictError, PlanNotFoundError, PlanStateError, activateCycle, deleteCycles, liveSeasonId, planWrite, scheduleCycle, startDueScheduledCycle, activeOrDueCycle, type Tx } from "@/lib/plan-revisions";
+import { getUserRow, userToday } from "@/lib/user-settings";
 import { ForbiddenError, assertOwner, requireSession } from "@/lib/utils/session";
 import {
   createTrainingCycleSchema,
@@ -50,7 +50,7 @@ import {
   toDateStr,
 } from "@/lib/utils/cycle-position";
 import { MAX_SCHEDULE_DAYS, startDayProblem } from "@/lib/utils/cycle-start";
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, type SQL } from "drizzle-orm";
 import { SEASON_CYCLE_LENGTH, SEASON_CYCLE_RACE } from "@/lib/utils/seasons";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -152,32 +152,34 @@ export async function getActiveCycleForUser(): Promise<ActionResult<ActiveCycleI
   const auth = await requireSession();
   const userId = auth.user.id;
   try {
-    // A block scheduled to start today (or earlier) becomes the active one
-    // first, completing the old block then (docs/plans/ai-coach.md, decision 7).
-    await startDueScheduledCycle(userId);
-    const cycle = await db.query.trainingCycles.findFirst({
-      where: and(
-        eq(trainingCycles.userId, userId),
-        eq(trainingCycles.status, "active"),
-        liveCycles,
-      ),
-      with: {
-        slots: {
-          orderBy: (s, { asc }) => [asc(s.dayOfWeek), asc(s.orderIndex)],
-          with: {
-            program: true,
+    // Today in the user's zone (src/lib/utils/user-date.ts), not the server's.
+    const today = await userToday(userId);
+    const readActive = (where: SQL | undefined) =>
+      db.query.trainingCycles.findMany({
+        where: and(where, liveCycles),
+        with: {
+          slots: {
+            orderBy: (s, { asc }) => [asc(s.dayOfWeek), asc(s.orderIndex)],
+            with: {
+              program: true,
+            },
           },
         },
-      },
-    });
+      });
+    const first = await readActive(activeOrDueCycle(userId, toDateStr(today)));
+    let cycle = first.find((c) => c.status === "active");
+    // A block scheduled to start today (or earlier) becomes the active one
+    // first, completing the old block then (docs/plans/ai-coach.md, decision 7).
+    if (first.some((c) => c.status === "draft")) {
+      await startDueScheduledCycle(userId);
+      [cycle] = await readActive(and(eq(trainingCycles.userId, userId), eq(trainingCycles.status, "active")));
+    }
 
     if (!cycle) {
       return { success: true, data: null };
     }
 
     const startDate = parseDateStr(cycle.startDate!);
-    // Today in the user's zone (src/lib/utils/user-date.ts), not the server's.
-    const today = await userToday(userId);
 
     const { currentWeek, endDate, isOver } = cycleWeek(startDate, cycle.durationWeeks, today, cycle.durationDays);
     const endDateStr = toDateStr(endDate);
@@ -212,11 +214,7 @@ export async function getActiveCycleForUser(): Promise<ActionResult<ActiveCycleI
     // User opt-out: when missed workouts are disabled, suppress all missed/
     // overdue prompts (the day-of-week make-up card and the rotation badge both
     // derive from missedSlots, so an empty list hides both).
-    const [userPref] = await db
-      .select({ missedWorkoutsEnabled: users.missedWorkoutsEnabled })
-      .from(users)
-      .where(eq(users.id, userId));
-    const missedEnabled = userPref?.missedWorkoutsEnabled ?? true;
+    const missedEnabled = (await getUserRow(userId))?.missedWorkoutsEnabled ?? true;
 
     let todaySlot: TrainingCycleSlotWithProgram | null = null;
     let todaySessions: TodaySession[] = [];
@@ -224,7 +222,7 @@ export async function getActiveCycleForUser(): Promise<ActionResult<ActiveCycleI
 
     if (cycle.scheduleType === "day_of_week") {
       // Weekday cycles read their dated sessions (docs/plans/sessions.md, 4.2).
-      const day = await weekdayToday({ userId, cycleId: cycle.id, startDate, slots, today, missedEnabled });
+      const day = await weekdayToday({ userId, cycleId: cycle.id, startDate, slots, today, missedEnabled, sessionsGenerated: cycle.sessionsGeneratedAt != null });
       todaySlot = day.todaySlot;
       todaySessions = day.todaySessions;
       missedSlots = day.missedSlots;

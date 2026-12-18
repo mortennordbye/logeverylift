@@ -3,16 +3,13 @@
  * Garmin (docs/plans/account-profile.md, 6). For now Premium is the admin role.
  */
 
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { getUserRow } from "@/lib/user-settings";
 
 export function isPremium(role: string | null | undefined): boolean {
   return role === "admin";
 }
 
-/** For callers with only a user id. */
+/** For callers with only a user id. The role comes from the user row read once per request. */
 export async function premiumFor(userId: string): Promise<boolean> {
-  const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
-  return isPremium(u?.role);
+  return isPremium((await getUserRow(userId))?.role);
 }

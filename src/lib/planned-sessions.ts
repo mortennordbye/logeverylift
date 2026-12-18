@@ -401,7 +401,8 @@ export async function listPlanned(userId: string, from: string, to: string, cycl
         cycleId != null ? eq(trainingCycles.id, cycleId) : undefined,
       ),
     );
-  for (const c of cycles) if (c.scheduleType === "day_of_week") await ensureCycleSessions(userId, c.id);
+  // A cycle whose sessions were made (the stamp is never cleared) needs no check.
+  for (const c of cycles) if (c.scheduleType === "day_of_week" && c.sessionsGeneratedAt == null) await ensureCycleSessions(userId, c.id);
   const rows = await plannedRowsInRange(db, userId, from, to, cycleId);
   const sessions = await completedFor(db, userId, from, to < today ? to : today, rows.map((r) => r.row.id));
   const done = doneIds(rows.map((r) => r.row).filter((r) => r.date! <= today), sessions);
@@ -508,21 +509,20 @@ export async function weekdayToday(params: {
   slots: TrainingCycleSlotWithProgram[];
   today: Date;
   missedEnabled: boolean;
+  /**
+   * The cycle row the caller just read has `sessions_generated_at` set: its
+   * sessions exist, so the check (one more round trip) is skipped. The stamp
+   * is only ever set, never cleared.
+   */
+  sessionsGenerated?: boolean;
 }): Promise<{ todaySlot: TrainingCycleSlotWithProgram | null; todaySessions: TodaySession[]; missedSlots: MissedSlot[] }> {
   const { userId, cycleId, slots, today, missedEnabled } = params;
-  await ensureCycleSessions(userId, cycleId);
+  if (!params.sessionsGenerated) await ensureCycleSessions(userId, cycleId);
   const todayStr = toDateStr(today);
   // The last 7 days and today, bounded by the start (the window before C2).
   const back = new Date(today);
   back.setDate(back.getDate() - 7);
   const from = toDateStr(back < params.startDate ? params.startDate : back);
-  const allRows = (await plannedRowsInRange(db, userId, from, todayStr, cycleId))
-    // A session whose program was deleted reads as a rest day, as its slot does.
-    .filter((r) => r.row.programId != null && r.programDeletedAt == null);
-  const rows = allRows.filter((r) => r.row.status === "planned");
-  // Skipped today ("I skipped it"): still today's program on the card, as
-  // before C2, but neither done nor missed (review 1).
-  const skippedToday = allRows.filter((r) => r.row.status === "skipped" && r.row.date === todayStr);
   const loadSessions = () =>
     db
       .select({
@@ -535,21 +535,36 @@ export async function weekdayToday(params: {
       })
       .from(workoutSessions)
       .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.isCompleted, true), gte(workoutSessions.date, from)));
+  // The sessions read needs only the window, so it runs with the planned read.
+  const [plannedRows, firstSessions] = await Promise.all([plannedRowsInRange(db, userId, from, todayStr, cycleId), loadSessions()]);
+  // A session whose program was deleted reads as a rest day, as its slot does.
+  const allRows = plannedRows.filter((r) => r.row.programId != null && r.programDeletedAt == null);
+  const rows = allRows.filter((r) => r.row.status === "planned");
+  // Skipped today ("I skipped it"): still today's program on the card, as
+  // before C2, but neither done nor missed (review 1).
+  const skippedToday = allRows.filter((r) => r.row.status === "skipped" && r.row.date === todayStr);
   const forMatch = rows.map(({ row }) => ({ id: row.id, date: row.date!, position: row.position, programId: row.programId }));
-  let sessions = await loadSessions();
+  let sessions = firstSessions;
   let match = matchPlanned(forMatch, sessions);
 
   // With the endurance switch on, a session with a sport (a mixed one too, such
   // as bike and swim) goes through Garmin or "Did you do it?" instead of an
   // auto row, and leaves the missed list for that card
   // (docs/plans/workouts-and-compliance.md, 6.2 and 7). Lifters: no change.
+  // The programs of the window are read at the same time: the auto rows below
+  // do not change them.
   const { enduranceEnabledFor } = await import("@/lib/endurance");
+  const programIds = [...new Set(allRows.map((r) => r.row.programId).filter((id): id is number => id != null))];
+  const [endurance, programRows] = await Promise.all([
+    enduranceEnabledFor(userId).then(async (on) => {
+      if (!on) return null;
+      const { enduranceProgramIds } = await import("@/lib/session-compliance");
+      return enduranceProgramIds(rows.map((r) => r.row.programId!));
+    }),
+    programIds.length ? db.select().from(programs).where(and(inArray(programs.id, programIds), livePrograms)) : Promise.resolve([]),
+  ]);
   const sportSessions = new Set<number>();
-  if (await enduranceEnabledFor(userId)) {
-    const { enduranceProgramIds } = await import("@/lib/session-compliance");
-    const endurance = await enduranceProgramIds(rows.map((r) => r.row.programId!));
-    for (const { row } of rows) if (endurance.has(row.programId!)) sportSessions.add(row.id);
-  }
+  if (endurance) for (const { row } of rows) if (endurance.has(row.programId!)) sportSessions.add(row.id);
 
   // Days tracked outside the app: a session not done by its own workout or
   // one of its program (a workout of another program does not count, as before).
@@ -564,8 +579,6 @@ export async function weekdayToday(params: {
     match = matchPlanned(forMatch, sessions);
   }
 
-  const programIds = [...new Set(allRows.map((r) => r.row.programId).filter((id): id is number => id != null))];
-  const programRows = programIds.length ? await db.select().from(programs).where(and(inArray(programs.id, programIds), livePrograms)) : [];
   const programById = new Map(programRows.map((p) => [p.id, p]));
   const slotById = new Map(slots.map((s) => [s.id, s]));
   const slotFor = (row: PlannedRow): TrainingCycleSlotWithProgram => {

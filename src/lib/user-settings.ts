@@ -20,9 +20,9 @@ export type UserSettings = {
 
 /**
  * The user columns that most pages need, in one read per request: settings,
- * units and home layout, the endurance switch, and the terms and policy
- * versions. Several checks on one page each read one of them; with this they
- * share a single query.
+ * units and home layout, the endurance switch, the terms and policy
+ * versions, the role (Premium) and the missed-workouts switch. Several checks
+ * on one page each read one of them; with this they share a single query.
  */
 export const getUserRow = cache(async (userId: string) => {
   const [row] = await db
@@ -34,6 +34,8 @@ export const getUserRow = cache(async (userId: string) => {
       enduranceEnabled: users.enduranceEnabled,
       termsVersion: users.termsVersion,
       policySeenVersion: users.policySeenVersion,
+      role: users.role,
+      missedWorkoutsEnabled: users.missedWorkoutsEnabled,
     })
     .from(users)
     .where(eq(users.id, userId));

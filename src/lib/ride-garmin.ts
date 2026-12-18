@@ -741,15 +741,19 @@ export type WorkoutGarminState = "waiting" | "matched" | "differ";
  * ones are left out. Garmin access only.
  */
 export async function workoutGarminStates(userId: string, sessionIds: number[], now = Date.now()): Promise<Record<number, WorkoutGarminState>> {
+  // The role comes from the user row the request has read already.
   if (!sessionIds.length || !(await garminAllowedFor(userId))) return {};
   // A user who never connected Garmin, or disconnected, waits for nothing.
-  const [connected] = await db.select({ userId: garminConnections.userId }).from(garminConnections).where(eq(garminConnections.userId, userId));
+  // Both reads run at once; the rides count only when connected.
+  const [[connected], rows] = await Promise.all([
+    db.select({ userId: garminConnections.userId }).from(garminConnections).where(eq(garminConnections.userId, userId)),
+    db
+      .select({ rideId: rides.id, sessionId: rides.sessionId, startedAt: rides.startedAt, declined: rideGarminFills.declined, previous: rideGarminFills.previous })
+      .from(rides)
+      .leftJoin(rideGarminFills, eq(rideGarminFills.rideId, rides.id))
+      .where(and(eq(rides.userId, userId), inArray(rides.sessionId, sessionIds), ne(rides.status, "ready"))),
+  ]);
   if (!connected) return {};
-  const rows = await db
-    .select({ rideId: rides.id, sessionId: rides.sessionId, startedAt: rides.startedAt, declined: rideGarminFills.declined, previous: rideGarminFills.previous })
-    .from(rides)
-    .leftJoin(rideGarminFills, eq(rideGarminFills.rideId, rides.id))
-    .where(and(eq(rides.userId, userId), inArray(rides.sessionId, sessionIds), ne(rides.status, "ready")));
   const out: Record<number, WorkoutGarminState> = {};
   const rank: Record<WorkoutGarminState, number> = { matched: 0, waiting: 1, differ: 2 };
   for (const r of rows) {

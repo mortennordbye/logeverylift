@@ -9,6 +9,7 @@
  * src/lib/utils/session-compliance.ts.
  */
 
+import { cache } from "react";
 import { db } from "@/db";
 import {
   athleteThresholds,
@@ -93,12 +94,12 @@ export type SessionCompliance = {
   version: number;
 };
 
-/** The current threshold values of a user, metric, by kind. */
-export async function thresholdValues(userId: string): Promise<ThresholdValues> {
+/** The current threshold values of a user, metric, by kind. Read once per request (a page renders several compliance reads). */
+export const thresholdValues = cache(async (userId: string): Promise<ThresholdValues> => {
   const rows = await db.select().from(athleteThresholds).where(and(eq(athleteThresholds.userId, userId), isNull(athleteThresholds.deletedAt)));
   const cur = currentThresholds(rows);
   return Object.fromEntries(Object.entries(cur).map(([k, r]) => [k, r!.value])) as ThresholdValues;
-}
+});
 
 /**
  * Per program: its sport (one discipline for every exercise), every endurance
@@ -159,36 +160,36 @@ export async function enduranceProgramIds(programIds: number[]): Promise<Set<num
 
 /** Completed workouts in [from, to] or linked to these rows, with time and distance per discipline. */
 async function completedWithDisciplines(userId: string, from: string, to: string, rowIds: number[]) {
-  const sessions = await db
-    .select({
-      id: workoutSessions.id,
-      date: workoutSessions.date,
-      intendedDate: workoutSessions.intendedDate,
-      programId: workoutSessions.programId,
-      plannedSessionId: workoutSessions.plannedSessionId,
-      readiness: workoutSessions.readiness,
-      source: workoutSessions.source,
-      endedEarly: workoutSessions.endedEarly,
-    })
-    .from(workoutSessions)
-    .where(
-      and(
-        eq(workoutSessions.userId, userId),
-        eq(workoutSessions.isCompleted, true),
-        or(
-          and(gte(workoutSessions.date, from), lte(workoutSessions.date, to)),
-          and(gte(workoutSessions.intendedDate, from), lte(workoutSessions.intendedDate, to)),
-          rowIds.length ? inArray(workoutSessions.plannedSessionId, rowIds) : undefined,
-        ),
-      ),
-    );
-  const sets = sessions.length
-    ? await db
-        .select({ sessionId: workoutSets.sessionId, discipline: exercises.discipline, durationSeconds: workoutSets.durationSeconds, distanceMeters: workoutSets.distanceMeters, rpe: workoutSets.rpe })
-        .from(workoutSets)
-        .innerJoin(exercises, eq(exercises.id, workoutSets.exerciseId))
-        .where(inArray(workoutSets.sessionId, sessions.map((s) => s.id)))
-    : [];
+  const where = and(
+    eq(workoutSessions.userId, userId),
+    eq(workoutSessions.isCompleted, true),
+    or(
+      and(gte(workoutSessions.date, from), lte(workoutSessions.date, to)),
+      and(gte(workoutSessions.intendedDate, from), lte(workoutSessions.intendedDate, to)),
+      rowIds.length ? inArray(workoutSessions.plannedSessionId, rowIds) : undefined,
+    ),
+  );
+  // The sets read takes the same sessions as a subquery, so both run at once.
+  const [sessions, sets] = await Promise.all([
+    db
+      .select({
+        id: workoutSessions.id,
+        date: workoutSessions.date,
+        intendedDate: workoutSessions.intendedDate,
+        programId: workoutSessions.programId,
+        plannedSessionId: workoutSessions.plannedSessionId,
+        readiness: workoutSessions.readiness,
+        source: workoutSessions.source,
+        endedEarly: workoutSessions.endedEarly,
+      })
+      .from(workoutSessions)
+      .where(where),
+    db
+      .select({ sessionId: workoutSets.sessionId, discipline: exercises.discipline, durationSeconds: workoutSets.durationSeconds, distanceMeters: workoutSets.distanceMeters, rpe: workoutSets.rpe })
+      .from(workoutSets)
+      .innerJoin(exercises, eq(exercises.id, workoutSets.exerciseId))
+      .where(inArray(workoutSets.sessionId, db.select({ id: workoutSessions.id }).from(workoutSessions).where(where))),
+  ]);
   return sessions.map((s) => {
     const mine = sets.filter((x) => x.sessionId === s.id);
     const bySport = new Map<Sport, Amount>();
@@ -203,14 +204,14 @@ async function completedWithDisciplines(userId: string, from: string, to: string
   });
 }
 
-/** The user's live sick periods. */
-export async function illnessOf(userId: string): Promise<IllnessPeriod[]> {
+/** The user's live sick periods. Read once per request, like thresholdValues. */
+export const illnessOf = cache(async (userId: string): Promise<IllnessPeriod[]> => {
   const rows = await db
     .select({ id: illnessPeriods.id, startedOn: illnessPeriods.startedOn, endedOn: illnessPeriods.endedOn, severity: illnessPeriods.severity })
     .from(illnessPeriods)
     .where(and(eq(illnessPeriods.userId, userId), isNull(illnessPeriods.deletedAt)));
   return rows;
-}
+});
 
 /**
  * Garmin activities of [from, to] as candidates (admins; the caller checks).
@@ -244,16 +245,28 @@ export async function garminCandidates(userId: string, from: string | null, to: 
 export async function sessionCompliance(userId: string, from: string, to: string, opts: { cycleId?: number } = {}): Promise<SessionCompliance[]> {
   const today = toDateStr(await userToday(userId));
   const [endurance, settings] = await Promise.all([enduranceEnabledFor(userId), getUserSettings(userId)]);
-  const garmin = endurance && (await garminAllowedFor(userId));
-  const rows = await plannedRowsInRange(db, userId, from, to, opts.cycleId);
+  const until = to < today ? to : today;
+  // The reads that do not need the rows run with them.
+  const garminRead = endurance ? garminAllowedFor(userId) : Promise.resolve(false);
+  const [garmin, rows, thresholds, illness, activities] = await Promise.all([
+    garminRead,
+    plannedRowsInRange(db, userId, from, to, opts.cycleId),
+    endurance ? thresholdValues(userId) : Promise.resolve({} as ThresholdValues),
+    endurance ? illnessOf(userId) : Promise.resolve([] as IllnessPeriod[]),
+    garminRead.then((on) => (on ? garminCandidates(userId, from, until) : [])),
+  ]);
   if (!rows.length) return [];
-  const thresholds = endurance ? await thresholdValues(userId) : {};
 
   const programIds = [...new Set(rows.map((r) => r.row.programId).filter((id): id is number => id != null))];
-  const [facts, hard] = await Promise.all([programFacts(programIds), hardPrograms(db, programIds, thresholds)]);
-  // Step trees only for programs that have steps: a lifter's page reads nothing more.
-  const steppedIds = programIds.filter((id) => facts.get(id)?.hasSteps);
-  const stepped = steppedIds.length ? await programWorkouts(db, steppedIds) : new Map<number, ProgramWorkout[]>();
+  const [{ facts, stepped }, hard, completed] = await Promise.all([
+    programFacts(programIds).then(async (facts) => {
+      // Step trees only for programs that have steps: a lifter's page reads nothing more.
+      const steppedIds = programIds.filter((id) => facts.get(id)?.hasSteps);
+      return { facts, stepped: steppedIds.length ? await programWorkouts(db, steppedIds) : new Map<number, ProgramWorkout[]>() };
+    }),
+    hardPrograms(db, programIds, thresholds),
+    completedWithDisciplines(userId, from, until, rows.map((r) => r.row.id)),
+  ]);
 
   const views = rows.map(({ row, programName, programDeletedAt }) => {
     const programId = programDeletedAt ? null : row.programId;
@@ -274,8 +287,6 @@ export async function sessionCompliance(userId: string, from: string, to: string
     };
   });
 
-  const until = to < today ? to : today;
-  const completed = await completedWithDisciplines(userId, from, until, rows.map((r) => r.row.id));
   // A miss answered on the session's own day (the evening check-in) still takes a workout logged later that day.
   const sameDayMiss = (r: PlannedRow) => r.status === "missed" && r.statusOn === r.date;
   const matchable = views.filter((v) => v.row.status === "planned" || sameDayMiss(v.row));
@@ -293,7 +304,6 @@ export async function sessionCompliance(userId: string, from: string, to: string
   const linkedTo = new Map<number, number>();
   for (const c of completed) if (c.plannedSessionId != null) linkedTo.set(c.plannedSessionId, c.id);
 
-  const activities = garmin ? await garminCandidates(userId, from, until) : [];
   const picks = new Set(views.map((v) => v.row.garminActivityId).filter((id): id is number => id != null));
   // A logged workout of a sport on a day stands for one Garmin activity of that sport that day,
   // kept per planned session so the match can name it (docs/plans/session-check.md, decision 6).
@@ -321,7 +331,6 @@ export async function sessionCompliance(userId: string, from: string, to: string
   const missingPicks = [...picks].filter((id) => !actById.has(id));
   if (garmin && missingPicks.length) for (const a of await garminCandidates(userId, null, null, missingPicks)) actById.set(a.id, a);
 
-  const illness = endurance ? await illnessOf(userId) : [];
   const priorities = effectivePriorities(
     views.map((v) => ({ id: v.row.id, date: v.row.date!, sport: v.sport, hard: v.hard, plannedDurationS: v.planned.durationSeconds, stored: v.row.priority })),
   );

@@ -18,23 +18,25 @@ export async function dismissTutorial(): Promise<void> {
 /** Whether home should ask the caller to share the app right now. */
 export async function isSharePromptDue(): Promise<boolean> {
   const auth = await requireSession();
-  const [user] = await db
-    .select({ sharePromptAt: users.sharePromptAt, tutorialDismissedAt: users.tutorialDismissedAt })
-    .from(users)
-    .where(eq(users.id, auth.user.id));
-  if (!user) return false;
-  // Only sessions logged in the app: cycle days tracked elsewhere ("auto")
-  // say nothing about whether the user likes using it.
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(workoutSessions)
-    .where(
-      and(
-        eq(workoutSessions.userId, auth.user.id),
-        eq(workoutSessions.isCompleted, true),
-        eq(workoutSessions.source, "app"),
+  const [[user], [{ n }]] = await Promise.all([
+    db
+      .select({ sharePromptAt: users.sharePromptAt, tutorialDismissedAt: users.tutorialDismissedAt })
+      .from(users)
+      .where(eq(users.id, auth.user.id)),
+    // Only sessions logged in the app: cycle days tracked elsewhere ("auto")
+    // say nothing about whether the user likes using it.
+    db
+      .select({ n: count() })
+      .from(workoutSessions)
+      .where(
+        and(
+          eq(workoutSessions.userId, auth.user.id),
+          eq(workoutSessions.isCompleted, true),
+          eq(workoutSessions.source, "app"),
+        ),
       ),
-    );
+  ]);
+  if (!user) return false;
   return shouldShowSharePrompt({
     completedCount: n,
     lastPromptAt: user.sharePromptAt,

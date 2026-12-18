@@ -9,7 +9,7 @@
  * one multisport file with T2 from its transition.
  */
 import { db } from "@/db";
-import { athleteThresholds, garminActivities, garminActivityStreams, garminConnections, rideGarminFills, rides, workoutSets } from "@/db/schema";
+import { athleteThresholds, garminActivities, garminActivityStreams, garminConnections, rideGarminFills, rides, users, workoutSets } from "@/db/schema";
 import { pickRideGarminActivity, undoRideGarminFill } from "@/lib/actions/ride-garmin";
 import { getRide, sendRideEvent, startRide } from "@/lib/actions/rides";
 import { logWorkoutSet } from "@/lib/actions/workout-sets";
@@ -602,6 +602,10 @@ describe("the app run far shorter than the watch (Garmin mismatch)", () => {
     await storeFit(604, "treadmill", "treadmill_running");
     expect(await fillRidesFromGarmin(me)).toBe(1);
     expect(await workoutGarminStates(me, [short.sessionId])).toEqual({ [short.sessionId]: "differ" });
+    // Garmin is Premium (the admin role): a connected rider without it reads no state.
+    await db.update(users).set({ role: "user" }).where(eq(users.id, me));
+    expect(await workoutGarminStates(me, [short.sessionId])).toEqual({});
+    await db.update(users).set({ role: "admin" }).where(eq(users.id, me));
     // After Undo the rider removed the match: no line, nothing waits.
     ok(await undoRideGarminFill({ rideId: short.rideId }));
     expect(await workoutGarminStates(me, [short.sessionId])).toEqual({});
