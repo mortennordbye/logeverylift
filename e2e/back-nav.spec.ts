@@ -5,7 +5,7 @@ import type { StoredHomeItem } from "../src/lib/home/stored-layout";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
-import { backLink, openFirstExercise, openFirstSetEditor, openWorkout, programWorkoutHrefs, trackActions } from "./helpers";
+import { backLink, openFirstExercise, openFirstSetEditor, openWorkout, programWorkoutHrefs, trackActions, waitForLiveSession } from "./helpers";
 
 /**
  * Back goes where the user came from (docs/plans/back-navigation.md).
@@ -394,4 +394,88 @@ test("deleting a set in a program's set list does not make Back loop", async ({ 
   await expect(back(page)).toHaveText("Programs");
   await back(page).click();
   await page.waitForURL(atPath("/programs"));
+});
+
+/** A tab of the bottom nav, not a link or a Back control with the same name. */
+const tab = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
+
+/** An exercise of a running workout, opened from the workout. */
+async function openExerciseInWorkout(page: Page): Promise<{ workout: string; exercise: string }> {
+  await openWorkout(page);
+  const workout = new URL(page.url()).pathname;
+  await waitForLiveSession(page);
+  await openFirstExercise(page);
+  return { workout, exercise: new URL(page.url()).pathname };
+}
+
+/**
+ * The bug: the Workout tab opens the exercise the user was on, and its Back
+ * said "More" and went there. The tab opened the exercise again, and so on:
+ * no way back to the workout.
+ */
+for (const [name, path] of [
+  ["Friends", "/more/friends"],
+  ["Exercises", "/exercises"],
+  ["AI coach", "/more/ai-coach"],
+] as const) {
+  test(`mid-workout: More > ${name} > Back > Workout tab > Back lands on the workout, every time`, async ({ page }) => {
+    const { workout, exercise } = await openExerciseInWorkout(page);
+    for (let round = 0; round < 3; round++) {
+      await tab(page, "More").click();
+      await page.waitForURL(atPath("/more"));
+      await page.locator(`a[href="${path}"]`).filter({ visible: true }).first().click();
+      await page.waitForURL(atPath(path));
+      // The Exercises page has a button, the others a BackLink.
+      const toMore = path === "/exercises" ? page.getByRole("button", { name: /More$/ }).filter({ visible: true }) : back(page);
+      await toMore.click();
+      await page.waitForURL(atPath("/more"));
+
+      await tab(page, "Workout").click();
+      await page.waitForURL(atPath(exercise));
+      await expect(back(page)).toHaveText("Workout");
+      await back(page).click();
+      await page.waitForURL(atPath(workout));
+      await page.locator(`a[href="${exercise}"]`).filter({ visible: true }).first().click();
+      await page.waitForURL(atPath(exercise));
+    }
+  });
+}
+
+test("mid-workout: the Workout tab from the Plan tab, then Back, lands on the workout", async ({ page }) => {
+  const { workout, exercise } = await openExerciseInWorkout(page);
+  await tab(page, "Plan").click();
+  await page.waitForURL(atPath("/cycles"));
+  await tab(page, "Workout").click();
+  await page.waitForURL(atPath(exercise));
+  await expect(back(page)).toHaveText("Workout");
+  await back(page).click();
+  await page.waitForURL(atPath(workout));
+});
+
+test("mid-workout: the Workout tab from the exercise's own page, then Back, lands on the workout", async ({ page }) => {
+  const { workout, exercise } = await openExerciseInWorkout(page);
+  await page.locator('a[href^="/exercises/"]').filter({ visible: true }).first().click();
+  await page.waitForURL(/\/exercises\/\d+$/);
+  await expect(back(page)).toHaveText("Sets");
+  await tab(page, "Workout").click();
+  await page.waitForURL(atPath(exercise));
+  await expect(back(page)).toHaveText("Workout");
+  await back(page).click();
+  await page.waitForURL(atPath(workout));
+});
+
+test("mid-workout: the Workout tab back into the set editor, then Back twice, lands on the workout", async ({ page }) => {
+  const { workout, exercise } = await openExerciseInWorkout(page);
+  await openFirstSetEditor(page);
+  const editor = new URL(page.url()).pathname;
+  await tab(page, "More").click();
+  await page.waitForURL(atPath("/more"));
+  await tab(page, "Workout").click();
+  await page.waitForURL(atPath(editor));
+  await expect(back(page)).toHaveText("Sets");
+  await back(page).click();
+  await page.waitForURL(atPath(exercise));
+  await expect(back(page)).toHaveText("Workout");
+  await back(page).click();
+  await page.waitForURL(atPath(workout));
 });

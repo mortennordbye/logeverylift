@@ -355,7 +355,7 @@ src/
 - `src/lib/utils/format.ts` (`buildSetSummary`, `setToken`, `restToken`, `formatTime`) — shared formatters used across components
 - Drag & drop via `@dnd-kit`
 - Every page has its own `loading.tsx`, with the page's header and title in the same place and font (shared parts in `src/components/ui/PageSkeletons.tsx`). A unit test fails a page without one; add the page to `CASES` in `e2e/skeletons.spec.ts`, which fails a skeleton whose title moves when the page comes
-- Back controls use `BackLink` (`src/components/ui/BackLink.tsx`) with the page's parent as `fallback`, never a hand-drawn back link: Back pops to where the user came from when that is in the app (docs/plans/back-navigation.md)
+- Back controls use `BackLink` (`src/components/ui/BackLink.tsx`) with the page's parent as `fallback`, never a hand-drawn back link: Back pops to where the user came from when that is in the app; a page inside a workout goes back only within that workout (docs/plans/back-navigation.md)
 - Never push the page you are on or a page above it (`router.push`, a `<Link>` without `replace`): Back then loops between the two. Refresh in place with `router.refresh()`, open a mode of the same page (`?hand=1`) with `replace`, and leave for a page above with `BackLink`, `useReturnTo` or `router.replace`. The e2e fixture `failOnLoopPush` fails a spec that does it (`isLoopPush` in `src/lib/utils/back-nav.ts`)
 - `revalidatePath()` is called after mutations to refresh Server Component data
 

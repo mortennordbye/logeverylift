@@ -1,3 +1,4 @@
+import { globSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { backLabelFor, isLoopPush, planLeave, resolveBack, returnsByPop } from "@/lib/utils/back-nav";
 
@@ -133,6 +134,44 @@ describe("resolveBack", () => {
     expect(resolveBack("https://evil.example/", "/more/metrics", MORE).kind).toBe("link");
     expect(resolveBack("//evil.example/x", "/more/metrics", MORE).kind).toBe("link");
     expect(resolveBack("", "/more/metrics", MORE).kind).toBe("link");
+  });
+});
+
+/** Every page of the app as a URL, with 7 for each dynamic segment. */
+const APP_PAGES = globSync("src/app/**/page.tsx").map(
+  (file) => `/${file.split("/").slice(2, -1).filter((s) => !s.startsWith("(")).join("/").replace(/\[[^\]]+\]/g, "7")}`,
+);
+
+describe("resolveBack inside a workout", () => {
+  const WORKOUT = "/programs/5/workout";
+  const EXERCISE = `${WORKOUT}/exercises/9`;
+  const toWorkout = { href: WORKOUT, label: "Workout" };
+
+  it("finds the app's pages", () => {
+    expect(APP_PAGES).toEqual(expect.arrayContaining(["/", "/more", "/more/friends", "/exercises/7", "/programs/7/workout"]));
+  });
+
+  // The Workout tab opens the last workout page from any page. Back to that
+  // page, then the tab again, looped with no way to the workout.
+  it.each(APP_PAGES)("goes up to the workout, not back to %s", (page) => {
+    expect(resolveBack(page, EXERCISE, toWorkout)).toEqual({ kind: "link", ...toWorkout });
+    const toSets = { href: EXERCISE, label: "Sets" };
+    expect(resolveBack(page, `${EXERCISE}/sets/44`, toSets)).toEqual({ kind: "link", ...toSets });
+  });
+
+  it("still pops to a page of the same workout", () => {
+    expect(resolveBack(WORKOUT, EXERCISE, toWorkout)).toEqual({ kind: "pop", label: "Workout" });
+    expect(resolveBack(`${WORKOUT}?planned=3`, EXERCISE, toWorkout)).toEqual({ kind: "pop", label: "Workout" });
+    expect(resolveBack(EXERCISE, `${EXERCISE}/sets/44`, { href: EXERCISE, label: "Sets" })).toEqual({ kind: "pop", label: "Sets" });
+  });
+
+  it("does not take another program's workout for this one", () => {
+    expect(resolveBack("/programs/55/workout", EXERCISE, toWorkout)).toEqual({ kind: "link", ...toWorkout });
+  });
+
+  it("leaves pages outside the workout as they were", () => {
+    expect(resolveBack(EXERCISE, "/exercises/4", { href: "/exercises", label: "Exercises" })).toEqual({ kind: "pop", label: "Sets" });
+    expect(resolveBack("/more", "/more/friends", MORE)).toEqual({ kind: "pop", label: "More" });
   });
 });
 
