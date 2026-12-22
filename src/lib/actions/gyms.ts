@@ -238,7 +238,7 @@ export async function setPrimaryGym(data: unknown): Promise<ActionResult<void>> 
         const recent = foundGyms.get(osmRef);
         let found = recent && Date.now() - recent.at < SEARCH_CACHE_MS ? recent.gym : undefined;
         if (!found && osmRef.startsWith("brreg/")) {
-          const res = await fetch(`https://data.brreg.no/enhetsregisteret/api/underenheter/${osmRef.slice(6)}`, {
+          const res = await fetch(`https://data.brreg.no/enhetsregisteret/api/underenheter/${encodeURIComponent(osmRef.slice(6))}`, {
             headers: REGISTER_HEADERS,
             signal: AbortSignal.timeout(8000),
           });
