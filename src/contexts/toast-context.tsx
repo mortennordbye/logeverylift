@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
@@ -22,6 +23,8 @@ type ShowToastInput = {
   durationMs?: number;
   /** Optional Retry callback. When provided, a Retry button is rendered. */
   onRetry?: () => void | Promise<void>;
+  /** A link to the page the message is about; following it closes the toast. */
+  link?: { label: string; href: string };
 };
 
 type ToastState = ShowToastInput & { id: number };
@@ -29,6 +32,8 @@ type ToastState = ShowToastInput & { id: number };
 type ToastContextValue = {
   showToast: (input: ShowToastInput) => void;
   dismissToast: () => void;
+  /** Whether a toast is on screen, for a message that must not take its place. */
+  isToastOpen: () => boolean;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -37,6 +42,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastState | null>(null);
   const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idRef = useRef(0);
+  const openRef = useRef(false);
+  useEffect(() => {
+    openRef.current = toast !== null;
+  }, [toast]);
+  const isToastOpen = useCallback(() => openRef.current, []);
 
   const dismissToast = useCallback(() => {
     if (dismissTimer.current) {
@@ -66,7 +76,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <ToastContext.Provider value={{ showToast, dismissToast }}>
+    <ToastContext.Provider value={{ showToast, dismissToast, isToastOpen }}>
       {children}
       {toast && <ToastView toast={toast} onDismiss={dismissToast} />}
     </ToastContext.Provider>
@@ -127,6 +137,11 @@ function ToastView({
           >
             Retry
           </button>
+        )}
+        {toast.link && (
+          <Link href={toast.link.href} onClick={onDismiss} className="-my-3 flex min-h-11 items-center px-1 text-sm font-semibold active:opacity-70 shrink-0">
+            {toast.link.label}
+          </Link>
         )}
         <button
           onClick={onDismiss}

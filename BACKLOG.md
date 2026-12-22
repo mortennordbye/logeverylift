@@ -16,11 +16,11 @@ When you finish an item, delete it. When you add an item, write enough that some
 - **Unblocked by:** The next failure, with its message: it tells whether it is a timeout under load (30 phase writes in a row) or a real race.
 - **Touchpoints:** `src/__tests__/integration/seasons-review.test.ts`.
 
-### Notifications: rest timer push with the phone locked, friend pushes, "program updated"
-- **What:** The shared system is built: one "This phone" row and a switch per kind in Settings, one send function (`notify` in `src/lib/push.ts`), and the evening check-in at 20:00 (`src/lib/checkin.ts`). Still open: (1) the rest timer alert is sent by the open page (`src/contexts/workout-session-context.tsx`), so it does not come while the phone is locked; it needs a server push scheduled when rest starts, as docs/plans/web-push-and-reminders.md 3a describes. (2) Friend nudges and reactions show only the nav dot; a push needs a new kind and a switch. (3) "Program updated" beyond the coach: the weekly sync or a progression change.
+### Notifications: rest timer push with the phone locked, "program updated"
+- **What:** The shared system is built: one "This phone" row and a switch per kind in Settings, one send function (`notify` in `src/lib/push.ts`), and the evening check-in at 20:00 (`src/lib/checkin.ts`). Still open: (1) the rest timer alert is sent by the open page (`src/contexts/workout-session-context.tsx`), so it does not come while the phone is locked; it needs a server push scheduled when rest starts, as docs/plans/web-push-and-reminders.md 3a describes. (2) "Program updated" beyond the coach: the weekly sync or a progression change.
 - **Why deferred:** Out of the scope agreed for the notifications change on 2026-12-06 (plan page "Notifications plan").
-- **Unblocked by:** The owner choosing which of the three comes next.
-- **Touchpoints:** `src/lib/push.ts`, `src/db/schema/push.ts` (`NOTIFICATION_KINDS`), `src/components/features/NotificationSettings.tsx`, `src/lib/actions/friends.ts` (`sendNudge`, `toggleReaction`), `docs/plans/web-push-and-reminders.md`.
+- **Unblocked by:** The owner choosing which of the two comes next.
+- **Touchpoints:** `src/lib/push.ts`, `src/db/schema/push.ts` (`NOTIFICATION_KINDS`), `src/components/features/NotificationSettings.tsx`, `docs/plans/web-push-and-reminders.md`.
 
 ### A run switched between Treadmill and Outdoor counts as one mode
 - **What:** `setRunMode` switches a paused run, and the steps after the switch run in the new mode. But `rides.mode` and `plan.mode` hold only the last mode, and the readers treat every step as that mode. `runPlanHistory` drops treadmill steps of a run that ended outdoors from the belt history, and never counts outdoor steps of a run that ended on the treadmill as easy-pace history. The results table (`RunResults`, given `plan.mode`) and the run load in `src/lib/training-load.ts` (`run.mode`) count a mixed run as all one mode. Store the mode on each step (for example a `mode` on each plan step, set in `switchRunPlan`) and read it there.
@@ -407,7 +407,7 @@ When you finish an item, delete it. When you add an item, write enough that some
 
 ### Out-of-app push notifications via Service Worker
 - **Planned:** see [`docs/plans/web-push-and-reminders.md`](docs/plans/web-push-and-reminders.md).
-- **What:** Today the rest timer and friend nudges use the browser Notification API (in-app only). Ride step alerts built the push parts of 3a (VAPID env, `push_subscriptions`, the push worker `public/push-sw.js`, sending in `src/lib/push.ts`); the rest timer push, friend pushes, the Settings control and 3b are still to do on top of them.
+- **What:** Today the rest timer uses the browser Notification API (in-app only). Ride step alerts built the push parts of 3a (VAPID env, `push_subscriptions`, the push worker `public/push-sw.js`, sending in `src/lib/push.ts`); the rest timer push and 3b are still to do on top of them.
 - **Why deferred:** Not blocking any current flow.
 - **Unblocked by:** Product decision that out-of-app push is needed.
 - **Touchpoints:** `src/lib/notifications.ts`.

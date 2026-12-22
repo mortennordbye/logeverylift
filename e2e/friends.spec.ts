@@ -153,3 +153,43 @@ test("a failed revoke says why instead of doing nothing", async ({ page }, testI
     await expect(revoke).toBeHidden();
   });
 });
+
+test("a friend's reaction is told in the app once, and More's row counts it without a reload", async ({ page }, testInfo) => {
+  await withFriend(testInfo.parallelIndex, async (me, friend) => {
+    const db = testDb();
+    // More is open, and kept by the router, before the reaction comes.
+    await page.goto("/more");
+    const row = page.getByRole("link", { name: /^Friends/ }).filter({ visible: true });
+    await expect(row).toBeVisible();
+    const tab = (name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true });
+
+    const [workout] = await db
+      .select({ id: workoutSessions.id })
+      .from(workoutSessions)
+      .where(and(eq(workoutSessions.userId, me), eq(workoutSessions.isCompleted, true)))
+      .orderBy(desc(workoutSessions.id))
+      .limit(1);
+    await db.insert(workoutReactions).values({ sessionId: workout.id, userId: friend.id, emoji: "💪" });
+
+    await tab("Plan").click();
+    await page.waitForURL("**/cycles");
+    const message = page.getByRole("status").filter({ hasText: `${friend.name} reacted 💪` });
+    await expect(message).toBeVisible();
+    await tab("More").click();
+    await page.waitForURL("**/more");
+    await expect(row.getByLabel("1 new")).toBeVisible();
+
+    await message.getByRole("link", { name: "View" }).click();
+    await page.waitForURL("**/more/friends");
+    await expect(message).toBeHidden();
+    await expect(page.getByText(`${friend.name} 💪`).first()).toBeVisible();
+
+    await page.reload();
+    await tab("Plan").click();
+    await page.waitForURL("**/cycles");
+    await tab("More").click();
+    await page.waitForURL("**/more");
+    await expect(row.getByLabel("1 new")).toBeHidden();
+    await expect(message).toBeHidden();
+  });
+});

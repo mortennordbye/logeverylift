@@ -8,7 +8,7 @@ Service Worker"; delete that entry when 3a ships.
 - **Rest timer:** the alert uses an in-page `setTimeout` and the browser Notification API
   (`src/contexts/workout-session-context.tsx`, `src/lib/notifications.ts`). It doesn't fire when
   the phone is locked or the app is in the background, which is the normal case on iOS.
-- **Friends:** nudges and reactions only appear in-app.
+- **Friends:** built. Reactions, nudges and friend requests send a push (`src/lib/friend-pushes.ts`).
 - **Reminders:** there are none.
 
 ## Findings
