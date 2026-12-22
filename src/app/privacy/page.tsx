@@ -353,7 +353,7 @@ export default function PrivacyPage() {
       <h2>On your device</h2>
       <p>
         The app sets one login cookie and one short-lived cache of it, both needed to keep you signed in. It also keeps
-        your active workout, rest timers, a guided session in progress until its results are saved, unsynced changes and display settings in your browser&apos;s local storage,
+        your active workout, rest timers, a guided session in progress until its results are saved, unsynced changes, the time of the newest friend activity it told you about and display settings in your browser&apos;s local storage,
         and keeps a copy of the app&apos;s own code (scripts, styles and fonts) so it opens fast. That copy holds no
         personal data. Pages and your data are never stored in it. If you turn on step alerts, your browser also keeps a push
         subscription and a small service worker that shows the alerts. All of this is needed for the app to work, so we don&apos;t ask

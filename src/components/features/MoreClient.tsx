@@ -5,10 +5,11 @@ import { IdlePrefetch, fullLoadsAllowed } from "@/components/features/IdlePrefet
 import { useToast } from "@/contexts/toast-context";
 import { authClient } from "@/lib/auth-client";
 import { DEMO_USER_EMAIL } from "@/lib/constants/demo";
+import { liveFriendsBadge, subscribeFriendsBadge } from "@/lib/utils/friends-news";
 import { shareApp } from "@/lib/utils/share";
 import { Activity, BarChart2, CalendarDays, ChevronRight, Clock, Droplets, FileText, Library, LogOut, MapPin, MessageSquare, Settings, Share2, Shield, Sparkles, UserCircle, Users } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 /**
  * More loads the screen of every row in full as it opens, so each opens with
@@ -150,7 +151,7 @@ const adminItem: MoreItem = {
 
 export function MoreClient({
   role,
-  friendsBadge,
+  friendsBadge: renderedBadge,
   accountDot = false,
   friendCode,
   showGarmin,
@@ -164,6 +165,7 @@ export function MoreClient({
   friendCode: string | null;
 }) {
   const isAdmin = role === "admin";
+  const friendsBadge = useSyncExternalStore(subscribeFriendsBadge, liveFriendsBadge, () => null) ?? renderedBadge;
   const { data: session } = authClient.useSession();
   const [stopping, setStopping] = useState(false);
   const { showToast } = useToast();

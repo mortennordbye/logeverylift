@@ -5,6 +5,7 @@ import {
   getFriendSessionDetail,
   getFriendsReadTime,
   getFriendsBadgeCount,
+  getFriendsNews,
   getReactionsToMyWorkouts,
   markFriendsSeen,
   removeFriend,
@@ -12,6 +13,7 @@ import {
   sendFriendRequest,
   toggleReaction,
 } from "@/lib/actions/friends";
+import { setNotificationPref } from "@/lib/actions/push";
 import { getSessionDetail } from "@/lib/actions/workout-sets";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -165,6 +167,26 @@ describe("getFriendsBadgeCount", () => {
       .values({ fromUserId: friend.id, toUserId: meId, createdAt: new Date(Date.now() - 49 * 3600_000) });
     await db.update(users).set({ friendsSeenAt: null }).where(eq(users.id, meId));
     expect(await badge()).toBe(0);
+  });
+});
+
+describe("getFriendsNews", () => {
+  it("says who did what, newest first, and nothing with the Friends switch off", async () => {
+    const kari = await createUser({ name: "Kari" });
+    const mine = await createSession(meId, null, { isCompleted: true });
+    const ago = (min: number) => new Date(Date.now() - min * 60_000);
+    await db.insert(workoutReactions).values({ sessionId: mine.id, userId: kari.id, emoji: "💪", createdAt: ago(3) });
+    await db.insert(nudges).values({ fromUserId: kari.id, toUserId: meId, createdAt: ago(2) });
+    await db.insert(friendships).values({ requesterId: kari.id, addresseeId: meId, status: "pending", createdAt: ago(1) });
+
+    const news = await getFriendsNews();
+    if (!news.success) throw new Error(news.error);
+    expect(news.data.count).toBe(3);
+    // A request carries no name: anyone can send one.
+    expect(news.data.items.map((i) => i.text)).toEqual(["New friend request", "Kari nudged you", "Kari reacted 💪 to your workout"]);
+
+    await setNotificationPref({ kind: "friends", enabled: false });
+    expect(await getFriendsNews()).toEqual({ success: true, data: { count: 3, items: [] } });
   });
 });
 

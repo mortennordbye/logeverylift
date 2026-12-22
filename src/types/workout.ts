@@ -392,6 +392,9 @@ export type FriendSessionDetail = {
   reactions: ReactionSummary[];
 };
 
+/** One thing a friend did, as the line the app shows for it. */
+export type FriendsNewsItem = { at: string; text: string };
+
 export type ReceivedNudge = {
   id: number;
   fromUserId: string;
