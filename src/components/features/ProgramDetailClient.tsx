@@ -28,6 +28,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useSubmitLock } from "@/components/features/use-submit-lock";
 import { ProgramShareButton } from "@/components/features/ProgramShareButton";
 import type { FriendWithActivity } from "@/types/workout";
 import { ChevronRight, GripVertical, Minus, Plus } from "lucide-react";
@@ -168,7 +169,7 @@ export function ProgramDetailClient({
 }: Props) {
   const router = useRouter();
   const [isEditing, setIsEditing] = useState(initialEditing);
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, lock, unlock } = useSubmitLock();
   const [exporting, setExporting] = useState(false);
   const [exercises, setExercises] = useState(initial);
   // Snapshot of exercise order when entering edit mode — used for Cancel
@@ -232,9 +233,9 @@ export function ProgramDetailClient({
   }
 
   async function saveEditing() {
-    setSaving(true);
+    if (!lock()) return;
     await commitEdits();
-    setSaving(false);
+    unlock();
     setIsEditing(false);
     router.refresh();
   }
@@ -244,7 +245,7 @@ export function ProgramDetailClient({
   // then navigate. (Pending-deleted rows are already hidden, so the target exists.)
   async function openExercise(peId: number) {
     if (isEditing) {
-      setSaving(true);
+      if (!lock()) return;
       await commitEdits();
       // Carry edit mode into the exercise's set list so the flow is continuous.
       router.push(`/programs/${programId}/exercises/${peId}?edit=true`);

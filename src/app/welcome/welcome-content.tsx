@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense, type ComponentProps } from "react";
-import { InviteLink } from "./invite-link";
+import { InviteAnchor, InviteLink } from "./invite-link";
 
 /**
  * The public front page, prerendered at build time: /welcome in English and
@@ -122,6 +122,19 @@ function WelcomeLink(props: ComponentProps<typeof Link> & { href: string }) {
   );
 }
 
+/**
+ * A link to the other language. A full page load: both languages share the
+ * path /welcome, and a tap before the router had loaded the other one left
+ * the page blank.
+ */
+function LanguageLink(props: ComponentProps<"a"> & { href: string }) {
+  return (
+    <Suspense fallback={<a {...props} />}>
+      <InviteAnchor {...props} />
+    </Suspense>
+  );
+}
+
 export function WelcomeContent({ lang }: { lang: "en" | "no" }) {
   const t = COPY[lang];
 
@@ -137,7 +150,7 @@ export function WelcomeContent({ lang }: { lang: "en" | "no" }) {
           <span className="text-xl font-extrabold tracking-tight">LogEveryLift</span>
           <nav aria-label="Language" className="flex rounded-xl border border-border p-1 text-sm font-semibold">
             {(["en", "no"] as const).map((l) => (
-              <WelcomeLink
+              <LanguageLink
                 key={l}
                 href={l === "no" ? "/welcome?lang=no" : "/welcome"}
                 aria-current={l === lang ? "true" : undefined}
@@ -146,7 +159,7 @@ export function WelcomeContent({ lang }: { lang: "en" | "no" }) {
                 }`}
               >
                 {l === "no" ? "NO" : "EN"}
-              </WelcomeLink>
+              </LanguageLink>
             ))}
           </nav>
         </header>

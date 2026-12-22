@@ -212,6 +212,20 @@ test("a set opened again while its editor still slides out can be saved again", 
   await page.waitForURL(/\/exercises\/\d+$/);
 });
 
+test("a program in edit mode can be saved after Back from an exercise that still slides in", async ({ page }) => {
+  const { programId } = await openSlot(page);
+  await page.goto(`/programs/${programId}`);
+  await page.addStyleTag({ content: ".page-layer { transition-duration: 2s !important; }" });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeEnabled();
+  await page.getByText("Bench Press", { exact: true }).filter({ visible: true }).first().click();
+  await page.waitForURL(/\/exercises\/\d+\?edit=true$/);
+  await page.evaluate(() => history.back());
+  await page.waitForURL((u) => u.pathname === `/programs/${programId}`);
+  await expect(page.getByRole("button", { name: /^Sav(e|ing…)$/ })).toBeEnabled();
+});
+
 test("a set logged short empties the dots on the spot and says the count starts over", async ({ page }) => {
   const slot = await openSlot(page);
   if (slot.targetReps < 3) throw new Error("First set has no rep target to fall short of; the seed puts Bench Press first.");
