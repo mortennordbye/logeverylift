@@ -166,7 +166,11 @@ export async function dismissReadinessSheet(page: Page) {
  * fires a reorder and then rest writes). `networkidle` is no substitute: it
  * counts every request, and it can resolve before the action has started.
  */
-export function trackActions(page: Page, quietMs = 500): () => Promise<void> {
+export function trackActions(
+  page: Page,
+  quietMs = 500,
+  isTracked = (r: Request) => r.method() === "POST" && Boolean(r.headers()["next-action"]),
+): () => Promise<void> {
   let inFlight = 0;
   let lastActivity = Date.now();
   // Only requests seen starting count. One already in flight when tracking
@@ -176,10 +180,9 @@ export function trackActions(page: Page, quietMs = 500): () => Promise<void> {
   const tracked = new Map<Request, number>();
   let events = 0;
   let lastDocument = 0;
-  const isAction = (r: Request) => r.method() === "POST" && Boolean(r.headers()["next-action"]);
   page.on("request", (r) => {
     events++;
-    if (!isAction(r)) return;
+    if (!isTracked(r)) return;
     tracked.set(r, events);
     inFlight++;
     lastActivity = Date.now();
@@ -239,6 +242,31 @@ export async function stableBox(locator: Locator): Promise<{ x: number; y: numbe
     )
     .toBe(true);
   return box!;
+}
+
+/**
+ * Wait until React runs on the element. Before that a tap on a button is lost,
+ * a tap on a link loads the page in full, and typed text is reset. React tags
+ * hydrated nodes with its props.
+ */
+export async function hydrated(control: Locator): Promise<void> {
+  await expect.poll(() => control.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps")))).toBe(true);
+}
+
+/**
+ * Wait until the open bottom sheet stands still. On a slow runner WebKit
+ * reports a control in a sliding sheet as stable, and then the tap or the
+ * typed text misses it.
+ */
+export async function sheetAtRest(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const panel = document.querySelector('.sheet-panel[data-state="open"]');
+        return panel !== null && panel.getAnimations().length === 0;
+      }),
+    )
+    .toBe(true);
 }
 
 /** Wait until the workout page has created or restored its session. */

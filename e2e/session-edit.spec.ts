@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
+import { hydrated } from "./helpers";
 
 /**
  * Correcting a set in a finished session from history: the row changes, and so
@@ -51,14 +52,7 @@ test("a set's weight edited in history is saved and becomes the record", async (
 
   await page.goto(`/history/${session.id}`);
   const edit = page.getByRole("button", { name: "Edit", exact: true });
-  // A tap before hydration does nothing. React tags hydrated nodes with its props.
-  await edit.evaluate((el) =>
-    new Promise<void>((resolve) => {
-      const check = () =>
-        Object.keys(el).some((k) => k.startsWith("__reactProps")) ? resolve() : requestAnimationFrame(check);
-      check();
-    }),
-  );
+  await hydrated(edit);
   await edit.click();
   await page.getByRole("button", { name: `Edit ${exercise.name} set 1` }).click();
   await page.getByLabel("Weight (kg)").fill("72.5");

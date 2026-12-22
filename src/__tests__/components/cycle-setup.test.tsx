@@ -12,6 +12,7 @@ import {
 } from "@/lib/actions/training-cycles";
 import type { StartDays } from "@/lib/utils/cycle-setup";
 import type { TrainingCycle, TrainingCycleWithSlots } from "@/types/workout";
+import { renderThroughDiscardedRefresh } from "../helpers/discarded-render";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -280,6 +281,12 @@ const rotation = {
 } as unknown as TrainingCycleWithSlots;
 
 describe("step 2", () => {
+  it("shows an added session when React renders the refresh twice", async () => {
+    const empty = { ...rotation, slots: [] };
+    await renderThroughDiscardedRefresh(empty, rotation, (cycle) => <CycleScheduleBuilder cycle={cycle} programs={programs} />);
+    expect(screen.getByRole("button", { name: "Reorder Upper A" })).toBeTruthy();
+  });
+
   it("Create cycle starts or schedules the draft for the chosen day", async () => {
     render(<CycleSetupSessions cycle={rotation} programs={programs} start="2026-11-16" endurance={false} />);
     expect(screen.getByRole("heading", { name: "Rotation order" })).toBeTruthy();

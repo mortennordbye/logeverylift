@@ -279,6 +279,7 @@ test("deleting a session returns to History, and Back does not reopen the delete
 });
 
 test("adding an exercise mid-workout returns to the workout without leaving the picker behind", async ({ page }) => {
+  const pagesRead = trackActions(page, 500, (r) => Boolean(r.headers()["rsc"]));
   await openWorkout(page);
   const workout = new URL(page.url()).pathname;
   await page.getByRole("button", { name: "Workout actions" }).click();
@@ -289,6 +290,9 @@ test("adding an exercise mid-workout returns to the workout without leaving the 
   await page.waitForURL(atPath(workout));
   // Popped back to the workout, and it shows the new exercise.
   await expect(page.getByRole("link", { name: new RegExp(added) }).filter({ visible: true }).first()).toBeVisible();
+  // The add refreshes the page. A Back that leaves the document cancels that
+  // read, and Next then loads the workout again, against the Back.
+  await pagesRead();
   // The platform's Back (the iOS swipe) must not reopen the picker.
   await page.goBack();
   await expect(page).not.toHaveURL(/\/add-exercise/);

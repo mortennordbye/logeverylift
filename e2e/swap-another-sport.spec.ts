@@ -4,6 +4,7 @@ import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { insertStepProgram } from "./fixtures/step-program";
 import { expect, test } from "./fixtures/test";
+import { sheetAtRest } from "./helpers";
 
 /**
  * "Did another sport" (docs/plans/coach-chat-and-swap.md, A1): today's bike
@@ -53,6 +54,7 @@ test("Did another sport stores a miss with the reason; Change the answer takes i
   await expect(sheet.getByText("The session counts as missed. The coach reads what you did.")).toBeVisible();
   const save = sheet.getByRole("button", { name: "Save" });
   await expect(save).toBeDisabled();
+  await sheetAtRest(page);
   await sheet.getByPlaceholder("For example Ski 1 h").fill("Ran outside 58 min");
   await save.click();
 

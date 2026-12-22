@@ -3,6 +3,7 @@ import { eq, isNull } from "drizzle-orm";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
+import { hydrated } from "./helpers";
 
 /**
  * Data that was stored but never shown: a failed set, the day a make-up stood
@@ -59,15 +60,7 @@ test("program exercise notes save on the program and show in the workout", async
 
   await page.goto(`/programs/${slot.programId}/exercises/${slot.id}`);
   const notes = page.getByRole("textbox", { name: "Setup notes" });
-  // Text typed before hydration is reset to React's state and its onBlur never
-  // runs (WebKit got there first). React tags hydrated nodes with its props.
-  await notes.evaluate((el) =>
-    new Promise<void>((resolve) => {
-      const check = () =>
-        Object.keys(el).some((k) => k.startsWith("__reactProps")) ? resolve() : requestAnimationFrame(check);
-      check();
-    }),
-  );
+  await hydrated(notes);
   await notes.fill("Seat 4, feet high");
   await notes.blur();
 
