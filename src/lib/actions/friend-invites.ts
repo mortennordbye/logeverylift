@@ -2,6 +2,7 @@
 
 import { db } from "@/db";
 import { friendships, users } from "@/db/schema";
+import { pushFriendEvent } from "@/lib/friend-pushes";
 import { requireSession } from "@/lib/utils/session";
 import type { ActionResult } from "@/types/workout";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
@@ -78,6 +79,7 @@ export async function redeemFriendCode(data: unknown): Promise<ActionResult<{ co
       await tx.insert(friendships).values({ requesterId: me, addresseeId: inviter.id, status: "pending" });
       return true;
     });
+    if (connected) pushFriendEvent(inviter.id, { kind: "request", fromId: me });
     return { success: true, data: { connected } };
   } catch (e) {
     console.error("[redeemFriendCode] failed", e);

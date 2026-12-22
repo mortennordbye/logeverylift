@@ -15,6 +15,8 @@ import {
   updateActivityPrivacySchema,
 } from "@/lib/validators/friends";
 import { loggedSetLabel } from "@/lib/utils/format";
+import { pushFriendEvent } from "@/lib/friend-pushes";
+import { notificationPrefsFor } from "@/lib/push";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { requireSession } from "@/lib/utils/session";
 import type {
@@ -24,6 +26,7 @@ import type {
   FriendSessionCard,
   FriendSessionDetail,
   FriendWithActivity,
+  FriendsNewsItem,
   LeaderboardEntry,
   PendingRequest,
   ReceivedNudge,
@@ -209,6 +212,7 @@ export async function sendFriendRequest(data: unknown): Promise<ActionResult<voi
       addresseeId,
       status: "pending",
     });
+    pushFriendEvent(addresseeId, { kind: "request", fromId: me });
 
     revalidatePath("/more/friends");
     return { success: true, data: undefined };
@@ -900,6 +904,7 @@ export async function toggleReaction(
     }
 
     await db.insert(workoutReactions).values({ sessionId, userId: me, emoji });
+    pushFriendEvent(ws.ownerId, { kind: "reaction", fromId: me, sessionId, emoji });
     revalidatePath("/more/friends");
     return { success: true, data: { reacted: true } };
   } catch {
@@ -954,6 +959,7 @@ export async function sendNudge(input: unknown): Promise<ActionResult<void>> {
     if (recent) return { success: false, error: "Already nudged recently" };
 
     await db.insert(nudges).values({ fromUserId: me, toUserId });
+    pushFriendEvent(toUserId, { kind: "nudge", fromId: me });
     return { success: true, data: undefined };
   } catch {
     return { success: false, error: "Failed to send nudge" };
@@ -1034,42 +1040,64 @@ export async function getReactionsToMyWorkouts(): Promise<ActionResult<ReceivedR
 // ─── Friends badge ───────────────────────────────────────────────────────────
 
 /**
- * What the More tab badge counts: friend requests waiting for an answer, plus
- * nudges and reactions to my workouts that arrived since I last opened the
- * Friends page.
+ * What waits on the Friends page for `me`, newest first: friend requests
+ * waiting for an answer, plus nudges and reactions to their workouts that
+ * arrived since they last opened the page. The More tab badge counts these.
  */
+async function unseenFriendEvents(me: string): Promise<FriendsNewsItem[]> {
+  // Compared in SQL: read into a JS Date, the seen mark would lose its
+  // microseconds and count an item from the same millisecond as unseen.
+  const seenAt = sql`(select ${users.friendsSeenAt} from ${users} where ${users.id} = ${me})`;
+  // Nudges only show for 48 h and reactions for 7 days, so older never count.
+  const nudgeSince = sql`greatest(${seenAt}, now() - interval '48 hours')`;
+  const reactionSince = sql`greatest(${seenAt}, now() - interval '7 days')`;
+
+  const [requests, nudgeRows, reactions] = await Promise.all([
+    db
+      .select({ at: friendships.createdAt })
+      .from(friendships)
+      .where(and(eq(friendships.addresseeId, me), eq(friendships.status, "pending"))),
+    db
+      .select({ at: nudges.createdAt, from: users.name })
+      .from(nudges)
+      .innerJoin(users, eq(users.id, nudges.fromUserId))
+      .where(and(eq(nudges.toUserId, me), gt(nudges.createdAt, nudgeSince))),
+    db
+      .select({ at: workoutReactions.createdAt, from: users.name, emoji: workoutReactions.emoji, workout: programs.name })
+      .from(workoutReactions)
+      .innerJoin(workoutSessions, eq(workoutSessions.id, workoutReactions.sessionId))
+      .innerJoin(users, eq(users.id, workoutReactions.userId))
+      // plan-read: includes deleted (history keeps the name of a deleted program)
+      .leftJoin(programs, eq(programs.id, workoutSessions.programId))
+      .where(and(eq(workoutSessions.userId, me), gt(workoutReactions.createdAt, reactionSince))),
+  ]);
+  return [
+    ...requests.map((r) => ({ at: r.at.toISOString(), text: "New friend request" })),
+    ...nudgeRows.map((n) => ({ at: n.at.toISOString(), text: `${n.from} nudged you` })),
+    ...reactions.map((r) => ({ at: r.at.toISOString(), text: `${r.from} reacted ${r.emoji} to ${r.workout ?? "your workout"}` })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+}
+
 export async function getFriendsBadgeCount(): Promise<ActionResult<number>> {
   const session = await requireSession();
-  const me = session.user.id;
-
   try {
-    // Compared in SQL: read into a JS Date, the seen mark would lose its
-    // microseconds and count an item from the same millisecond as unseen.
-    const seenAt = sql`(select ${users.friendsSeenAt} from ${users} where ${users.id} = ${me})`;
-    // Nudges only show for 48 h and reactions for 7 days, so older never count.
-    const nudgeSince = sql`greatest(${seenAt}, now() - interval '48 hours')`;
-    const reactionSince = sql`greatest(${seenAt}, now() - interval '7 days')`;
-
-    const [[requests], [nudgeCount], [reactionCount]] = await Promise.all([
-      db
-        .select({ n: count() })
-        .from(friendships)
-        .where(and(eq(friendships.addresseeId, me), eq(friendships.status, "pending"))),
-      db
-        .select({ n: count() })
-        .from(nudges)
-        .where(and(eq(nudges.toUserId, me), gt(nudges.createdAt, nudgeSince))),
-      db
-        .select({ n: count() })
-        .from(workoutReactions)
-        .innerJoin(workoutSessions, eq(workoutSessions.id, workoutReactions.sessionId))
-        .where(and(eq(workoutSessions.userId, me), gt(workoutReactions.createdAt, reactionSince))),
-    ]);
-
-    return { success: true, data: requests.n + nudgeCount.n + reactionCount.n };
+    return { success: true, data: (await unseenFriendEvents(session.user.id)).length };
   } catch (e) {
     console.error("[getFriendsBadgeCount] failed", e);
     return { success: false, error: "Failed to count friend activity" };
+  }
+}
+
+/** The badge count, and the items to tell about in the app: none when the user turned the Friends switch off. */
+export async function getFriendsNews(): Promise<ActionResult<{ count: number; items: FriendsNewsItem[] }>> {
+  const session = await requireSession();
+  const me = session.user.id;
+  try {
+    const [events, prefs] = await Promise.all([unseenFriendEvents(me), notificationPrefsFor(me)]);
+    return { success: true, data: { count: events.length, items: prefs.friends ? events : [] } };
+  } catch (e) {
+    console.error("[getFriendsNews] failed", e);
+    return { success: false, error: "Failed to read friend activity" };
   }
 }
 

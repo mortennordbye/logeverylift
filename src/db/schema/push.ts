@@ -57,7 +57,7 @@ export const ridePushes = pgTable(
  * The kinds of notification, each with its own switch in Settings
  * (`notify` in src/lib/push.ts). `rest` is sent by the open page; the others are pushes.
  */
-export const NOTIFICATION_KINDS = ["checkin", "rest", "steps", "coach"] as const;
+export const NOTIFICATION_KINDS = ["checkin", "rest", "steps", "coach", "friends"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** A switch the user turned off or on again. A kind with no row is on. */

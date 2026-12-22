@@ -2,7 +2,9 @@
 
 import { markTabSwitch } from "@/lib/utils/nav-intent";
 import { useWorkoutSession } from "@/contexts/workout-session-context";
-import { getFriendsBadgeCount } from "@/lib/actions/friends";
+import { useToast } from "@/contexts/toast-context";
+import { getFriendsNews } from "@/lib/actions/friends";
+import { setLiveFriendsBadge, takeFriendsNews } from "@/lib/utils/friends-news";
 import { isAiGenerating, subscribeAiGenerating } from "@/lib/utils/ai-generating";
 import { Activity, Dumbbell, MoreHorizontal, LayoutList } from "lucide-react";
 import Link from "next/link";
@@ -46,6 +48,7 @@ export function BottomNav() {
   const lastWorkoutPath = workoutSession?.lastWorkoutPath ?? null;
   const [isGenerating, setIsGenerating] = useState(false);
   const [friendsBadge, setFriendsBadge] = useState(0);
+  const { showToast, isToastOpen } = useToast();
 
   // Only match real workout routes like /programs/[id]/workout/..., not /new-workout
   const isWorkoutRoute = pathname.startsWith("/programs") && pathname.includes("/workout");
@@ -79,11 +82,21 @@ export function BottomNav() {
   const hideNav = PLAN_FORM.test(pathname) || GUIDED.test(pathname) || pathname === MEASURE_LOG || pathname === "/login" || pathname === "/signup" || pathname === "/welcome" || pathname.startsWith("/welcome/") || LEGAL_PATHS.includes(pathname);
   const badgeScope = pathname === "/more" ? "more" : pathname.startsWith("/more/friends") ? "friends" : "other";
   useEffect(() => {
+    if (badgeScope === "friends") setLiveFriendsBadge(null);
     if (hideNav || badgeScope === "friends") return;
+    let left = false;
     const refresh = () => {
-      getFriendsBadgeCount()
+      getFriendsNews()
         .then((r) => {
-          if (r.success) setFriendsBadge(r.data);
+          if (!r.success) return;
+          setFriendsBadge(r.data.count);
+          // On Friends by now: it is all on screen there.
+          if (left) return;
+          setLiveFriendsBadge(r.data.count);
+          // One toast at a time, and a failed save matters more: tell at the next check.
+          if (isToastOpen()) return;
+          const message = takeFriendsNews(r.data.items);
+          if (message) showToast({ message, link: { label: "View", href: "/more/friends" } });
         })
         .catch(() => {});
     };
@@ -92,8 +105,11 @@ export function BottomNav() {
       if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [hideNav, badgeScope]);
+    return () => {
+      left = true;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [hideNav, badgeScope, showToast, isToastOpen]);
 
   if (hideNav) return null;
 
