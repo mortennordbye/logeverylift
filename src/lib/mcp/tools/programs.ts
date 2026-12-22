@@ -36,7 +36,7 @@ import { workoutToRows } from "@/lib/utils/program-steps";
 import { RIDE_TESTS, parseWorkout, type Workout } from "@/lib/utils/workout-steps";
 import { ftpTestWorkout } from "@/lib/utils/ftp-tests";
 import { RUN_TEST_MODES, runTestWorkout } from "@/lib/utils/run-test";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 

@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { programSets, trainingCycleSlots, trainingCycles, workoutSets } from "@/db/schema";
 import { updateProgramSet } from "@/lib/actions/programs";
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import {
   deleteManyTrainingCycles,
   deleteTrainingCycle,

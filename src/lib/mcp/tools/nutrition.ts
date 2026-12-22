@@ -26,7 +26,7 @@ import { toDateStr } from "@/lib/utils/cycle-position";
 import { carbTarget, FLUID_SAFETY, NUTRITION_DISCLAIMER } from "@/lib/utils/fueling";
 import { addDaysStr } from "@/lib/utils/seasons";
 import { fuelLogFields, productFields, racePlanInput, sweatTestInput } from "@/lib/validators/nutrition";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const SAFETY = `${NUTRITION_DISCLAIMER} ${FLUID_SAFETY} Pass these numbers on as guides with their evidence labels, never as a prescription.`;

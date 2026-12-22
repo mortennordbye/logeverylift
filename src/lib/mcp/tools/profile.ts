@@ -18,7 +18,7 @@ import type { FieldSources } from "@/lib/utils/field-sources";
 import { GOAL_VALUES, parseUserGoals } from "@/lib/utils/goals";
 import { sameWeightKg } from "@/lib/utils/units";
 import { distanceUnitSchema, swimUnitSchema, timeZoneSchema } from "@/lib/validators/user-settings";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 

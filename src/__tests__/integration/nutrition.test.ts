@@ -21,7 +21,7 @@ import { registerNutritionTools } from "@/lib/mcp/tools/nutrition";
 import { purgePlanRevisions, restoreChangeSet, restoreRevision } from "@/lib/plan-revisions";
 import { getRacePlan } from "@/lib/race-plans";
 import { addRace, createSeason, removeRace, updateSeason } from "@/lib/seasons";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

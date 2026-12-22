@@ -36,7 +36,7 @@ import { PROPOSAL_REASON_MAX, listOpenProposals, proposeThreshold, type Proposal
 import { beltHeartRates } from "@/lib/utils/belt-heart-rates";
 import { THRESHOLD_MEASURE, currentThresholds, isStale, protocolsFor, thresholdWarnings, weeksSince } from "@/lib/utils/thresholds";
 import { dateStr, dayOfWeek, proposalEvidence, testData } from "@/lib/validators/athlete-profile";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 /** A stored threshold as the model reads it. */

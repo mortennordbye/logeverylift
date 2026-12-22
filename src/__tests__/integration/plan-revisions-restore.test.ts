@@ -35,7 +35,7 @@ import { registerProgramTools } from "@/lib/mcp/tools/programs";
 import { syncPeriodizedTargets } from "@/lib/periodization-sync";
 import { purgePlanRevisions } from "@/lib/plan-revisions";
 import { toDateStr } from "@/lib/utils/cycle-position";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { beforeEach, describe, expect, it } from "vitest";

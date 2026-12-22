@@ -20,7 +20,7 @@ import {
 import { searchExercises } from "@/lib/coach/reads";
 import { createCustomExerciseFor } from "@/lib/custom-exercises";
 import { audit, fail, failInternal, ok } from "@/lib/mcp/result";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 function shape(e: typeof exercises.$inferSelect) {

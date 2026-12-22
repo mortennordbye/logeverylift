@@ -9,7 +9,7 @@ import { sessionCompliance } from "@/lib/session-compliance";
 import { saveStepResults } from "@/lib/step-results";
 import { appSessionLoads, getTrainingLoad } from "@/lib/training-load";
 import { parseWorkout, type Workout } from "@/lib/utils/workout-steps";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createProgram, createStepProgram, createUser } from "./factories";

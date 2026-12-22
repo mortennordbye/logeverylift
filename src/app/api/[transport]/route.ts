@@ -136,8 +136,8 @@ async function serve(req: Request, claims: { sub?: string; azp?: unknown; scope?
       // On the raw server: a prompt only returns text, and its writes go through the scoped tools.
       registerAthletePrompts(mcpServer, userId);
     },
-    { instructions: serverInstructions(access) },
-    { basePath: "/api" },
+    // No MCP spans: they would add the client's name to the traces.
+    { instructions: serverInstructions(access), telemetry: false },
   )(req);
 }
 

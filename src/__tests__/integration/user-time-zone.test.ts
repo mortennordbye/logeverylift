@@ -3,7 +3,7 @@ import { trainingCycleSlots, trainingCycles, users } from "@/db/schema";
 import { getActiveCycleForUser, startTrainingCycle } from "@/lib/actions/training-cycles";
 import { setDisplayUnits, setTimeZone } from "@/lib/actions/user-settings";
 import { registerProfileTools } from "@/lib/mcp/tools/profile";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";

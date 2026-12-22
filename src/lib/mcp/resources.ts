@@ -11,7 +11,7 @@
  */
 
 import { MCP_RESOURCE_DOCS } from "@/lib/mcp/resource-docs";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";

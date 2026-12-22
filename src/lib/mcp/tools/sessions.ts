@@ -26,7 +26,7 @@ import { instantInZone, localDateStr } from "@/lib/utils/user-date";
 import { addDays, toDateStr } from "@/lib/utils/cycle-position";
 import { WORKOUT_FEELINGS } from "@/lib/validators/workout";
 import { DuplicateSession, writeLoggedSession } from "@/lib/logged-sessions";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 

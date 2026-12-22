@@ -36,7 +36,7 @@ import {
 } from "@/lib/training-limits";
 import type { LimitCheck } from "@/lib/utils/training-limits";
 import { diffSnapshots, type PlanSnapshot } from "@/lib/utils/plan-revisions";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, asc, eq, gt, isNull, lt, ne, desc, max } from "drizzle-orm";
 import { z } from "zod";
 

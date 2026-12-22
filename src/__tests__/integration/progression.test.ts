@@ -21,7 +21,7 @@ import {
   logWorkoutSet,
 } from "@/lib/actions/workout-sets";
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createExercise, createProgram, createSession, createUser } from "./factories";
