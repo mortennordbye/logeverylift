@@ -3,7 +3,7 @@
 # ==================================
 
 # Stage 1: Install dependencies
-FROM node:24-alpine AS deps
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS deps
 # Pinned to the exact version in package.json's `packageManager`, which is what
 # CI's pnpm/action-setup reads. Unpinned, this pulled whatever pnpm was newest at
 # build time, and a new major once broke `pnpm install` here with no change to
@@ -19,7 +19,7 @@ RUN pnpm install
 # ============================================================
 # NEW Stage 2: Development (Fast Local Building)
 # ============================================================
-FROM node:24-alpine AS dev
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS dev
 RUN npm install -g pnpm@11.28.9 tsx
 WORKDIR /app
 
@@ -40,7 +40,7 @@ CMD ["pnpm", "next", "dev", "--turbo", "-H", "0.0.0.0"]
 # ============================================================
 # Stage 3: Build application (Production only)
 # ============================================================
-FROM node:24-alpine AS builder
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS builder
 RUN npm install -g pnpm@11.28.9
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
@@ -59,12 +59,14 @@ RUN pnpm exec esbuild scripts/migrate.ts scripts/seed.ts scripts/cleanup-ghost-s
 # ============================================================
 # Stage 4: Production runner
 # ============================================================
-FROM node:24-alpine AS runner
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runner
 WORKDIR /app
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+# The node image lags behind Alpine's own security fixes.
+RUN apk upgrade --no-cache
 # Nothing runs npm at runtime; left in, its bundled tar, sigstore and pacote ship as CVEs.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
