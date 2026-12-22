@@ -93,8 +93,9 @@ export function BottomNav() {
           // On Friends by now: it is all on screen there.
           if (left) return;
           setLiveFriendsBadge(r.data.count);
-          // One toast at a time, and a failed save matters more: tell at the next check.
-          if (isToastOpen()) return;
+          // Not over a workout's Save and timer buttons. One toast at a time, and
+          // a failed save matters more. Told at the next check instead.
+          if (isWorkoutRoute || isToastOpen()) return;
           const message = takeFriendsNews(r.data.items);
           if (message) showToast({ message, link: { label: "View", href: "/more/friends" } });
         })
@@ -109,7 +110,7 @@ export function BottomNav() {
       left = true;
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [hideNav, badgeScope, showToast, isToastOpen]);
+  }, [hideNav, badgeScope, isWorkoutRoute, showToast, isToastOpen]);
 
   if (hideNav) return null;
 

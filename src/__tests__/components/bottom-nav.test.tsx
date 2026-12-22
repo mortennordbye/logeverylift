@@ -99,6 +99,15 @@ describe("news from friends", () => {
     expect(toast.showToast).toHaveBeenCalledTimes(1);
   });
 
+  it("waits until the user leaves the workout", async () => {
+    const view = await open("/programs/1/workout/exercises/2/sets/3");
+    expect(toast.showToast).not.toHaveBeenCalled();
+    nav.pathname = "/";
+    view.rerender(<BottomNav />);
+    await act(async () => {});
+    expect(toast.showToast).toHaveBeenCalledTimes(1);
+  });
+
   it("is not told on the Friends page", async () => {
     await open("/more/friends");
     expect(toast.showToast).not.toHaveBeenCalled();

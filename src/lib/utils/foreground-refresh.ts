@@ -22,6 +22,13 @@ export const FOREGROUND_REFRESH_AFTER_MS = 60_000;
 /** Home, the week, the program and cycle lists, history and Progress. */
 const OVERVIEW = /^\/(week|programs|history|cycles|more\/metrics)?$/;
 
+/**
+ * Refetched after any time away: a tap on a friend push only brings the app to
+ * the front when this page is open (public/push-sw.js), and must show the news.
+ */
+const FRIENDS = "/more/friends";
+
 export function shouldRefreshOnReturn(pathname: string, awayMs: number, typing: boolean, online: boolean): boolean {
-  return awayMs >= FOREGROUND_REFRESH_AFTER_MS && !typing && online && OVERVIEW.test(pathname);
+  if (typing || !online) return false;
+  return pathname === FRIENDS || (awayMs >= FOREGROUND_REFRESH_AFTER_MS && OVERVIEW.test(pathname));
 }

@@ -55,6 +55,13 @@ describe("ForegroundRefresh", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("refetches the Friends page after any time away: a tapped push only brings it to the front", () => {
+    window.history.replaceState(null, "", "/more/friends");
+    render(<ForegroundRefresh />);
+    away(5_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("does nothing on a visible event without a hidden one before it", () => {
     render(<ForegroundRefresh />);
     vi.setSystemTime(Date.now() + 120_000);
