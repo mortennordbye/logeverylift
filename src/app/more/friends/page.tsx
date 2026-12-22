@@ -28,6 +28,7 @@ export default async function FriendsPage() {
       getReactionsToMyWorkouts(),
     ]);
   const allLoaded = [pendingResult, nudgesResult, reactionsResult].every((r) => r.success);
+  const ids = (r: { success: true; data: { id: number }[] } | { success: false }) => (r.success ? r.data.map((x) => x.id).join() : "");
 
   return (
     <div className="h-[100dvh] pb-nav-safe bg-background flex flex-col overflow-hidden">
@@ -39,7 +40,7 @@ export default async function FriendsPage() {
         <h1 className="text-3xl font-bold tracking-tight">Friends</h1>
       </div>
 
-      {allLoaded && <MarkFriendsSeen at={readAt} />}
+      {allLoaded && <MarkFriendsSeen at={readAt} shown={`${ids(nudgesResult)};${ids(reactionsResult)}`} />}
       <FriendsClient
         friends={friendsResult.success ? friendsResult.data : []}
         pendingRequests={pendingResult.success ? pendingResult.data : []}
