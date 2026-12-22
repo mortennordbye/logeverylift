@@ -1,3 +1,4 @@
+import { SENTRY_DATA_COLLECTION } from "@/lib/sentry-data-collection";
 import * as Sentry from "@sentry/nextjs";
 
 const dsn = process.env.SENTRY_DSN;
@@ -6,6 +7,6 @@ if (dsn) {
     dsn,
     environment: process.env.NODE_ENV,
     tracesSampleRate: 0.1,
-    sendDefaultPii: false,
+    dataCollection: SENTRY_DATA_COLLECTION,
   });
 }
