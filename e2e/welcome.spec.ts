@@ -39,6 +39,15 @@ test.describe("signed out", () => {
     }
   });
 
+  test("the server's page has the invite in its sign-up links, in both languages", async ({ request }) => {
+    for (const lang of ["", "lang=no&"]) {
+      const html = await (await request.get(`/welcome?${lang}ref=abc_DEF-1`)).text();
+      expect(html, lang).toContain('href="/signup?ref=abc_DEF-1"');
+      // What React sends when it gives up on a part and leaves it to the browser.
+      expect(html, lang).not.toContain("$RX(\"");
+    }
+  });
+
   test("the iPhone launch screens load without a session", async ({ page }) => {
     await page.goto("/welcome");
     const links = await page.locator('head link[rel="apple-touch-startup-image"]').evaluateAll((ls) =>
