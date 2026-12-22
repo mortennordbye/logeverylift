@@ -49,7 +49,7 @@ function urlIs(href: string): Promise<void> {
  * to `fallback`, the page's parent. Use `BackLink` for a header; this hook is
  * for a button or a gesture.
  *
- * The decision is read once, on mount, in a layout effect. By then the router
+ * The name shown is read once, on mount, in a layout effect. By then the router
  * has written this page's history entry (it does so in an insertion effect of
  * the same commit), and it is still before paint, so a client navigation never
  * shows the wrong name. The server and the hydrating client render the
@@ -82,8 +82,10 @@ export function useBack(fallback: BackTarget): {
     label: decision.label,
     to: decision.to,
     onClick: (e) => {
+      // Read again at the tap: a page the router kept can be shown on a new
+      // entry, and the decision of its old one would pop to the wrong page.
       // The link to the parent is a back step too: it slides back.
-      if (decision.kind !== "pop") return markProgrammaticBack();
+      if (decide({ href, label }).kind !== "pop") return markProgrammaticBack();
       e.preventDefault();
       pop();
     },

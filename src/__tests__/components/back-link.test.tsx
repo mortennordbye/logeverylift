@@ -93,6 +93,29 @@ describe("BackLink", () => {
   });
 });
 
+describe("BackLink inside a workout", () => {
+  it("opened from the More page by the Workout tab, goes up to the workout and replaces this entry", async () => {
+    const { BackLink } = await load();
+    at("/programs/5/workout/exercises/9", "/more");
+    render(<BackLink fallback={{ href: "/programs/5/workout", label: "Workout" }} />);
+    const link = screen.getByRole("link", { name: "Back to Workout" });
+    expect(link.getAttribute("href")).toBe("/programs/5/workout");
+    expect(click(link)).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it("decides at the tap, not from the entry the kept page was first shown on", async () => {
+    const { BackLink } = await load();
+    // Opened from the workout, left for the exercise's own page, and shown
+    // again by the Workout tab without a new mount.
+    at("/programs/5/workout/exercises/9", "/programs/5/workout");
+    render(<BackLink fallback={{ href: "/programs/5/workout", label: "Workout" }} />);
+    at("/programs/5/workout/exercises/9", "/exercises/4");
+    expect(click(screen.getByRole("link", { name: "Back to Workout" }))).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+  });
+});
+
 describe("useBack", () => {
   it("go() pops when the previous page is in the app", async () => {
     const { useBack } = await load();

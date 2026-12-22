@@ -92,6 +92,9 @@ Not changed: the pool view's text "Back", `/week` arrows.
 - `resolveBack()` in `src/lib/utils/back-nav.ts` decides: pop to the tagged page, or link to the
   fallback when there is no tag, the tag is a sign-in screen, a form (`/new`, `/edit`, `/finish`,
   `/add-exercise`, set editors, `/play`, `/cycles/triathlon`) or the current page.
+  A page inside a workout (`/programs/<id>/workout/...`) pops only to a page of the same workout,
+  and links to its parent otherwise. The Workout tab opens the last workout page from any page, so
+  Back to that page and the tab again looped, with no way to the workout.
   The label is the fallback's own only when the tag is the fallback's exact URL (path and query);
   otherwise `backLabelFor()` names the page from a route table, exact routes before patterns.
 - `BackLink` in `src/components/ui/BackLink.tsx` renders a real link to the fallback (so the server
@@ -144,7 +147,8 @@ push. Back now pops, and the Progress tab is also in the URL for reloads and lin
   left in history; a deep link to a child, Back, Back reaches the grandparent; season edit and
   session delete leave no duplicate; a season deleted from its edit page, also after a cold start,
   leaves no deleted page behind; adding an exercise does not leave the picker; cold starts on the
-  picker and the set editor), a new case in `e2e/page-transition.spec.ts` (Back to a tab root slides), and the
+  picker and the set editor; mid-workout, the Workout tab from More, Plan and the exercise's own
+  page, then Back, lands on the workout), a new case in `e2e/page-transition.spec.ts` (Back to a tab root slides), and the
   updated `e2e/exercise-detail.spec.ts`, `e2e/weight-stack.spec.ts`, `e2e/friends.spec.ts`.
 - e2e specs find the control with `backLink()` in `e2e/helpers.ts`: Next keeps recent pages mounted
   but hidden, so a plain test id can match more than one.

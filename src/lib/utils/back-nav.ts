@@ -5,7 +5,8 @@
  * Back goes to the page the user came from when that page is in the app: a
  * real history pop, the same as the iOS edge swipe, which keeps the previous
  * page's URL and state. Otherwise (cold start, reload after a full load, the
- * login redirect, a form left behind) it links to the page's parent. See
+ * login redirect, a form left behind, a workout page opened from outside the
+ * workout) it links to the page's parent. See
  * docs/plans/back-navigation.md.
  */
 
@@ -124,6 +125,11 @@ function isForm(path: string): boolean {
   return parts[parts.length - 2] === "sets";
 }
 
+/** The workout a path belongs to (`/programs/<id>/workout`), or null outside one. */
+function workoutOf(path: string): string | null {
+  return /^\/programs\/[^/]+\/workout(?=\/|$)/.exec(path)?.[0] ?? null;
+}
+
 /**
  * @param prev    the app URL the current entry was pushed from (nav-history.ts), or null
  * @param current the current path
@@ -135,7 +141,12 @@ export function resolveBack(prev: string | null, current: string, fallback: Back
   const prevPath = pathOf(prev);
   if (NEVER.some((p) => prevPath === p || prevPath.startsWith(`${p}/`))) return toFallback;
   if (isForm(prevPath)) return toFallback;
-  if (prevPath === pathOf(current)) return toFallback;
+  const currentPath = pathOf(current);
+  if (prevPath === currentPath) return toFallback;
+  // The Workout tab opens a page inside the workout from anywhere. A pop would
+  // leave the workout, and the tab would open the same page again: a loop.
+  const workout = workoutOf(currentPath);
+  if (workout && currentPath !== workout && workoutOf(prevPath) !== workout) return toFallback;
   // The fallback's label names its exact URL: the Garmin activities tab, not
   // whichever Garmin tab the user was on.
   if (withoutHash(prev) === withoutHash(fallback.href)) return { kind: "pop", label: fallback.label };
