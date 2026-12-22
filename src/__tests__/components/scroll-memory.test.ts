@@ -77,6 +77,7 @@ describe("scroll memory", () => {
 
   it("restores at once when the list is already tall enough", () => {
     const layer = document.createElement("div");
+    document.body.appendChild(layer);
     const list = box(layer, { client: 600, scroll: 3000 });
     restoreScroll(layer, 900);
     expect(list.scrollTop).toBe(900);
@@ -85,6 +86,7 @@ describe("scroll memory", () => {
 
   it("waits for content that streams in, then restores", () => {
     const layer = document.createElement("div");
+    document.body.appendChild(layer);
     const list = box(layer, { client: 600, scroll: 700 });
     restoreScroll(layer, 900);
     expect(list.scrollTop).toBe(0);
@@ -100,6 +102,7 @@ describe("scroll memory", () => {
 
   it("never scrolls after the user has touched the page", () => {
     const layer = document.createElement("div");
+    document.body.appendChild(layer);
     const list = box(layer, { client: 600, scroll: 700 });
     restoreScroll(layer, 900);
     list.dispatchEvent(new Event("touchstart", { bubbles: true }));
@@ -110,6 +113,7 @@ describe("scroll memory", () => {
 
   it("gives up after the limit", () => {
     const layer = document.createElement("div");
+    document.body.appendChild(layer);
     const list = box(layer, { client: 600, scroll: 700 });
     restoreScroll(layer, 900);
     now = RESTORE_LIMIT_MS + 1;
