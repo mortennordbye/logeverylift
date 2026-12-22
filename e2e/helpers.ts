@@ -241,6 +241,31 @@ export async function stableBox(locator: Locator): Promise<{ x: number; y: numbe
   return box!;
 }
 
+/**
+ * Wait until React runs on the element. Before that a tap on a button is lost,
+ * a tap on a link loads the page in full, and typed text is reset. React tags
+ * hydrated nodes with its props.
+ */
+export async function hydrated(control: Locator): Promise<void> {
+  await expect.poll(() => control.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps")))).toBe(true);
+}
+
+/**
+ * Wait until the open bottom sheet stands still. On a slow runner WebKit
+ * reports a control in a sliding sheet as stable, and then the tap or the
+ * typed text misses it.
+ */
+export async function sheetAtRest(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const panel = document.querySelector('.sheet-panel[data-state="open"]');
+        return panel !== null && panel.getAnimations().length === 0;
+      }),
+    )
+    .toBe(true);
+}
+
 /** Wait until the workout page has created or restored its session. */
 export async function waitForLiveSession(page: Page): Promise<void> {
   await page.waitForFunction(

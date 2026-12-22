@@ -9,7 +9,7 @@ import {
   type NavSource,
   resolveDirection,
 } from "@/lib/utils/page-transition";
-import { isPageScroller, restoreScroll, saveScroll, savedScroll } from "@/lib/utils/scroll-memory";
+import { findPageScroller, isPageScroller, restoreScroll, saveScroll, savedScroll } from "@/lib/utils/scroll-memory";
 
 /*
  * The slide itself is CSS: `.page-layer[data-slide=...]` in globals.css holds
@@ -297,6 +297,9 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
       if (key && isPageScroller(el)) saveScroll(key, shownRef.current.path, el.scrollTop);
     };
     container.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    // The user can scroll the server's HTML before React runs.
+    const scroller = findPageScroller(container);
+    if (scroller && scroller.scrollTop > 0 && entryRef.current) saveScroll(entryRef.current, shownRef.current.path, scroller.scrollTop);
     return () => container.removeEventListener("scroll", onScroll, { capture: true });
   }, []);
 

@@ -17,7 +17,7 @@ vi.mock("@/lib/actions/seasons", () => actions);
 const cycles = vi.hoisted(() => ({ deleteTrainingCycle: vi.fn() }));
 vi.mock("@/lib/actions/training-cycles", () => cycles);
 const nav = vi.hoisted(() => ({ replace: vi.fn(), returnTo: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: nav.replace, refresh: vi.fn(), back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: nav.replace, refresh: vi.fn(), back: vi.fn() }) }));
 vi.mock("@/components/ui/BackLink", () => ({
   useBack: () => ({ label: "Season", onClick: vi.fn(), go: vi.fn() }),
   useReturnTo: () => nav.returnTo,

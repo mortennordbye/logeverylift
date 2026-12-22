@@ -28,7 +28,7 @@ vi.mock("@/lib/actions/seasons", () => ({
   deleteSeasonAction: vi.fn(),
 }));
 vi.mock("@/lib/actions/triathlon-plan", () => ({ generateTriathlonPlan: mocks.generateTriathlonPlan }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: mocks.replace, refresh: vi.fn(), back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: mocks.replace, refresh: vi.fn(), back: vi.fn() }) }));
 
 const create = {
   defaultStart: "2026-11-16",

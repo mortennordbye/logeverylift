@@ -26,7 +26,7 @@ afterAll(() => vi.useRealTimers());
  */
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh, back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh, back: vi.fn() }) }));
 vi.mock("@/lib/actions/plan-revisions", () => ({ restorePlanRevision: vi.fn() }));
 vi.mock("@/lib/actions/training-cycles", () => ({ startTrainingCycle: vi.fn(), deleteManyTrainingCycles: vi.fn() }));
 

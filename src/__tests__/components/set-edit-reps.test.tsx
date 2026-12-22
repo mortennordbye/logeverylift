@@ -28,7 +28,7 @@ vi.mock("@/contexts/pending-queue-context", () => ({
 vi.mock("@/contexts/toast-context", () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 // Save goes Back first and sends after it lands: here the replace with the sets (no page before).
 const replace = (href: string) => window.history.replaceState(null, "", href);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ back: vi.fn(), replace, refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ back: vi.fn(), replace, refresh: vi.fn() }) }));
 vi.mock("@/lib/actions/programs", () => ({
   updateProgramSet: (...a: unknown[]) => updateProgramSet(...a),
   setProgramExerciseType: vi.fn(),

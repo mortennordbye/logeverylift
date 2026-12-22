@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * A submit that runs once. `lock()` takes the lock and returns false if it is
@@ -8,6 +9,11 @@ import { useCallback, useRef, useState } from "react";
  * re-renders the button off. On success a form that leaves the page keeps the
  * lock, so its button stays busy until the next page is on screen; on an
  * error it calls `unlock()`.
+ *
+ * A page opened again while it still slides out keeps its state
+ * (PageTransition), so the lock ends when the path comes back to the form's
+ * own. Not when it leaves: the form can still be tapped during the slide, and
+ * a second tap would save again.
  */
 export function useSubmitLock() {
   const locked = useRef(false);
@@ -22,5 +28,8 @@ export function useSubmitLock() {
     locked.current = false;
     setBusy(false);
   }, []);
+  const pathname = usePathname();
+  const [own] = useState(pathname);
+  useEffect(() => (pathname === own ? undefined : unlock), [pathname, own, unlock]);
   return { busy, lock, unlock };
 }

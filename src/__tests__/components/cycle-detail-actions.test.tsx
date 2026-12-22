@@ -28,7 +28,7 @@ vi.mock("@/lib/actions/programs", () => ({ createProgram: vi.fn() }));
 const returnTo = vi.fn();
 vi.mock("@/components/ui/BackLink", () => ({ useReturnTo: () => returnTo }));
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh, back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh, back: vi.fn() }) }));
 
 const cycle = { id: 3, name: "Build", status: "draft", scheduleType: "rotation" } as unknown as TrainingCycle;
 

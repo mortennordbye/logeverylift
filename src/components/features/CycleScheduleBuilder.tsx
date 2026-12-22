@@ -608,16 +608,14 @@ function RotationBuilder({
   const [localSlots, setLocalSlots] = useState(sortedSlots);
 
   // Sync local state when server returns updated props (add/remove/refresh).
-  // Render-time ref + setState is the React-recommended pattern for "reset
-  // local state when an external prop changes": https://react.dev/reference/react/useState#storing-information-from-previous-renders
-  /* eslint-disable react-hooks/refs */
-  const prevSlots = useRef(JSON.stringify(sortedSlots));
+  // State, not a ref: React can throw a render away, which drops setLocalSlots
+  // but keeps a ref's write, and the new slots would never show.
   const incoming = JSON.stringify(sortedSlots);
-  if (prevSlots.current !== incoming) {
-    prevSlots.current = incoming;
+  const [prevSlots, setPrevSlots] = useState(incoming);
+  if (prevSlots !== incoming) {
+    setPrevSlots(incoming);
     setLocalSlots(sortedSlots);
   }
-  /* eslint-enable react-hooks/refs */
 
   const sensors = useSensors(
     useSensor(PointerSensor),

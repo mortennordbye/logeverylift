@@ -4,7 +4,7 @@ import { programs, users } from "../src/db/schema";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
-import { backLink, trackActions } from "./helpers";
+import { backLink, hydrated, trackActions } from "./helpers";
 
 /**
  * The router keeps a page the user saw in the last 5 minutes and shows it
@@ -135,6 +135,8 @@ test("a change made elsewhere shows when the app comes back after a minute", asy
   await page.goto("/programs");
   await expect(programLink(page, program.id)).toHaveText(program.name);
 
+  // The app notes when it went to the background only once React runs.
+  await hydrated(programLink(page, program.id));
   await setHidden(page, true);
   // As the coach does over MCP, or another phone: no Server Action in this tab.
   await testDb().update(programs).set({ name: `${program.name} coach` }).where(eq(programs.id, program.id));

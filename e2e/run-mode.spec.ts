@@ -5,7 +5,7 @@ import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { insertStepProgram } from "./fixtures/step-program";
 import { expect, test } from "./fixtures/test";
-import { freezeClock, rideClock, waitForLiveSession } from "./helpers";
+import { freezeClock, hydrated, rideClock, waitForLiveSession } from "./helpers";
 import { runTestWorkout } from "../src/lib/utils/run-test";
 import { paceText } from "../src/lib/utils/run-numbers";
 
@@ -159,6 +159,7 @@ const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visibl
 async function startRun(page: Page, s: { userId: string; programId: number; peId: number }, mode: "Treadmill" | "Outdoor", opts: { open?: boolean; realTime?: boolean } = {}) {
   if (opts.open !== false) await page.goto(`/programs/${s.programId}/workout/exercises/${s.peId}`);
   await expect(visible(page, "run-exercise")).toBeVisible();
+  await hydrated(visible(page, "run-mode").getByRole("button", { name: mode }));
   await visible(page, "run-mode").getByRole("button", { name: mode }).click();
   await expect(visible(page, "run-mode").getByRole("button", { name: mode })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await testDb().select().from(workoutSessions).where(eq(workoutSessions.userId, s.userId))).length).toBeGreaterThan(0);
@@ -299,6 +300,7 @@ test("1: a treadmill run counts in, saves belt taps with an Undo, resumes after 
   // The run screen offers Resume while the run runs, and Resume opens run mode.
   await page.goto(`/programs/${s.programId}/workout/exercises/${s.peId}`);
   await expect(visible(page, "run-running")).toHaveText("Run running");
+  await hydrated(page.getByRole("link", { name: "Resume" }));
   await page.getByRole("link", { name: "Resume" }).click();
   await expect(page.getByTestId("ride-screen")).toBeVisible();
   await expect(page.getByTestId("ride-step-title")).toHaveText("Steady");

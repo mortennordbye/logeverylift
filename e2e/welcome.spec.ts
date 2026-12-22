@@ -15,14 +15,28 @@ test.describe("signed out", () => {
     // carries only an admin token, as before).
     const signup = page.getByRole("link", { name: "Få tidlig tilgang" });
     await expect(signup).toHaveCount(2);
-    for (const href of await signup.evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
-      expect(href).toBe("/signup?ref=abc_DEF-1");
-    }
+    // The query reaches the links once React runs.
+    for (const link of await signup.all()) await expect(link).toHaveAttribute("href", "/signup?ref=abc_DEF-1");
 
     await page.getByRole("link", { name: "EN" }).click();
     await expect(page.getByRole("heading", { name: /Know the next one/, level: 1 })).toBeVisible();
     await expect(page).toHaveURL((url) => url.pathname === "/welcome" && url.search === "?ref=abc_DEF-1");
     await expect(page.getByRole("link", { name: "NO" })).toHaveAttribute("href", "/welcome?lang=no&ref=abc_DEF-1");
+  });
+
+  test("a tap on the other language before its page is loaded early shows the page, not a blank one", async ({ page }) => {
+    // Both languages share the path /welcome. With the early load still on its
+    // way, the router showed the new address with nothing in it.
+    await page.route(/\/welcome\?.*_rsc/, async (route) => {
+      await new Promise((r) => setTimeout(r, 300));
+      await route.continue().catch(() => {});
+    });
+    for (let i = 0; i < 8; i++) {
+      await page.goto(`/welcome?token=t${i}`, { waitUntil: "commit" });
+      await page.getByRole("link", { name: "NO" }).click();
+      await expect(page.getByRole("heading", { name: /Vit hva som kommer/, level: 1 })).toBeVisible();
+      await expect(page).toHaveURL((url) => url.searchParams.get("lang") === "no");
+    }
   });
 
   test("the iPhone launch screens load without a session", async ({ page }) => {

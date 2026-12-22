@@ -2,6 +2,7 @@
 
 import { SeasonDetailClient, phaseAnnouncements, phaseDrop, type SeasonPhaseView } from "@/components/features/SeasonDetailClient";
 import type { DragEndEvent } from "@dnd-kit/core";
+import { renderThroughDiscardedRefresh } from "../helpers/discarded-render";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -35,7 +36,7 @@ const actions = vi.hoisted(() => {
 });
 vi.mock("@/lib/actions/seasons", () => actions);
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: router.refresh, back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: router.refresh, back: vi.fn() }) }));
 
 // The drop handler, captured from DndContext: jsdom has no layout, so a real drag cannot run here.
 const dnd = vi.hoisted(() => ({ onDragEnd: null as null | ((e: DragEndEvent) => void) }));
@@ -641,4 +642,10 @@ describe("dates across a year (round 11 I2)", () => {
     const sheet = screen.getByRole("region", { name: "Long taper" });
     expect(sheet.textContent!.replace(/ /g, " ")).toContain("6 Sep 2026 – 3 Sep 2027");
   });
+});
+
+it("shows the server's new phases when React renders the refresh twice", async () => {
+  const added = [...phases, phase(4, "Recovery", "general", "2027-04-15", "2027-04-28", 14)];
+  await renderThroughDiscardedRefresh(phases, added, (shown) => <SeasonDetailClient {...base} phases={shown} />);
+  expect(rowNames()).toEqual(["Aerobic base + strength", "Longer ride and run", "Taper", "Recovery"]);
 });

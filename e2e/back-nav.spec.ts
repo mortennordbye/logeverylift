@@ -285,10 +285,17 @@ test("adding an exercise mid-workout returns to the workout without leaving the 
   await page.getByRole("link", { name: "Add Exercise" }).click();
   await page.waitForURL(atPath(`${workout}/add-exercise`));
   const added = await page.getByRole("listitem").first().locator("span").first().innerText();
+  const refreshed = page.waitForEvent("requestfinished", (r) => {
+    const h = r.headers();
+    return atPath(workout)(new URL(r.url())) && Boolean(h["rsc"]) && !h["next-router-prefetch"] && !h["next-router-segment-prefetch"];
+  });
   await page.getByRole("listitem").first().getByRole("button").click();
   await page.waitForURL(atPath(workout));
   // Popped back to the workout, and it shows the new exercise.
   await expect(page.getByRole("link", { name: new RegExp(added) }).filter({ visible: true }).first()).toBeVisible();
+  // The add refreshes the workout. A Back that leaves the document cancels that
+  // read, and Next then loads the workout again, against the Back.
+  await refreshed;
   // The platform's Back (the iOS swipe) must not reopen the picker.
   await page.goBack();
   await expect(page).not.toHaveURL(/\/add-exercise/);

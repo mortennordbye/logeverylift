@@ -5,6 +5,7 @@ import { callAction } from "@/lib/utils/stale-bundle";
 import { setProgramExerciseType, updateProgramSet } from "@/lib/actions/programs";
 import { updateWorkoutSetNotes } from "@/lib/actions/workout-sets";
 import { useWorkoutSetWriter } from "@/contexts/pending-queue-context";
+import { useSubmitLock } from "@/components/features/use-submit-lock";
 import { useToast } from "@/contexts/toast-context";
 import { useOverridesReady, useWorkoutSession } from "@/contexts/workout-session-context";
 import {
@@ -131,7 +132,7 @@ function SetEditForm({
   const [showWeightPicker, setShowWeightPicker] = useState(false);
   const [showDurationPicker, setShowDurationPicker] = useState(false);
   const [showTypePicker, setShowTypePicker] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, lock, unlock } = useSubmitLock();
   const { showToast } = useToast();
 
   // Per-program exercise-type override. Editing it here writes to the
@@ -293,7 +294,7 @@ function SetEditForm({
   }, [showWeightPicker]);
 
   const handleSave = async () => {
-    setSaving(true);
+    if (!lock()) return;
     // A workout's writes are sent once the editor has gone Back (see the end).
     const sends: (() => Promise<unknown>)[] = [];
     // Editing the plan (outside a workout) waits for the write. If it fails,
@@ -303,7 +304,7 @@ function SetEditForm({
     const savePlan = async (input: Parameters<typeof updateProgramSet>[0]) => {
       const r = await callAction(updateProgramSet(input));
       if (r.success) return true;
-      setSaving(false);
+      unlock();
       showToast({ variant: "error", message: "Couldn't save the set — try again" });
       return false;
     };

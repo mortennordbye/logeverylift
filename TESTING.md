@@ -60,6 +60,9 @@ spec yet and you touch it, add one.
   either a test bug or an app bug; find out which. Two "flakes" this suite
   turned up were real bugs: the readiness sheet stalling, and the set editor
   cancelling its own write on iOS.
+- **Wait for the page before a fast tap.** `hydrated(control)` before the first
+  tap after a page load, `sheetAtRest(page)` before a tap or typing in a sheet
+  that just opened (`e2e/helpers.ts`). CI is slow enough to tap too early.
 - **Every test sets up its own data.** Integration tests truncate before each
   test; e2e resets the worker's own e2e account before each spec. Never depend
   on order, or on another spec's data.

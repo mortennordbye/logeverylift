@@ -62,7 +62,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 export type SeasonRaceView = {
   id: number;
@@ -181,13 +181,13 @@ export function SeasonDetailClient(p: Props) {
   // The order on screen: follows the server, and moves at once on a drop.
   const [order, setOrder] = useState(() => p.phases.map((ph) => ph.id));
   const incoming = p.phases.map((ph) => ph.id).join(",");
-  const lastIncoming = useRef(incoming);
-  /* eslint-disable react-hooks/refs -- reset local state when the server's order changes (React's "storing information from previous renders") */
-  if (lastIncoming.current !== incoming) {
-    lastIncoming.current = incoming;
+  // State, not a ref: React can throw a render away, which drops setOrder but
+  // keeps a ref's write, and the new phases would never show.
+  const [lastIncoming, setLastIncoming] = useState(incoming);
+  if (lastIncoming !== incoming) {
+    setLastIncoming(incoming);
     setOrder(p.phases.map((ph) => ph.id));
   }
-  /* eslint-enable react-hooks/refs */
   const byId = new Map(p.phases.map((ph) => [ph.id, ph]));
   const phases = order.map((id) => byId.get(id)).filter((ph): ph is SeasonPhaseView => ph != null);
 

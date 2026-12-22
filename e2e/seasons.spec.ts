@@ -5,7 +5,7 @@ import { dayLabel } from "../src/lib/utils/seasons";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
-import { stableBox, trackActions } from "./helpers";
+import { sheetAtRest, stableBox, trackActions } from "./helpers";
 
 /**
  * Seasons (docs/plans/plan-tab-redesign.md, P4): make a season with its A race,
@@ -55,6 +55,7 @@ test("make a season with a race and phases, fit the taper, drag a phase, and ans
 
   await page.goto("/cycles");
   await page.getByRole("button", { name: "New cycle or season" }).click();
+  await sheetAtRest(page);
   await page.getByRole("link", { name: /New season/ }).click();
   await expect(page).toHaveURL(/\/seasons\/new$/);
   // The date field shows only once the form has hydrated, so later typing sticks.
