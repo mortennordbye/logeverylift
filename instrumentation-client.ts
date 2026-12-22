@@ -1,4 +1,5 @@
 import { markNavStart } from "@/lib/phone-speed/nav-start";
+import { SENTRY_DATA_COLLECTION } from "@/lib/sentry-data-collection";
 
 // The Sentry SDK loads only when a DSN is set at build time. A static import
 // puts it in the shared chunk of every page even when it never runs (about
@@ -15,7 +16,7 @@ if (dsn) {
       tracesSampleRate: 0.1,
       replaysSessionSampleRate: 0,
       replaysOnErrorSampleRate: 0,
-      sendDefaultPii: false,
+      dataCollection: SENTRY_DATA_COLLECTION,
       // A navigation, reload, or app-close aborts every fetch still in flight,
       // and the rejection lands as an unhandled error with no actionable stack.
       // On a phone PWA that happens on essentially every screen change — the
