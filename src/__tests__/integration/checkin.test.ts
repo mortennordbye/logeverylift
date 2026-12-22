@@ -17,8 +17,8 @@ import { asUser } from "./setup";
 const KEY = vi.hoisted(() => ({ vapid: null as null | { VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KEY: string; VAPID_SUBJECT: string } }));
 const { sendNotification } = vi.hoisted(() => ({ sendNotification: vi.fn() }));
 vi.mock("web-push", async (importOriginal) => {
-  const actual = await importOriginal<{ default: typeof import("web-push") }>();
-  return { default: { ...actual.default, sendNotification: (...a: unknown[]) => sendNotification(...a) } };
+  const actual = await importOriginal<typeof import("web-push")>();
+  return { ...actual, sendNotification: (...a: unknown[]) => sendNotification(...a) };
 });
 vi.mock("@/lib/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/env")>();
@@ -46,7 +46,7 @@ function at(d: Date) {
 
 /** A lifter in Oslo with a device, and an active weekday cycle with a workout every Thursday. */
 beforeEach(async () => {
-  const keys = (await import("web-push")).default.generateVAPIDKeys();
+  const keys = (await import("web-push")).generateVAPIDKeys();
   KEY.vapid = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:test@example.com" };
   sendNotification.mockReset().mockResolvedValue({ statusCode: 201 });
   at(AFTER);

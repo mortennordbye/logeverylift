@@ -159,7 +159,7 @@ export async function pushToUser(
   const keys = pushKeys();
   const result = { sent: 0, gone: 0 };
   if (!keys) return result;
-  const webpush = (await import("web-push")).default;
+  const webpush = await import("web-push");
   const devices = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
   for (const d of devices) {
     try {
