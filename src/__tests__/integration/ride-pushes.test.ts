@@ -11,15 +11,15 @@ import { sendRideEvent, startRide } from "@/lib/actions/rides";
 import { env } from "@/lib/env";
 import { MAX_DEVICES_PER_USER, RIDE_PUSH_TICK_MS, ridePushTick, sendDueRidePushes, startRidePushLoop } from "@/lib/push";
 import { asc, eq } from "drizzle-orm";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createSession, createStepProgram, createUser } from "./factories";
 import { asUser } from "./setup";
 
 const { sendNotification } = vi.hoisted(() => ({ sendNotification: vi.fn() }));
 vi.mock("web-push", async (importOriginal) => {
-  const actual = await importOriginal<{ default: typeof import("web-push") }>();
-  return { default: { ...actual.default, sendNotification: (...a: unknown[]) => sendNotification(...a) } };
+  const actual = await importOriginal<typeof import("web-push")>();
+  return { ...actual, sendNotification: (...a: unknown[]) => sendNotification(...a) };
 });
 
 const T0 = new Date("2026-11-17T17:00:00Z").getTime();

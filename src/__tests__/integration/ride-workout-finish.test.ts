@@ -13,7 +13,7 @@ import { env } from "@/lib/env";
 import { parseWorkout } from "@/lib/utils/workout-steps";
 import { workoutToRows } from "@/lib/utils/program-steps";
 import { asc, eq } from "drizzle-orm";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createProgram, createSession, createUser } from "./factories";
 import { asUser } from "./setup";

@@ -18,8 +18,8 @@ import { createUser } from "./factories";
 const KEY = vi.hoisted(() => ({ value: "sk-ant-test" as string | undefined, limit: 50, vapid: null as null | { VAPID_PUBLIC_KEY: string; VAPID_PRIVATE_KEY: string; VAPID_SUBJECT: string } }));
 const { sendNotification } = vi.hoisted(() => ({ sendNotification: vi.fn() }));
 vi.mock("web-push", async (importOriginal) => {
-  const actual = await importOriginal<{ default: typeof import("web-push") }>();
-  return { default: { ...actual.default, sendNotification: (...a: unknown[]) => sendNotification(...a) } };
+  const actual = await importOriginal<typeof import("web-push")>();
+  return { ...actual, sendNotification: (...a: unknown[]) => sendNotification(...a) };
 });
 vi.mock("@/lib/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/env")>();
@@ -628,7 +628,7 @@ describe("purgeOldProposals", () => {
 
 describe("coach push", () => {
   it("an opened proposal sends one push to each device, with the count only and a link to the sheet", async () => {
-    const keys = (await import("web-push")).default.generateVAPIDKeys();
+    const keys = (await import("web-push")).generateVAPIDKeys();
     KEY.vapid = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:test@example.com" };
     const u = await createUser({ role: "admin" });
     await db.insert(pushSubscriptions).values({ userId: u.id, endpoint: "https://fcm.googleapis.com/fcm/send/d1", p256dh: "BNcR", auth: "tBHI" });
@@ -656,7 +656,7 @@ describe("coach push", () => {
   });
 
   it("with the Coach switch off, a proposal opens and nothing is sent", async () => {
-    const keys = (await import("web-push")).default.generateVAPIDKeys();
+    const keys = (await import("web-push")).generateVAPIDKeys();
     KEY.vapid = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:test@example.com" };
     const u = await createUser({ role: "admin" });
     await db.insert(pushSubscriptions).values({ userId: u.id, endpoint: "https://fcm.googleapis.com/fcm/send/d3", p256dh: "BNcR", auth: "tBHI" });
@@ -671,7 +671,7 @@ describe("coach push", () => {
   });
 
   it("a proposal with no changes sends no push", async () => {
-    const keys = (await import("web-push")).default.generateVAPIDKeys();
+    const keys = (await import("web-push")).generateVAPIDKeys();
     KEY.vapid = { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: "mailto:test@example.com" };
     const u = await createUser({ role: "admin" });
     await db.insert(pushSubscriptions).values({ userId: u.id, endpoint: "https://fcm.googleapis.com/fcm/send/d4", p256dh: "BNcR", auth: "tBHI" });

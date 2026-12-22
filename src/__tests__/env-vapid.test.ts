@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The VAPID env vars (src/lib/env.ts): optional, checked only when set, all three or none. */
