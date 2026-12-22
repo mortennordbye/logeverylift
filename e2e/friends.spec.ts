@@ -73,7 +73,7 @@ test("a reaction to my workout shows a badge until I open Friends", async ({ pag
 
     await page.goto("/more");
     await expect(page.getByTestId("friends-badge")).toBeVisible();
-    await expect(page.getByLabel("1 new")).toBeVisible();
+    await expect(page.getByLabel("1 new").filter({ visible: true }).first()).toBeVisible();
 
     await page.getByRole("link", { name: /Friends/ }).first().click();
     await expect(page.getByRole("link", { name: new RegExp(`${friend.name} 🔥 your`) })).toBeVisible();
@@ -169,7 +169,13 @@ test("a friend's reaction is told in the app once, and More's row counts it with
       .where(and(eq(workoutSessions.userId, me), eq(workoutSessions.isCompleted, true)))
       .orderBy(desc(workoutSessions.id))
       .limit(1);
-    await db.insert(workoutReactions).values({ sessionId: workout.id, userId: friend.id, emoji: "💪" });
+    // Friends loads in full behind More first.
+    await page.waitForLoadState("networkidle");
+    const [reaction] = await db
+      .insert(workoutReactions)
+      .values({ sessionId: workout.id, userId: friend.id, emoji: "💪" })
+      .returning({ at: workoutReactions.createdAt });
+    const reactedAt = reaction.at.getTime();
 
     await tab("Plan").click();
     await page.waitForURL("**/cycles");
@@ -184,7 +190,10 @@ test("a friend's reaction is told in the app once, and More's row counts it with
     await expect(message).toBeHidden();
     await expect(page.getByText(`${friend.name} 💪`).first()).toBeVisible();
 
-    await page.reload();
+    // No reload: More had loaded Friends early, from before the reaction.
+    await expect
+      .poll(async () => (await db.select({ at: users.friendsSeenAt }).from(users).where(eq(users.id, me)))[0].at!.getTime())
+      .toBeGreaterThan(reactedAt);
     await tab("Plan").click();
     await page.waitForURL("**/cycles");
     await tab("More").click();
