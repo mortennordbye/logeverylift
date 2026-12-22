@@ -192,6 +192,26 @@ test("correcting reps mid-workout keeps the plan's target unless asked to change
   await expect.poll(async () => (await plannedSet(slot.setId)).targetReps).toBe(short);
 });
 
+test("a set opened again while its editor still slides out can be saved again", async ({ page }) => {
+  const slot = await openSlot(page);
+  // The slide out takes long enough for a tap on the row, as on a slow phone.
+  await page.addStyleTag({ content: ".page-layer { transition-duration: 2s !important; }" });
+  const editor = new RegExp(`/sets/${slot.setId}$`);
+  const row = page.locator(`[data-testid="set-row"][data-set-id="${slot.setId}"]`).getByTestId("set-prescription");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+
+  await row.click();
+  await page.waitForURL(editor);
+  await save.click();
+  await page.waitForURL(/\/exercises\/\d+$/);
+
+  await row.dispatchEvent("click");
+  await page.waitForURL(editor);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await page.waitForURL(/\/exercises\/\d+$/);
+});
+
 test("a set logged short empties the dots on the spot and says the count starts over", async ({ page }) => {
   const slot = await openSlot(page);
   if (slot.targetReps < 3) throw new Error("First set has no rep target to fall short of; the seed puts Bench Press first.");

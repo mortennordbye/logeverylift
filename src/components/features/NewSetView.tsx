@@ -2,6 +2,7 @@
 
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useReturnTo } from "@/components/ui/BackLink";
+import { useSubmitLock } from "@/components/features/use-submit-lock";
 import { useToast } from "@/contexts/toast-context";
 import { callAction } from "@/lib/utils/stale-bundle";
 import { addProgramSet } from "@/lib/actions/programs";
@@ -84,7 +85,7 @@ export function NewSetView({
   const [showDurationPicker, setShowDurationPicker] = useState(false);
   const [showRepsKeypad, setShowRepsKeypad] = useState(false);
   const [showWeightKeypad, setShowWeightKeypad] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, lock, unlock } = useSubmitLock();
   const { showToast } = useToast();
   const repsInputRef = useRef<HTMLInputElement>(null);
   const weightInputRef = useRef<HTMLInputElement>(null);
@@ -163,7 +164,7 @@ export function NewSetView({
   }, [showWeightPicker]);
 
   const handleSave = async () => {
-    setSaving(true);
+    if (!lock()) return;
     // Telemetry for tuning the weight presets: record the weights people have
     // to type in because no circle offers them. Fire-and-forget.
     if (!isRunning && !isTimed && isCustomWeight(weight, weightStack, equipment) && weight > 0) {
@@ -192,7 +193,7 @@ export function NewSetView({
     // a word; offline the rejection left Save spinning. Stay, with the values.
     const r = await callAction(addProgramSet(input));
     if (!r.success) {
-      setSaving(false);
+      unlock();
       showToast({ variant: "error", message: "Couldn't add the set — try again" });
       return;
     }

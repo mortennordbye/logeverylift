@@ -15,7 +15,7 @@ vi.mock("@/lib/actions/training-cycles", () => ({
   updateTrainingCycle: vi.fn(async () => ({ success: true, data: {} })),
 }));
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn(), back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn(), back: vi.fn() }) }));
 
 const cycle = {
   id: 3,

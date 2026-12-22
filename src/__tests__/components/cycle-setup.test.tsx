@@ -46,7 +46,7 @@ vi.mock("@/components/ui/BackLink", () => ({
   useBack: () => ({ label: "Plan", onClick: vi.fn(), go: goBack }),
 }));
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => router }));
 
 /** The line a dimmed button points to with aria-describedby. */
 const reasonOf = (b: HTMLElement) => document.getElementById(b.getAttribute("aria-describedby") ?? "")?.textContent ?? null;

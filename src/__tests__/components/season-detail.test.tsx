@@ -36,7 +36,7 @@ const actions = vi.hoisted(() => {
 });
 vi.mock("@/lib/actions/seasons", () => actions);
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: router.refresh, back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: router.refresh, back: vi.fn() }) }));
 
 // The drop handler, captured from DndContext: jsdom has no layout, so a real drag cannot run here.
 const dnd = vi.hoisted(() => ({ onDragEnd: null as null | ((e: DragEndEvent) => void) }));

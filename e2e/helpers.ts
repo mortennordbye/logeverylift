@@ -166,11 +166,7 @@ export async function dismissReadinessSheet(page: Page) {
  * fires a reorder and then rest writes). `networkidle` is no substitute: it
  * counts every request, and it can resolve before the action has started.
  */
-export function trackActions(
-  page: Page,
-  quietMs = 500,
-  isTracked = (r: Request) => r.method() === "POST" && Boolean(r.headers()["next-action"]),
-): () => Promise<void> {
+export function trackActions(page: Page, quietMs = 500): () => Promise<void> {
   let inFlight = 0;
   let lastActivity = Date.now();
   // Only requests seen starting count. One already in flight when tracking
@@ -180,9 +176,10 @@ export function trackActions(
   const tracked = new Map<Request, number>();
   let events = 0;
   let lastDocument = 0;
+  const isAction = (r: Request) => r.method() === "POST" && Boolean(r.headers()["next-action"]);
   page.on("request", (r) => {
     events++;
-    if (!isTracked(r)) return;
+    if (!isAction(r)) return;
     tracked.set(r, events);
     inFlight++;
     lastActivity = Date.now();

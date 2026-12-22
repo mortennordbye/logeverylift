@@ -38,7 +38,7 @@ vi.mock("@/lib/utils/stale-bundle", () => ({ callAction: (p: Promise<unknown>) =
 vi.mock("@/contexts/user-settings-context", () => ({ useUnits: () => ({ distance: "km", swim: "m" }) }));
 const refresh = vi.fn();
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh, push }) }));
 
 const TODAY = "2026-11-17"; // Tue
 

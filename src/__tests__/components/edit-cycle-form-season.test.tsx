@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/actions/training-cycles", () => ({
   updateTrainingCycle: vi.fn(async () => ({ success: true, data: {} })),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }));
 
 const base = {
   id: 1,
