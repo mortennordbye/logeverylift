@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 export const NOTIFICATION_ROWS: { kind: NotificationKind; label: string; detail: string }[] = [
   { kind: "checkin", label: "Evening check-in", detail: "20:00 if a workout is not logged" },
   { kind: "rest", label: "Rest timer", detail: "When rest is done" },
+  { kind: "friends", label: "Friends", detail: "Reactions, nudges and friend requests" },
   { kind: "steps", label: "Bike and run steps", detail: "Each step and 1 min left" },
   { kind: "coach", label: "Coach", detail: "New plan changes" },
 ];

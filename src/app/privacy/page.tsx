@@ -218,7 +218,9 @@ export default function PrivacyPage() {
           For the app&apos;s admins, a device with alerts on also gets a push when the adaptive coach has a
           proposal with changes. It holds only the number of changes, never what the coach wrote. With the evening
           check-in on, you get at most one push a day at 20:00 when a workout planned for today is not logged. It
-          names the workout, never a reason or a health detail. A kind of notification you switch off in Settings is
+          names the workout, never a reason or a health detail. When a friend reacts to your workout, nudges you or
+          sends you a friend request, you get a push too. A reaction names the friend, the emoji and the workout, a
+          nudge names the friend, and a request names nobody. A kind of notification you switch off in Settings is
           not sent.
         </li>
         <li>

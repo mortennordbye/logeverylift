@@ -15,6 +15,7 @@ import {
   updateActivityPrivacySchema,
 } from "@/lib/validators/friends";
 import { loggedSetLabel } from "@/lib/utils/format";
+import { pushFriendEvent } from "@/lib/friend-pushes";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { requireSession } from "@/lib/utils/session";
 import type {
@@ -209,6 +210,7 @@ export async function sendFriendRequest(data: unknown): Promise<ActionResult<voi
       addresseeId,
       status: "pending",
     });
+    pushFriendEvent(addresseeId, { kind: "request", fromId: me });
 
     revalidatePath("/more/friends");
     return { success: true, data: undefined };
@@ -900,6 +902,7 @@ export async function toggleReaction(
     }
 
     await db.insert(workoutReactions).values({ sessionId, userId: me, emoji });
+    pushFriendEvent(ws.ownerId, { kind: "reaction", fromId: me, sessionId, emoji });
     revalidatePath("/more/friends");
     return { success: true, data: { reacted: true } };
   } catch {
@@ -954,6 +957,7 @@ export async function sendNudge(input: unknown): Promise<ActionResult<void>> {
     if (recent) return { success: false, error: "Already nudged recently" };
 
     await db.insert(nudges).values({ fromUserId: me, toUserId });
+    pushFriendEvent(toUserId, { kind: "nudge", fromId: me });
     return { success: true, data: undefined };
   } catch {
     return { success: false, error: "Failed to send nudge" };

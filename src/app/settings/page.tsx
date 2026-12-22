@@ -46,7 +46,7 @@ export default async function SettingsPage() {
     : {};
 
   // Bike and run steps need the endurance add-on; Coach needs the coach.
-  const kinds: NotificationKind[] = ["checkin", "rest"];
+  const kinds: NotificationKind[] = ["checkin", "rest", "friends"];
   if (pref?.enduranceEnabled) kinds.push("steps");
   if (coachAllowed(auth.user.role)) kinds.push("coach");
 
