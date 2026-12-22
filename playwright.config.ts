@@ -67,9 +67,9 @@ export default defineConfig({
     env: {
       NODE_ENV: "production",
       PORT: String(PORT),
-      // The standalone server binds to HOSTNAME, which macOS sets to the
-      // machine name.
-      HOSTNAME: "127.0.0.1",
+      // As in the live deployment. Next serves a middleware rewrite in another
+      // way on 127.0.0.1, which hid a fault on the Norwegian front page.
+      HOSTNAME: "0.0.0.0",
       DATABASE_URL: databaseUrl,
       BETTER_AUTH_URL: baseURL,
       BETTER_AUTH_SECRET: "e2e-only-auth-secret-never-used-outside-tests",

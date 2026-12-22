@@ -179,7 +179,11 @@ function PageLayer({
 }
 
 export function PageTransition({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  // The Norwegian front page is prerendered as /welcome/no and finished per
+  // request as /welcome (src/middleware.ts). The path is the layer's key, and
+  // React only finishes a page whose keys match.
+  const path = usePathname();
+  const pathname = path === "/welcome/no" ? "/welcome" : path;
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   // What the screen shows now. Updated only on commit, so a render that React
