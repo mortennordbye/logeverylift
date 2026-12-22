@@ -216,20 +216,26 @@ export function ProgramDetailClient({
   }
 
   // Commit the staged edit-mode changes (rename / deletes / reorder) to the DB.
+  // Cancel goes back to what is saved, so what was saved here moves into its snapshot.
   async function commitEdits() {
     // Rename if changed
     if (name.trim() !== preEditName) {
-      await callAction(updateProgram({ id: programId, name: name.trim() }));
+      const r = await callAction(updateProgram({ id: programId, name: name.trim() }));
+      if (r.success) setPreEditName(name.trim());
     }
     // Apply deletions
+    const notDeleted = new Set<number>();
     for (const peId of pendingDeleteIds) {
-      await callAction(removeExerciseFromProgram(peId, programId));
+      const r = await callAction(removeExerciseFromProgram(peId, programId));
+      if (!r.success) notDeleted.add(peId);
     }
     // Apply reorder on the surviving exercises
     const surviving = exercises.filter((e) => !pendingDeleteIds.has(e.id));
     if (surviving.length > 1) {
       await callAction(reorderProgramExercises(programId, surviving.map((e) => e.id)));
     }
+    setPendingDeleteIds(notDeleted);
+    setPreEditExercises((before) => [...surviving, ...before.filter((e) => notDeleted.has(e.id))]);
   }
 
   async function saveEditing() {

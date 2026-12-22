@@ -3,7 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { programExercises, programSets, programs, workoutSessions, workoutSets } from "../src/db/schema";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
-import { openFirstExercise, openWorkout, stableBox, tapAndSave, trackActions, waitForLiveSession } from "./helpers";
+import { hydrated, openFirstExercise, openWorkout, stableBox, tapAndSave, trackActions, waitForLiveSession } from "./helpers";
 
 /**
  * A suggestion from history to the plan, in a real browser.
@@ -192,38 +192,82 @@ test("correcting reps mid-workout keeps the plan's target unless asked to change
   await expect.poll(async () => (await plannedSet(slot.setId)).targetReps).toBe(short);
 });
 
+/**
+ * Taps Save in the set editor and, in the first frame after the sets are the
+ * page, taps again while the editor still slides out: on the set's `row`, or
+ * on the editor's Save. Inside the page, because the editor is removed after a
+ * third of a second, which a round trip to the test can miss. Returns the
+ * pages on screen at the second tap: 2 when it was in time.
+ */
+async function tapAgainDuringSlide(page: Page, second: { row: string } | "save"): Promise<number> {
+  // The editor has slid in, and is the one page on screen.
+  await expect(page.locator(".page-layer")).toHaveCount(1);
+  await page.addStyleTag({ content: ".page-layer { transition-duration: 2s !important; }" });
+  return page.evaluate((second) => {
+    const editor = document.querySelector<HTMLElement>(".page-layer")!;
+    const save = [...editor.querySelectorAll("button")].find((b) => b.textContent === "Save")!;
+    save.click();
+    return new Promise<number>((resolve) => {
+      const check = () => {
+        const layers = [...document.querySelectorAll<HTMLElement>(".page-layer")];
+        const sets = layers.find((l) => l !== editor && !l.dataset.slide?.startsWith("out-"));
+        const target = !sets ? null : second === "save" ? save : sets.querySelector<HTMLElement>(second.row);
+        if (!target) return requestAnimationFrame(check);
+        target.click();
+        resolve(layers.length);
+      };
+      check();
+    });
+  }, second);
+}
+
 test("a set opened again while its editor still slides out can be saved again", async ({ page }) => {
   const slot = await openSlot(page);
-  // The slide out takes long enough for a tap on the row, as on a slow phone.
-  await page.addStyleTag({ content: ".page-layer { transition-duration: 2s !important; }" });
-  const editor = new RegExp(`/sets/${slot.setId}$`);
-  const row = page.locator(`[data-testid="set-row"][data-set-id="${slot.setId}"]`).getByTestId("set-prescription");
+  const row = `[data-testid="set-row"][data-set-id="${slot.setId}"] [data-testid="set-prescription"]`;
+  await page.locator(row).filter({ visible: true }).click();
+  await page.waitForURL(new RegExp(`/sets/${slot.setId}$`));
   const save = page.getByRole("button", { name: "Save", exact: true });
+  await hydrated(save);
 
-  await row.click();
-  await page.waitForURL(editor);
-  await save.click();
-  await page.waitForURL(/\/exercises\/\d+$/);
-
-  await row.dispatchEvent("click");
-  await page.waitForURL(editor);
+  expect(await tapAgainDuringSlide(page, { row })).toBe(2);
+  await page.waitForURL(new RegExp(`/sets/${slot.setId}$`));
   await expect(save).toBeEnabled();
   await save.click();
   await page.waitForURL(/\/exercises\/\d+$/);
 });
 
-test("a program in edit mode can be saved after Back from an exercise that still slides in", async ({ page }) => {
+test("a second tap on Save while the editor slides out does nothing", async ({ page }) => {
+  const slot = await openSlot(page);
+  await page.locator(`[data-testid="set-row"][data-set-id="${slot.setId}"]`).getByTestId("set-prescription").click();
+  await page.waitForURL(new RegExp(`/sets/${slot.setId}$`));
+  await hydrated(page.getByRole("button", { name: "Save", exact: true }));
+
+  expect(await tapAgainDuringSlide(page, "save")).toBe(2);
+  // A second save would step back again, to the workout, once the first has landed.
+  await expect(page.locator(".page-layer")).toHaveCount(1);
+  await expect(page).toHaveURL(/\/exercises\/\d+$/);
+});
+
+test("a program in edit mode works after a fast Back from an exercise: Save is on, and Cancel keeps what was saved", async ({ page }) => {
   const { programId } = await openSlot(page);
   await page.goto(`/programs/${programId}`);
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  await hydrated(edit);
+  await edit.click();
   await page.addStyleTag({ content: ".page-layer { transition-duration: 2s !important; }" });
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  const save = page.getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeEnabled();
+  const name = page.getByRole("textbox").filter({ visible: true }).first();
+  await name.fill("Renamed in edit");
+  // Back in the first frame after the exercise opens, before the program page is removed.
+  await page.evaluate(() => {
+    const here = location.pathname;
+    const check = () => (location.pathname === here ? requestAnimationFrame(check) : history.back());
+    check();
+  });
   await page.getByText("Bench Press", { exact: true }).filter({ visible: true }).first().click();
-  await page.waitForURL(/\/exercises\/\d+\?edit=true$/);
-  await page.evaluate(() => history.back());
-  await page.waitForURL((u) => u.pathname === `/programs/${programId}`);
   await expect(page.getByRole("button", { name: /^Sav(e|ing…)$/ })).toBeEnabled();
+  await expect(page).toHaveURL((u) => u.pathname === `/programs/${programId}`);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Renamed in edit" })).toBeVisible();
 });
 
 test("a set logged short empties the dots on the spot and says the count starts over", async ({ page }) => {

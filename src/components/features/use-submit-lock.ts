@@ -10,8 +10,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * lock, so its button stays busy until the next page is on screen; on an
  * error it calls `unlock()`.
  *
- * The lock ends when the path changes: a page opened again while it still
- * slides out keeps its state (PageTransition), and its button stayed busy.
+ * A page opened again while it still slides out keeps its state
+ * (PageTransition), so the lock ends when the path comes back to the form's
+ * own. Not when it leaves: the form can still be tapped during the slide, and
+ * a second tap would save again.
  */
 export function useSubmitLock() {
   const locked = useRef(false);
@@ -27,6 +29,7 @@ export function useSubmitLock() {
     setBusy(false);
   }, []);
   const pathname = usePathname();
-  useEffect(() => unlock, [pathname, unlock]);
+  const [own] = useState(pathname);
+  useEffect(() => (pathname === own ? undefined : unlock), [pathname, own, unlock]);
   return { busy, lock, unlock };
 }
