@@ -8,3 +8,5 @@ allowBuilds:
 overrides:
   # GHSA-mrhx-c7xc-m3w5: no older zod 4 comes back in through a dependency.
   'zod@>=4.0.0 <4.6.6': ^4.6.6
+  # GHSA-67mh-4wv8-2f99: drizzle-kit still pulls the unmaintained @esbuild-kit loader, which pins 0.18.
+  'esbuild@<0.25.0': ^0.25.12
