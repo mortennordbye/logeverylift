@@ -102,7 +102,9 @@ test.describe("main screens load their likeliest next screens", () => {
     const sent: string[] = [];
     page.on("request", (r) => {
       const h = r.headers();
-      if (h["rsc"] !== "1") return;
+      // The home page can still send its own early loads after the tap on More,
+      // and its week strip links to Calendar, a row of More too.
+      if (h["rsc"] !== "1" || h["next-url"] === "/") return;
       const part = h["next-router-prefetch"] || h["next-router-segment-prefetch"];
       sent.push(`${part ? "part" : "full"} ${new URL(r.url()).pathname}`);
     });
@@ -115,8 +117,7 @@ test.describe("main screens load their likeliest next screens", () => {
     await expect.poll(() => over.has("/history"), { timeout: 1_000 }).toBe(true).catch(() => {});
     const history = sent.indexOf("full /history");
     expect(history, "History was not loaded in full").toBeGreaterThanOrEqual(0);
-    // Only More's own rows count: the home page can still send its own early
-    // loads (today's workout, New workout) after the tap on More.
+    // Only More's own rows count.
     const rows = new Set(
       await page.getByRole("main").locator("a[href^='/']").evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
     );
