@@ -24,7 +24,7 @@ import { exerciseHistory } from "@/lib/coach/reads";
 import { fail, failInternal, ok } from "@/lib/mcp/result";
 import { isUnverifiedPr } from "@/lib/utils/pr-provenance";
 import { computeStreakWeeks } from "@/lib/utils/training-streak";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 

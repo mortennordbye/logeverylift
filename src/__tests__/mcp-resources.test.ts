@@ -7,7 +7,7 @@
 import { MAX_INSTRUCTIONS_LENGTH, serverInstructions } from "@/lib/mcp/instructions";
 import { MCP_RESOURCE_DOCS } from "@/lib/mcp/resource-docs";
 import { docDate, docVersion, loadResourceDocs, registerResources, servedText } from "@/lib/mcp/resources";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";

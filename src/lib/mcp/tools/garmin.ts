@@ -24,7 +24,7 @@ import {
 import { fail, failInternal, ok } from "@/lib/mcp/result";
 import { readinessSwapFor } from "@/lib/readiness-swap";
 import { garminStatusParts } from "@/lib/utils/coach-reads";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false };

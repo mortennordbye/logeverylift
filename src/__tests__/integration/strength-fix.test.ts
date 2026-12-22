@@ -8,7 +8,7 @@ import { registerProgramTools } from "@/lib/mcp/tools/programs";
 import { limitContext } from "@/lib/training-limits";
 import { COACH_CHAT_CLIENT_ID } from "@/lib/utils/coach";
 import type { ChatProposal } from "@/lib/utils/coach-chat";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createProgram, createSession, createUser } from "./factories";

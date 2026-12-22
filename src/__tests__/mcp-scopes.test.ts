@@ -17,7 +17,7 @@ import {
   isReadTool,
   scopedServer,
 } from "@/lib/mcp/scopes";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/db", () => ({ db: {} }));

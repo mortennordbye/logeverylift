@@ -10,7 +10,7 @@ import {
 import { deleteManyPrograms, updateProgram, updateProgramSet } from "@/lib/actions/programs";
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
 import { planWrite, purgePlanRevisions } from "@/lib/plan-revisions";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { beforeEach, describe, expect, it } from "vitest";

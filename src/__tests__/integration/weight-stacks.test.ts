@@ -10,7 +10,7 @@ import { getProgressiveSuggestions, logWorkoutSet, updateLoggedSet } from "@/lib
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
 import { FORGOTTEN_STACK } from "@/lib/utils/weight-stacks";
 import { learnWeightStacks } from "@/lib/weight-stack-learning";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createExercise, createProgram, createSession, createUser } from "./factories";

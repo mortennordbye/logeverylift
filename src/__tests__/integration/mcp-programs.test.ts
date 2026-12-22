@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { getAssistantChanges, undoPlanChangeSet } from "@/lib/actions/plan-revisions";
 import { programExercises, programSets } from "@/db/schema";
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { beforeEach, describe, expect, it } from "vitest";

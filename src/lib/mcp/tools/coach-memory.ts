@@ -8,7 +8,7 @@ import { COACH_MEMORY_KINDS } from "@/db/schema";
 import { COACH_MEMORY_MAX, COACH_MEMORY_TEXT_MAX, addCoachMemory, changeCoachMemory, listCoachMemory } from "@/lib/coach-memory";
 import { fail, failInternal, ok } from "@/lib/mcp/result";
 import { REVISION_RULES, assistantContext, expectedVersionArg, planErrorResult, reasonArg } from "@/lib/mcp/revisions";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");

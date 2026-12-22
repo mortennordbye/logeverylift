@@ -16,7 +16,7 @@ import { StepResultsError, getStepResults, saveStepResults } from "@/lib/step-re
 import { getTrainingLoad } from "@/lib/training-load";
 import { trainingLoadOut } from "@/lib/utils/coach-reads";
 import { beltKmhSchema, inclinePercentSchema } from "@/lib/utils/workout-steps";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const r1 = (n: number | null | undefined) => (n == null ? null : Math.round(n * 10) / 10);

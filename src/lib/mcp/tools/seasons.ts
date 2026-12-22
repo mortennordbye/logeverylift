@@ -38,7 +38,7 @@ import { LimitRefusedError, startCheck } from "@/lib/training-limits";
 import { nextPhase, seasonTimeline } from "@/lib/utils/seasons";
 import { and, eq, isNull } from "drizzle-orm";
 import { TAPER_DAYS_DEFAULT, TAPER_DAYS_LONG_RUN, TAPER_DAYS_TRI } from "@/lib/utils/seasons";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");

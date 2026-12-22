@@ -14,7 +14,7 @@ import { LimitRefusedError, limitContext } from "@/lib/training-limits";
 import { userToday } from "@/lib/user-settings";
 import { toDateStr } from "@/lib/utils/cycle-position";
 import { PLANNED_RANGE_MAX_DAYS, addDaysStr } from "@/lib/utils/planned-sessions";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");

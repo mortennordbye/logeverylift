@@ -21,7 +21,7 @@ import { registerWorkoutTools } from "@/lib/mcp/tools/workouts";
 import { registerComplianceTools, registerEnduranceAnswerTools } from "@/lib/mcp/tools/workouts-compliance";
 import { registerEnduranceAppTools } from "@/lib/mcp/tools/endurance-app";
 import { registerNutritionTools } from "@/lib/mcp/tools/nutrition";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it, vi } from "vitest";
 
 // The tool modules import `@/db`, which validates DB env vars at import time.

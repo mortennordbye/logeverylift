@@ -4,7 +4,7 @@ import { deleteCustomExercise } from "@/lib/actions/exercises";
 import { deleteProgramSet } from "@/lib/actions/programs";
 import { logWorkoutSet } from "@/lib/actions/workout-sets";
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { beforeEach, describe, expect, it } from "vitest";

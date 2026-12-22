@@ -10,7 +10,7 @@ import { copySharedProgram } from "@/lib/actions/program-shares";
 import { registerProgramTools } from "@/lib/mcp/tools/programs";
 import { buildWorkout, type StepRow } from "@/lib/utils/program-steps";
 import type { Workout } from "@/lib/utils/workout-steps";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { beforeEach, describe, expect, it } from "vitest";

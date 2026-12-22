@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { createUser } from "./factories";
 import { asUser } from "./setup";
 import { registerGarminTools } from "@/lib/mcp/tools/garmin";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 
 /** The fuel and fluid log and the race page reads, against a real database. */
 

@@ -5,7 +5,7 @@ import { registerAthletePrompts, registerAthleteProfileTools } from "@/lib/mcp/t
 import { registerCoachMemoryTools } from "@/lib/mcp/tools/coach-memory";
 import { registerRevisionTools } from "@/lib/mcp/revisions";
 import { toDateStr } from "@/lib/utils/cycle-position";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { and, asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createUser } from "./factories";
