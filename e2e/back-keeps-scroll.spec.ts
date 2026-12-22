@@ -4,7 +4,7 @@ import { programs, users, workoutSessions } from "../src/db/schema";
 import { e2eUser } from "./fixtures/env";
 import { testDb } from "./fixtures/reset";
 import { expect, test } from "./fixtures/test";
-import { backLink } from "./helpers";
+import { backLink, hydrated } from "./helpers";
 
 /**
  * Back to a list opens it where the user left it, as on iOS. The bug: every
@@ -109,6 +109,9 @@ async function scrollList(page: Page, links: string, text: string, by: number) {
       return left !== null;
     })
     .toBe(true);
+  // A tap before React runs loads the page in full, and the position is gone.
+  const { href } = left! as Left;
+  await hydrated(page.locator(`a[href="${href}"]`).filter({ visible: true }).first());
   return left! as Left;
 }
 
@@ -213,6 +216,32 @@ test("History: Back returns to the spot in the list, a fresh open starts at the 
   await page.locator('a[href="/history"]').first().click();
   await page.waitForURL((u) => u.pathname === "/history");
   expect(await listScrollTop(page, SESSION_LINKS)).toBe(0);
+});
+
+test("a list scrolled before React runs keeps its spot too", async ({ page }, testInfo) => {
+  await seedPrograms(testInfo.parallelIndex);
+  let start = () => {};
+  const scrolled = new Promise<void>((r) => (start = r));
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scrolled;
+    await route.continue().catch(() => {});
+  });
+  await page.goto("/programs", { waitUntil: "commit" });
+  const row = page.locator('a[href^="/programs/"]').filter({ hasText: "Scroll program", visible: true }).first();
+  await expect(row).toBeVisible();
+  await row.evaluate((el) => {
+    let list = el.parentElement!;
+    while (!/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement!;
+    list.scrollTop = 500;
+  });
+  start();
+  const left = await scrollList(page, 'a[href^="/programs/"]', "Scroll program", 500);
+  await page.mouse.click(left.x, left.y);
+  await page.waitForURL((u) => u.pathname === left.href);
+  await watchFrames(page, left.href);
+  await backLink(page).click();
+  await page.waitForURL((u) => u.pathname === "/programs");
+  expectRestored(await framesAfterSlide(page, left.href), left);
 });
 
 test("Programs: Back returns to the spot in the list, the tab starts at the top", async ({ page }, testInfo) => {
