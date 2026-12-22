@@ -73,7 +73,7 @@ test("a reaction to my workout shows a badge until I open Friends", async ({ pag
 
     await page.goto("/more");
     await expect(page.getByTestId("friends-badge")).toBeVisible();
-    await expect(page.getByLabel("1 new")).toBeVisible();
+    await expect(page.getByLabel("1 new").filter({ visible: true }).first()).toBeVisible();
 
     await page.getByRole("link", { name: /Friends/ }).first().click();
     await expect(page.getByRole("link", { name: new RegExp(`${friend.name} 🔥 your`) })).toBeVisible();
